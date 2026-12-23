@@ -127,8 +127,8 @@ public class WildlifeTest
         }
 
         fainted.Should().BeTrue();
-        hits.Should().Be(Adventure.MaxHealth, "the shield leaves time between two hits");
-        adventure.Health.Should().Be(Adventure.MaxHealth);
+        hits.Should().Be(Backpack.StartHealth, "the shield leaves time between two hits");
+        adventure.Health.Should().Be(Backpack.StartHealth);
     }
 
     private (Wildlife Wildlife, Hero Hero) Create(CreatureKind kind, Vector3 home)

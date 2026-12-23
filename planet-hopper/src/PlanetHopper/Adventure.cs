@@ -20,6 +20,9 @@ public enum AdventureEventKind
     Hurt,
     Healed,
     Fainted,
+    Drone,
+    Bought,
+    LevelUp,
     Won
 }
 
@@ -45,14 +48,16 @@ public sealed class Coin(Vector3 position, Vector3 velocity, bool isLoose)
 public sealed class Adventure
 {
     public const float CrateSize = 1;
-    public const int MaxHealth = 4;
 
     private const float SpinReach = 1.9f;
-    private const float PullReach = 3;
+    private const float StallReach = 2.4f;
     private const float TakeReach = 0.8f;
     private const int CoinsInCrate = 5;
     private const int CoinsInCreature = 4;
     private const int CoinsToHeal = 10;
+
+    // gives the reach for each level of the magnet, where zero is no magnet
+    private static readonly float[] s_pullReach = [3, 6, 8, 10];
 
     private readonly Random _random;
     private readonly List<Vector3> _crates;
@@ -61,15 +66,17 @@ public sealed class Adventure
     private readonly List<BoundingBox> _solids = [];
     private Vector3 _safePlace;
 
-    public Adventure(Random random)
+    public Adventure(Random random, Backpack? backpack = null)
     {
         _random = random;
+        Backpack = backpack ?? new Backpack();
+        Health = Backpack.MaxHealth;
         Hero = new Hero(Course.Start);
         _safePlace = Course.Start;
         _crates = [.. Course.Crates];
         _coins = [.. Course.Coins.Select(position => new Coin(position, Vector3.Zero, false))];
         TotalCoins = _coins.Count + (_crates.Count * CoinsInCrate) + (Course.Creatures.Count * CoinsInCreature);
-        Wildlife = new Wildlife(Course.Creatures.Select(item => new Creature(item.Kind, item.Home)), Report);
+        Wildlife = new Wildlife(Course.Creatures.Select(item => new Creature(item.Kind, item.Home)), Report, Backpack);
         FindSolids();
     }
 
@@ -79,7 +86,14 @@ public sealed class Adventure
 
     public Wildlife Wildlife { get; }
 
-    public int Health { get; private set; } = MaxHealth;
+    public Backpack Backpack { get; }
+
+    public int Health { get; private set; }
+
+    /// <summary>
+    /// Tells if the hero stands at the counter of the stall.
+    /// </summary>
+    public bool IsAtStall => Hero.IsGrounded && !IsWon && Vector3.Distance(Hero.Position, Course.Stall + new Vector3(0, 0, 0.9f)) < StallReach;
 
     /// <summary>
     /// Gets the time during which nothing hurts the hero.
@@ -108,6 +122,21 @@ public sealed class Adventure
         var events = _events.ToList();
         _events.Clear();
         return events;
+    }
+
+    /// <summary>
+    /// Buys an offer of the stall, and tells if it is done.
+    /// </summary>
+    public bool Buy(OfferKind kind)
+    {
+        if (!IsAtStall || !Backpack.Buy(kind))
+        {
+            return false;
+        }
+
+        Health += kind == OfferKind.Heart ? 1 : 0;
+        Report(AdventureEventKind.Bought, Hero.Position);
+        return true;
     }
 
     public void Update(Orders orders, float elapsed)
@@ -147,7 +176,7 @@ public sealed class Adventure
         TouchGround();
         BreakCrates();
         ShieldTime = MathF.Max(0, ShieldTime - elapsed);
-        if (Wildlife.Update(Hero, orders.IsBubblePressed, _solids, elapsed) is { } source)
+        if (Wildlife.Update(Hero, orders.IsBubblePressed, _solids, elapsed, orders.IsDronePressed) is { } source)
         {
             Hurt(source);
         }
@@ -196,7 +225,7 @@ public sealed class Adventure
         }
 
         // costs only time, as a fall
-        (Health, ShieldTime) = (MaxHealth, 2.5f);
+        (Health, ShieldTime) = (Backpack.MaxHealth, 2.5f);
         Hero.Place(_safePlace);
         Report(AdventureEventKind.Fainted, _safePlace);
     }
@@ -277,9 +306,15 @@ public sealed class Adventure
             var distance = offset.Length();
 
             // lets the coins of a crate burst first, then brings them all to the hero
-            var isPulled = coin.IsLoose ? coin.Age > 0.45f : distance < PullReach;
+            var isPulled = coin.IsLoose ? coin.Age > 0.45f : distance < s_pullReach[Backpack.Magnet.Level];
             if (isPulled)
             {
+                // counts only the coins that the hero would not have reached without the magnet
+                if (!coin.IsLoose && distance > s_pullReach[0] && Backpack.Magnet.Use())
+                {
+                    Report(AdventureEventKind.LevelUp, Hero.Position);
+                }
+
                 coin.IsLoose = true;
                 coin.Age = MathF.Max(coin.Age, 0.5f);
                 var speed = 6 + (coin.Age * 14);
@@ -295,8 +330,9 @@ public sealed class Adventure
             {
                 _coins.RemoveAt(i);
                 CoinCount++;
+                Backpack.Purse++;
                 Report(AdventureEventKind.Coin, coin.Position);
-                if (CoinCount % CoinsToHeal == 0 && Health < MaxHealth)
+                if (CoinCount % CoinsToHeal == 0 && Health < Backpack.MaxHealth)
                 {
                     Health++;
                     Report(AdventureEventKind.Healed, Hero.Position);

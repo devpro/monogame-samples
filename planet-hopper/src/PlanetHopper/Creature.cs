@@ -89,3 +89,18 @@ public sealed class Shot(Vector3 position, Vector3 velocity, float life)
         Life -= elapsed;
     }
 }
+
+/// <summary>
+/// The helper of the hero. It hovers, and the creatures look at it instead of the hero.
+/// </summary>
+public sealed class Drone(Vector3 position, float life)
+{
+    public Vector3 Position { get; } = position;
+
+    public float Life { get; set; } = life;
+
+    /// <summary>
+    /// Gets or sets whether a creature has looked at it, which counts as one use.
+    /// </summary>
+    public bool IsNoticed { get; set; }
+}

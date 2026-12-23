@@ -66,11 +66,14 @@ public class AdventureTest(ITestOutputHelper output)
         adventure.Hero.Place(new Vector3(0, 2, -22));
         adventure.Update(default, 1 / 60f);
         adventure.Hero.Place(new Vector3(0, -13, -60));
-        for (var i = 0; i < 60; i++)
+        var falls = 0;
+        for (var i = 0; i < 60 && falls == 0; i++)
         {
             adventure.Update(default, 1 / 60f);
+            falls = adventure.TakeEvents().Count(item => item.Kind == AdventureEventKind.Fall);
         }
 
+        falls.Should().Be(1);
         adventure.Hero.Position.Z.Should().BeApproximately(-22, 0.1f);
     }
 

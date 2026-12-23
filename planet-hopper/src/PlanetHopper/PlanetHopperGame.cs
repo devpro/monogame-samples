@@ -20,6 +20,8 @@ public sealed class PlanetHopperGame : SampleGame
     private static readonly Color s_skyTop = new(38, 36, 74);
     private static readonly Color s_skyLow = new(126, 92, 112);
 
+    private static readonly OfferKind[] s_offers = Enum.GetValues<OfferKind>();
+
     private readonly bool _isSilent;
     private readonly Dictionary<string, GltfModel> _models = [];
     private readonly List<Particle> _particles = [];
@@ -32,6 +34,10 @@ public sealed class PlanetHopperGame : SampleGame
     private CreatureView _creatures = null!;
     private HopperSounds? _sounds;
     private int _hand;
+    private int _offer;
+    private bool _isShopping;
+    private bool _wasStickUsed;
+    private float _growTime;
     private float _time;
     private float _landTime;
 
@@ -46,6 +52,8 @@ public sealed class PlanetHopperGame : SampleGame
         Input.Map(Buttons.B, Keys.E);
         Input.Map(Buttons.RightTrigger, Keys.F);
         Input.Map(Buttons.RightShoulder, Keys.F);
+        Input.Map(Buttons.LeftTrigger, Keys.R);
+        Input.Map(Buttons.LeftShoulder, Keys.R);
         _adventure = new Adventure(Random);
         _camera = new FollowCamera(_adventure.Hero.Position);
         PlaceSky();
@@ -72,9 +80,11 @@ public sealed class PlanetHopperGame : SampleGame
     {
         _time += elapsed;
         _landTime -= elapsed;
+        _growTime -= elapsed;
         if (_adventure.IsWon && Input.IsPressed(Keys.Enter))
         {
-            _adventure = new Adventure(Random);
+            // keeps the gadgets, so that the next flight is richer
+            _adventure = new Adventure(Random, _adventure.Backpack);
             _camera = new FollowCamera(_adventure.Hero.Position);
             _particles.Clear();
         }
@@ -82,7 +92,20 @@ public sealed class PlanetHopperGame : SampleGame
         var stick = Input.RightStick * StickSpeed * elapsed;
         var mouse = Input.MouseMove * MouseSpeed;
         var keys = ((Input.IsDown(Keys.Right) ? 1 : 0) - (Input.IsDown(Keys.Left) ? 1 : 0)) * StickSpeed * elapsed;
-        _adventure.Update(ReadOrders(), elapsed);
+        if (_isShopping)
+        {
+            // stops the world, so that nothing hurts a customer
+            Shop();
+        }
+        else if (_adventure.IsAtStall && Input.IsPressed(Keys.E))
+        {
+            (_isShopping, _offer) = (true, 0);
+        }
+        else
+        {
+            _adventure.Update(ReadOrders(), elapsed);
+        }
+
         foreach (var item in _adventure.TakeEvents())
         {
             _sounds?.Play(item.Kind);
@@ -141,16 +164,24 @@ public sealed class PlanetHopperGame : SampleGame
             _creatures.Draw(creature, _time + creature.Home.X);
         }
 
+        _creatures.DrawStall(_adventure.Course.Stall, _time);
+        if (_adventure.Wildlife.Drone is { } drone)
+        {
+            _creatures.DrawDrone(drone.Position, _time * 2);
+        }
+
         Shapes.End();
         DrawEffects(view, projection);
     }
 
     protected override void DrawHud()
     {
-        Hud.Text($"{_adventure.CoinCount}/{_adventure.TotalCoins} coins", 20, 20, Color.Gold, 4);
-        Hud.Text($"Time {(int)_adventure.Time / 60}:{_adventure.Time % 60:00}", 20, 62, Color.White);
+        Hud.Text($"{_adventure.Backpack.Purse} coins", 20, 20, Color.Gold, 4);
+        Hud.Text($"Found {_adventure.CoinCount}/{_adventure.TotalCoins}   Time {(int)_adventure.Time / 60}:{_adventure.Time % 60:00}", 20, 62, Color.White);
         DrawHearts();
-        Hud.Text((Input.HasGamePad ? "RT: bubble   X: spin" : "F: bubble   Left click: spin") + "   A creature in a bubble pops when it is touched",
+        DrawGadgets();
+        var drone = _adventure.Backpack.Drone.Level == 0 ? "" : Input.HasGamePad ? "LT: drone   " : "R: drone   ";
+        Hud.Text((Input.HasGamePad ? "RT: bubble   X: spin   " : "F: bubble   Left click: spin   ") + drone + "Touch a bubble to pop it",
             20, ScreenHeight - 52, new Color(210, 205, 220));
         Hud.Text(Input.HasGamePad
             ? "Left stick: run   Right stick: look   A: jump, twice, then hold to glide   Back: quit"
@@ -162,6 +193,18 @@ public sealed class PlanetHopperGame : SampleGame
             Hud.Banner(
                 "Ready for take-off",
                 $"{_adventure.CoinCount} coins of {_adventure.TotalCoins}. Press {StartName} to play again", Color.Gold);
+        }
+        else if (_isShopping)
+        {
+            DrawShop();
+        }
+        else if (_adventure.IsAtStall)
+        {
+            Hud.CenteredText($"{(Input.HasGamePad ? "X" : "E")}: look at the goods", ScreenWidth / 2f, 150, Color.White, 3);
+        }
+        else if (_growTime > 0)
+        {
+            Hud.CenteredText("A gadget has grown", ScreenWidth / 2f, 150, new Color(170, 215, 200) * MathF.Min(1, _growTime), 3);
         }
         else if (_adventure.Time < 5)
         {
@@ -183,7 +226,83 @@ public sealed class PlanetHopperGame : SampleGame
         // takes the mouse too, because many keyboards cannot send the space bar with several directions
         return new Orders(
             _camera.ToGround(move), Input.IsPressed(Keys.Space) || Input.IsRightClicked, Input.IsDown(Keys.Space) || Input.IsRightMouseDown,
-            Input.IsPressed(Keys.E) || Input.IsClicked, Input.IsDown(Keys.F));
+            Input.IsPressed(Keys.E) || Input.IsClicked, Input.IsDown(Keys.F), Input.IsPressed(Keys.R));
+    }
+
+    private void Shop()
+    {
+        var isStickUsed = MathF.Abs(Input.Stick.Y) > 0.5f;
+        var stick = isStickUsed && !_wasStickUsed ? -MathF.Sign(Input.Stick.Y) : 0;
+        _wasStickUsed = isStickUsed;
+        var move = stick + (Input.IsPressed(Keys.Down, Keys.S) ? 1 : 0) - (Input.IsPressed(Keys.Up, Keys.W) ? 1 : 0);
+        _offer = (_offer + move + s_offers.Length) % s_offers.Length;
+        if (Input.IsPressed(Keys.Space, Keys.Enter))
+        {
+            _adventure.Buy(s_offers[_offer]);
+        }
+        else if (Input.IsPressed(Keys.E))
+        {
+            _isShopping = false;
+        }
+    }
+
+    private void DrawShop()
+    {
+        const int width = 760;
+        const int height = 300;
+        var backpack = _adventure.Backpack;
+        var (left, top) = ((ScreenWidth - width) / 2f, (ScreenHeight - height) / 2f);
+        Hud.Rectangle(left, top, width, height, new Color(26, 22, 38) * 0.92f);
+        Hud.Text("The stall", left + 24, top + 20, Color.Gold, 3);
+        for (var i = 0; i < s_offers.Length; i++)
+        {
+            var offer = s_offers[i];
+            var isSold = backpack.IsSold(offer);
+            var y = top + 74 + (i * 58);
+            if (i == _offer)
+            {
+                Hud.Rectangle(left + 12, y - 8, width - 24, 52, new Color(70, 62, 96));
+            }
+
+            var (name, help) = offer switch
+            {
+                OfferKind.Magnet => ("Magnet", "Pulls the coins from far away"),
+                OfferKind.Drone => ("Beetle drone", "Keeps the creatures busy for a while"),
+                _ => ("Heart", "One more heart, for good")
+            };
+            var color = isSold ? new Color(130, 125, 145) : Color.White;
+            var canPay = backpack.Purse >= Backpack.GetPrice(offer);
+            Hud.Text(name, left + 28, y, color);
+            Hud.Text(help, left + 28, y + 20, new Color(170, 165, 185));
+            Hud.Text(isSold ? "Sold" : $"{Backpack.GetPrice(offer)} coins", left + width - 150, y, isSold ? color : canPay ? Color.Gold : new Color(190, 110, 110));
+        }
+
+        Hud.Text(Input.HasGamePad ? "A: buy   X: leave" : "Up, down: choose   Space: buy   E: leave", left + 28, top + height - 34, new Color(210, 205, 220));
+    }
+
+    private void DrawGadgets()
+    {
+        const int width = 210;
+        var wildlife = _adventure.Wildlife;
+        var backpack = _adventure.Backpack;
+        var y = 20;
+        DrawGadget("Bubble", backpack.Bubble);
+        DrawGadget("Magnet", backpack.Magnet);
+        DrawGadget(wildlife.Drone is not null ? "Drone out" : wildlife.DronePause > 0 ? "Drone rests" : "Drone", backpack.Drone);
+
+        void DrawGadget(string name, Gadget gadget)
+        {
+            if (gadget.Level == 0)
+            {
+                return;
+            }
+
+            var x = ScreenWidth - width - 20;
+            Hud.Text(name, x, y, Color.White);
+            Hud.Text(gadget.Level == Gadget.MaxLevel ? "Max" : $"Lv {gadget.Level}", x + width - 60, y, Color.Gold);
+            Hud.Bar(x, y + 20, width, 6, gadget.Progress, new Color(110, 170, 165));
+            y += 38;
+        }
     }
 
     private GltfModel GetModel(string path)
@@ -240,6 +359,10 @@ public sealed class PlanetHopperGame : SampleGame
                 break;
             case AdventureEventKind.CreatureDefeated:
                 Burst(item.Position, 14, 3, 0.3f, new Color(95, 125, 110));
+                break;
+            case AdventureEventKind.LevelUp:
+                _growTime = 2.5f;
+                Burst(item.Position, 10, 2, 0.2f, new Color(110, 160, 150));
                 break;
             case AdventureEventKind.Healed:
                 Burst(item.Position + Vector3.Up, 8, 1.5f, 0.2f, new Color(160, 85, 95));
@@ -419,9 +542,9 @@ public sealed class PlanetHopperGame : SampleGame
     {
         const int size = 4;
         string[] rows = [".##.##.", "#######", "#######", ".#####.", "..###..", "...#..."];
-        for (var heart = 0; heart < Adventure.MaxHealth; heart++)
+        for (var heart = 0; heart < _adventure.Backpack.MaxHealth; heart++)
         {
-            var color = heart < _adventure.Health ? new Color(214, 92, 96) : new Color(70, 60, 84);
+            var color = heart < _adventure.Health ? new Color(214, 92, 96) : new Color(24, 18, 34);
             for (var row = 0; row < rows.Length; row++)
             {
                 for (var column = 0; column < rows[row].Length; column++)

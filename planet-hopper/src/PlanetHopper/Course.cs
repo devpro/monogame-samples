@@ -86,6 +86,11 @@ public sealed class Course
 
     public Vector3 Goal { get; } = new(0, 1.25f, -83.6f);
 
+    /// <summary>
+    /// Gets the foot of the stall, whose counter looks at +Z.
+    /// </summary>
+    public Vector3 Stall { get; } = new(-3, 2, -20.6f);
+
     public IReadOnlyList<Piece> Pieces => _pieces;
 
     public IReadOnlyList<BoundingBox> Solids => _solids;
@@ -105,7 +110,7 @@ public sealed class Course
     public IReadOnlyList<(CreatureKind Kind, Vector3 Home)> Creatures { get; } =
     [
         (CreatureKind.Grumble, new Vector3(4, 0, 2)),
-        (CreatureKind.Grumble, new Vector3(-2, 2, -22)), (CreatureKind.Puffcap, new Vector3(2, 4, -28)),
+        (CreatureKind.Grumble, new Vector3(-3, 2, -24)), (CreatureKind.Puffcap, new Vector3(2, 4, -28)),
         (CreatureKind.Grumble, new Vector3(2.5f, 8, -50)),
         (CreatureKind.Grumble, new Vector3(-4, 0, -77)), (CreatureKind.Grumble, new Vector3(4, 0, -78)),
         (CreatureKind.Puffcap, new Vector3(6, 0, -81.5f))
@@ -157,6 +162,7 @@ public sealed class Course
 
     private void Decorate()
     {
+        _solids.Add(new BoundingBox(Stall - new Vector3(1.3f, 0, 0.7f), Stall + new Vector3(1.3f, 2.4f, 0.7f)));
         AddProp("space/basemodule_B", new Vector3(-5.6f, 0, 8), 1.7f, 1.7f, 1.7f, MathHelper.PiOver2);
         AddProp("space/windturbine_tall", new Vector3(6.6f, 0, 12.4f), 2.4f, 0.6f, 4);
         AddProp("space/rocks_B", new Vector3(-6.4f, 2, -0.6f), 1.4f, 1, 1.3f);

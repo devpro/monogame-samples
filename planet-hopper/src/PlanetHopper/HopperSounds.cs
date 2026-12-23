@@ -78,6 +78,15 @@ public sealed class HopperSounds : IDisposable
             case AdventureEventKind.Spore:
                 Play("jump", 0.2f, -0.8f);
                 break;
+            case AdventureEventKind.Drone:
+                Play("jump", 0.22f, 0.3f);
+                break;
+            case AdventureEventKind.Bought:
+                Play("coin", 0.4f, -0.2f);
+                break;
+            case AdventureEventKind.LevelUp:
+                Play("coin", 0.4f, 0.9f);
+                break;
             case AdventureEventKind.Hurt:
                 Play("land", 0.6f, -0.5f);
                 break;

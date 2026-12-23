@@ -6,7 +6,8 @@ namespace PlanetHopper;
 /// The orders for one step. The move is a direction on the ground, not longer than 1.
 /// </summary>
 public readonly record struct Orders(
-    Vector2 Move, bool IsJumpPressed, bool IsJumpHeld, bool IsSpinPressed = false, bool IsBubblePressed = false);
+    Vector2 Move, bool IsJumpPressed, bool IsJumpHeld, bool IsSpinPressed = false, bool IsBubblePressed = false,
+    bool IsDronePressed = false);
 
 /// <summary>
 /// Moves the hero: runs, jumps twice, glides and spins.

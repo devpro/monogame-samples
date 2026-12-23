@@ -17,21 +17,29 @@ public sealed class Wildlife
     private const float RestTime = 1.7f;
     private const float SporeSpeed = 5.5f;
     private const float BubbleSpeed = 14;
-    private const float BubblePause = 0.45f;
-    private const float FloatTime = 4.5f;
     private const float FloatHeight = 1.5f;
     private const float AimRange = 13;
     private const float AimAngle = 0.6f;
     private const float Gravity = 25;
+    private const float DroneRest = 6;
+    private const float DroneBurstReach = 3.5f;
+
+    // give the values for each level of the gadget, where zero is no gadget
+    private static readonly float[] s_bubblePause = [0, 0.45f, 0.35f, 0.35f];
+    private static readonly float[] s_floatTime = [0, 4.5f, 7, 7];
+    private static readonly float[] s_droneTime = [0, 5, 8, 8];
+
 
     private readonly Action<AdventureEventKind, Vector3> _report;
     private readonly List<Creature> _creatures;
     private readonly List<Shot> _bubbles = [];
     private readonly List<Shot> _spores = [];
+    private readonly Backpack _backpack;
     private float _bubblePause;
 
-    public Wildlife(IEnumerable<Creature> creatures, Action<AdventureEventKind, Vector3> report)
+    public Wildlife(IEnumerable<Creature> creatures, Action<AdventureEventKind, Vector3> report, Backpack? backpack = null)
     {
+        _backpack = backpack ?? new Backpack();
         _creatures = [.. creatures];
         _report = report;
     }
@@ -42,11 +50,19 @@ public sealed class Wildlife
 
     public IReadOnlyList<Shot> Spores => _spores;
 
+    public Drone? Drone { get; private set; }
+
+    /// <summary>
+    /// Gets the time before the drone can leave again.
+    /// </summary>
+    public float DronePause { get; private set; }
+
     /// <summary>
     /// Moves everything, and gives the place that has hurt the hero, if any.
     /// </summary>
-    public Vector3? Update(Hero hero, bool isBubblePressed, IReadOnlyList<BoundingBox> solids, float elapsed)
+    public Vector3? Update(Hero hero, bool isBubblePressed, IReadOnlyList<BoundingBox> solids, float elapsed, bool isDronePressed = false)
     {
+        MoveDrone(hero, isDronePressed, solids, elapsed);
         _bubblePause -= elapsed;
         if (isBubblePressed && _bubblePause <= 0)
         {
@@ -102,15 +118,102 @@ public sealed class Wildlife
         return MathF.Atan2(-direction.X, -direction.Y);
     }
 
-    private static bool Sees(Creature creature, Hero hero, float range)
+    private static bool Sees(Creature creature, Vector3 position, float range)
     {
-        return Vector2.Distance(Flat(creature.Position), Flat(hero.Position)) < range
-            && MathF.Abs(creature.Position.Y - hero.Position.Y) < 3;
+        return Vector2.Distance(Flat(creature.Position), Flat(position)) < range && MathF.Abs(creature.Position.Y - position.Y) < 3;
+    }
+
+    /// <summary>
+    /// Finds what a creature looks at: the drone first, then the chest of the hero.
+    /// </summary>
+    private Vector3? FindTarget(Creature creature, Hero hero, float range)
+    {
+        if (Drone is { } drone && Sees(creature, drone.Position, range))
+        {
+            if (!drone.IsNoticed)
+            {
+                drone.IsNoticed = true;
+                Use(_backpack.Drone, drone.Position);
+            }
+
+            return drone.Position;
+        }
+
+        return Sees(creature, hero.Position, range) ? hero.Position + new Vector3(0, 0.7f, 0) : null;
+    }
+
+    private void Use(Gadget gadget, Vector3 position)
+    {
+        if (gadget.Use())
+        {
+            _report(AdventureEventKind.LevelUp, position);
+        }
+    }
+
+    private void MoveDrone(Hero hero, bool isPressed, IReadOnlyList<BoundingBox> solids, float elapsed)
+    {
+        if (Drone is null)
+        {
+            DronePause = MathF.Max(0, DronePause - elapsed);
+            if (isPressed && DronePause <= 0 && _backpack.Drone.Level > 0)
+            {
+                Drone = new Drone(FindDronePlace(hero, solids), s_droneTime[_backpack.Drone.Level]);
+                _report(AdventureEventKind.Drone, Drone.Position);
+            }
+
+            return;
+        }
+
+        Drone.Life -= elapsed;
+        if (Drone.Life > 0)
+        {
+            return;
+        }
+
+        if (_backpack.Drone.Level == Gadget.MaxLevel)
+        {
+            foreach (var creature in _creatures.Where(creature => creature.State != CreatureState.Bubbled
+                && Vector3.Distance(creature.Center, Drone.Position) < DroneBurstReach))
+            {
+                Trap(creature);
+            }
+        }
+
+        _report(AdventureEventKind.Pop, Drone.Position);
+        (Drone, DronePause) = (null, DroneRest);
+    }
+
+    private static Vector3 FindDronePlace(Hero hero, IReadOnlyList<BoundingBox> solids)
+    {
+        const float reach = 5;
+        var ahead = new Vector3(-MathF.Sin(hero.Heading), 0, -MathF.Cos(hero.Heading));
+        var start = hero.Position + new Vector3(0, 1.3f, 0);
+        var place = start;
+        for (var distance = 0.5f; distance <= reach; distance += 0.5f)
+        {
+            // stops before a wall
+            var next = start + (ahead * distance);
+            if (solids.Any(solid => solid.Contains(next) != ContainmentType.Disjoint))
+            {
+                break;
+            }
+
+            place = next;
+        }
+
+        return place;
+    }
+
+    private void Trap(Creature creature)
+    {
+        creature.Breath = 0;
+        creature.Enter(CreatureState.Bubbled);
+        _report(AdventureEventKind.Trapped, creature.Center);
     }
 
     private void Blow(Hero hero)
     {
-        _bubblePause = BubblePause;
+        _bubblePause = s_bubblePause[_backpack.Bubble.Level];
         var ahead = new Vector3(-MathF.Sin(hero.Heading), 0, -MathF.Cos(hero.Heading));
         var start = hero.Position + new Vector3(0, 0.8f, 0) + (ahead * 0.5f);
 
@@ -120,7 +223,15 @@ public sealed class Wildlife
             .Where(offset => offset.Length() < AimRange
                 && MathF.Abs(MathHelper.WrapAngle(GetHeading(Flat(offset)) - hero.Heading)) < AimAngle)
             .OrderBy(offset => offset.LengthSquared()).FirstOrDefault(ahead);
-        _bubbles.Add(new Shot(start, Vector3.Normalize(target) * BubbleSpeed, AimRange / BubbleSpeed));
+        var direction = Vector3.Normalize(target);
+        // blows three bubbles side by side at the last level
+        var side = _backpack.Bubble.Level == Gadget.MaxLevel ? 1 : 0;
+        for (var i = -side; i <= side; i++)
+        {
+            var velocity = Vector3.Transform(direction, Matrix.CreateRotationY(i * 0.25f)) * BubbleSpeed;
+            _bubbles.Add(new Shot(start, velocity, AimRange / BubbleSpeed));
+        }
+
         _report(AdventureEventKind.Bubble, start);
     }
 
@@ -131,7 +242,7 @@ public sealed class Wildlife
             case CreatureState.Bubbled:
                 var rise = FloatHeight * MathF.Exp(-2 * creature.Time) * 2 * elapsed;
                 creature.Position += new Vector3(0, rise, 0);
-                if (creature.Time > FloatTime)
+                if (creature.Time > s_floatTime[_backpack.Bubble.Level])
                 {
                     creature.Velocity = Vector3.Zero;
                     creature.Enter(CreatureState.Thrown);
@@ -176,15 +287,15 @@ public sealed class Wildlife
 
     private void Swell(Creature creature, Hero hero, float elapsed)
     {
-        var isAngry = Sees(creature, hero, BlowRange);
-        creature.Enter(isAngry ? CreatureState.Angry : CreatureState.Calm);
-        if (!isAngry)
+        var target = FindTarget(creature, hero, BlowRange);
+        creature.Enter(target is null ? CreatureState.Calm : CreatureState.Angry);
+        if (target is not { } aim)
         {
             creature.Breath = MathF.Max(0, creature.Breath - elapsed);
             return;
         }
 
-        creature.Heading = GetHeading(Flat(hero.Position - creature.Position));
+        creature.Heading = GetHeading(Flat(aim - creature.Position));
         if (creature.Time < RestTime)
         {
             return;
@@ -194,21 +305,22 @@ public sealed class Wildlife
         if (creature.Breath >= 1)
         {
             var start = creature.Position + new Vector3(0, 0.6f, 0);
-            var direction = Vector3.Normalize(hero.Position + new Vector3(0, 0.7f, 0) - start);
+            var direction = Vector3.Normalize(aim - start);
             _spores.Add(new Shot(start + (direction * 0.6f), direction * SporeSpeed, 3));
             _report(AdventureEventKind.Spore, start);
             (creature.Breath, creature.Time) = (0, 0);
         }
     }
 
-    private static void Walk(Creature creature, Hero hero, IReadOnlyList<BoundingBox> solids, float elapsed)
+    private void Walk(Creature creature, Hero hero, IReadOnlyList<BoundingBox> solids, float elapsed)
     {
-        var isAngry = Sees(creature, hero, SightRange);
+        var target = FindTarget(creature, hero, SightRange);
+        var isAngry = target is not null;
         creature.Enter(isAngry ? CreatureState.Angry : CreatureState.Calm);
 
         // turns around its home when it is calm
         var around = new Vector3(MathF.Cos(creature.Time * 0.7f), 0, MathF.Sin(creature.Time * 0.7f)) * 1.4f;
-        var offset = Flat((isAngry ? hero.Position : creature.Home + around) - creature.Position);
+        var offset = Flat((target ?? (creature.Home + around)) - creature.Position);
         // stays at arm's length, because it would hide the hero
         if (offset.Length() < (isAngry ? 0.85f : 0.1f))
         {
@@ -224,11 +336,11 @@ public sealed class Wildlife
         void Step(Vector3 move)
         {
             // stops at an edge, which it sees in front of its feet
-            var target = creature.Position + move;
-            var feet = target + (new Vector3(MathF.Sign(move.X), 0, MathF.Sign(move.Z)) * 0.4f);
-            if (!IsWall(solids, target) && FindGround(solids, feet) >= creature.Position.Y - 0.1f)
+            var place = creature.Position + move;
+            var feet = place + (new Vector3(MathF.Sign(move.X), 0, MathF.Sign(move.Z)) * 0.4f);
+            if (!IsWall(solids, place) && FindGround(solids, feet) >= creature.Position.Y - 0.1f)
             {
-                creature.Position = target;
+                creature.Position = place;
             }
         }
     }
@@ -310,10 +422,9 @@ public sealed class Wildlife
                 && Vector3.Distance(creature.Center, bubble.Position) < 1);
             if (creature is not null)
             {
-                creature.Breath = 0;
-                creature.Enter(CreatureState.Bubbled);
                 bubble.Life = 0;
-                _report(AdventureEventKind.Trapped, creature.Center);
+                Trap(creature);
+                Use(_backpack.Bubble, creature.Center);
             }
             else if (bubble.Life <= 0 || solids.Any(solid => solid.Contains(bubble.Position) != ContainmentType.Disjoint))
             {
@@ -342,7 +453,8 @@ public sealed class Wildlife
                 hurt = spore.Position;
                 spore.Life = 0;
             }
-            else if (solids.Any(solid => solid.Contains(spore.Position) != ContainmentType.Disjoint))
+            else if (solids.Any(solid => solid.Contains(spore.Position) != ContainmentType.Disjoint)
+                || (Drone is { } drone && Vector3.Distance(drone.Position, spore.Position) < 0.5f))
             {
                 spore.Life = 0;
             }
