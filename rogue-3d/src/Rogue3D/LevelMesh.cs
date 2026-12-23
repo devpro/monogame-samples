@@ -42,11 +42,14 @@ public sealed class LevelMesh : IDisposable
     private readonly Func<string, GltfModel> _getModel;
     private readonly Dungeon _dungeon;
     private readonly Torches _torches;
+    private readonly Place _place;
     private IReadOnlyList<Point> _tileTorches = [];
     private int _firstVertex;
 
-    public LevelMesh(GraphicsDevice device, ModelRenderer renderer, Func<string, GltfModel> getModel, Dungeon dungeon, Torches torches, bool isLast)
+    public LevelMesh(GraphicsDevice device, ModelRenderer renderer, Func<string, GltfModel> getModel, Dungeon dungeon, Torches torches, Place place,
+        bool isLast)
     {
+        _place = place;
         _device = device;
         _getModel = getModel;
         _dungeon = dungeon;
@@ -151,7 +154,7 @@ public sealed class LevelMesh : IDisposable
     private void AddFloor(Point tile, Random variant)
     {
         var isRoom = _dungeon.Rooms.Any(room => room.Contains(tile));
-        var models = !isRoom ? s_dirtFloors : variant.Next(5) == 0 ? s_wornFloors : s_plainFloors;
+        var models = !isRoom || _place.IsCave ? s_dirtFloors : variant.Next(5) == 0 ? s_wornFloors : s_plainFloors;
         var turn = variant.Next(4) * MathHelper.PiOver2;
         Add(models[variant.Next(models.Length)], Place(tile.X, 0, tile.Y, turn, new Vector3(JointScale, Scale, JointScale)));
         AddBase(tile);
@@ -189,7 +192,7 @@ public sealed class LevelMesh : IDisposable
         {
             Add("torch_mounted", Place(tile.X, 0.75f, tile.Y - 0.5f, 0, new Vector3(0.55f)));
         }
-        else if (hasWall && variant.Next(4) == 0)
+        else if (hasWall && !_place.IsCave && variant.Next(4) == 0)
         {
             Add("banner_thin_red", Place(tile.X, 0.1f, tile.Y - 0.68f, 0, new Vector3(0.45f, 0.36f, 0.45f)));
         }

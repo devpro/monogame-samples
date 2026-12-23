@@ -10,6 +10,18 @@ A slash hits the skeletons ahead and stops their attack, except for the warriors
 A spin hits every skeleton around, even a warrior, then needs a moment.
 A dash goes through a blow without harm.
 
+Each level is another place, and three of them have a boss that keeps the way out closed:
+
+Level | Place             | Danger
+------|-------------------|-----------------------------------------------------
+1     | The Cellar        | The first skeletons
+2     | The Crypt         | The Warden, slow, whose sweep goes all around
+3     | The Drowned Caves | Pools that slow every creature
+4     | The Ember Halls   | The Stalker, fast, who leaps across the room
+5     | The Throne of Ash | The Ashen King, who throws bolts and calls skeletons
+
+A slash or a spin breaks the bolts of the king.
+
 The small map shows the known rooms, the stairs in blue, the potions in green and the treasures in gold.
 
 ## Controls
@@ -32,6 +44,8 @@ File             | Role
 `Dungeon.cs`     | Generates the rooms and corridors, measures distances
 `RogueWorld.cs`  | Holds the rules of the fights: blows, dash, monsters, items
 `Creature.cs`    | Describes the creatures, and how each kind fights
+`BossMove.cs`    | Describes the attacks of the bosses, and chooses the next one
+`Place.cs`       | Describes the look of each level
 `Torches.cs`     | Places the torches and computes their light
 `LevelLight.cs`  | Lights the tiles that the hero knows, without a flicker
 `LevelMesh.cs`   | Builds a level from the models, with the light in its vertices

@@ -15,6 +15,11 @@ public sealed class ModelRenderer : IDisposable
     private readonly Matrix[] _bones = new Matrix[SkinnedEffect.MaxBones];
 
     /// <summary>
+    /// Gets or sets how solid the models are, from 0 to 1. A model that fades needs the blend state of the device.
+    /// </summary>
+    public float Alpha { get; set; } = 1;
+
+    /// <summary>
     /// Gets or sets a texture that replaces the one of the models, for example to give the ground another color.
     /// </summary>
     public Texture2D? Replacement { get; set; }
@@ -85,6 +90,7 @@ public sealed class ModelRenderer : IDisposable
             // shows a glowing part with its own light only
             _effect.DiffuseColor = part.Emissive == Vector3.Zero ? part.Color : Vector3.Zero;
             _effect.EmissiveColor = part.Emissive;
+            _effect.Alpha = Alpha;
             _effect.Texture = Replacement ?? GetTexture(part.Image);
             var (vertices, indices) = GetBuffers(part);
             _device.SetVertexBuffer(vertices);

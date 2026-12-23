@@ -27,7 +27,11 @@ public enum WorldEventKind
     Death,
     Pickup,
     Potion,
-    LevelUp
+    LevelUp,
+    BossAwake,
+    BossDeath,
+    Cast,
+    BoltBroken
 }
 
 /// <summary>
@@ -69,11 +73,15 @@ public sealed class RogueWorld
     private const float WishTime = 0.2f;
     private const float SafeTime = 0.7f;
     private const float AlertTime = 5;
-    private const float TouchDistance = 0.62f;
+    private const float WaterSpeed = 0.65f;
+    private const float LeapTime = 0.45f;
+    private const float LeapSpeed = 11;
+    private const float BoltSpeed = 4.5f;
 
     private readonly Random _random;
     private readonly List<Creature> _monsters = [];
     private readonly Dictionary<Point, Item> _items = [];
+    private readonly List<Bolt> _bolts = [];
     private readonly List<string> _messages = [];
     private readonly List<WorldEvent> _events = [];
     private int[,] _distances = new int[0, 0];
@@ -101,6 +109,15 @@ public sealed class RogueWorld
     public Creature Hero { get; }
 
     public IReadOnlyList<Creature> Monsters => _monsters;
+
+    public IReadOnlyList<Bolt> Bolts => _bolts;
+
+    /// <summary>
+    /// Gets the boss that keeps the way out closed, if there is one.
+    /// </summary>
+    public Creature? Boss => _monsters.Find(monster => monster.IsBoss);
+
+    public Place Place => Place.Get(Depth);
 
     public IReadOnlyDictionary<Point, Item> Items => _items;
 
@@ -145,12 +162,12 @@ public sealed class RogueWorld
         return events;
     }
 
-    public void Place(Creature monster)
+    public void Add(Creature monster)
     {
         _monsters.Add(monster);
     }
 
-    public void Place(Point position, Item item)
+    public void Add(Point position, Item item)
     {
         _items[position] = item;
     }
@@ -159,6 +176,7 @@ public sealed class RogueWorld
     {
         _monsters.Clear();
         _items.Clear();
+        _bolts.Clear();
     }
 
     public void Update(Orders orders, float elapsed)
@@ -173,7 +191,7 @@ public sealed class RogueWorld
         _safeTime -= elapsed;
         ActHero(orders, elapsed);
         PickUp();
-        if (Dungeon[Hero.Tile] == Tile.Stairs && Vector2.Distance(Hero.Position, Hero.Tile.ToVector2()) < 0.4f)
+        if (Boss is null && Dungeon[Hero.Tile] == Tile.Stairs && Vector2.Distance(Hero.Position, Hero.Tile.ToVector2()) < 0.4f)
         {
             Descend();
             return;
@@ -184,16 +202,25 @@ public sealed class RogueWorld
             Look();
         }
 
-        foreach (var monster in _monsters)
+        // copies the list, because the king calls new monsters
+        foreach (var monster in _monsters.ToArray())
         {
-            Act(monster, elapsed);
-            if (!Hero.IsAlive)
+            if (monster.IsBoss)
             {
-                Status = GameStatus.Dead;
-                Log($"The {monster.Kind} kills the hero");
-                _monsters.ForEach(other => other.IsMoving = false);
-                return;
+                ActBoss(monster, elapsed);
             }
+            else
+            {
+                Act(monster, elapsed);
+            }
+        }
+
+        MoveBolts(elapsed);
+        if (!Hero.IsAlive)
+        {
+            Status = GameStatus.Dead;
+            _monsters.ForEach(monster => monster.IsMoving = false);
+            return;
         }
 
         KeepApart();
@@ -236,7 +263,7 @@ public sealed class RogueWorld
             CreatureState.Dashing => Hero.Facing * DashSpeed,
             CreatureState.Slashing => move * HeroSpeed * 0.45f,
             CreatureState.Spinning => move * HeroSpeed * 0.8f,
-            _ => move * HeroSpeed
+            _ => move * HeroSpeed * GetGroundSpeed(Hero)
         };
         Hero.IsMoving = speed.Length() > 0.3f;
         Slide(Hero, (speed + Hero.Push) * elapsed);
@@ -261,7 +288,7 @@ public sealed class RogueWorld
         switch (state)
         {
             case CreatureState.Slashing:
-                Aim();
+                Aim(move);
                 Hero.Enter(state, SlashTime);
                 Report(WorldEventKind.Slash, Hero);
                 break;
@@ -286,10 +313,12 @@ public sealed class RogueWorld
 
     /// <summary>
     /// Turns the hero to the nearest monster that is more or less ahead, because the keys only give eight directions.
+    /// Without a direction, the hero turns to a monster on any side.
     /// </summary>
-    private void Aim()
+    private void Aim(Vector2 move)
     {
-        var target = _monsters.Where(monster => CanReach(Hero, monster, SlashReach + 0.4f, -0.2f))
+        var minimumCosine = move.Length() > 0.1f ? -0.2f : -1;
+        var target = _monsters.Where(monster => CanReach(Hero, monster, SlashReach + 0.4f, minimumCosine))
             .MinBy(monster => Vector2.Distance(monster.Position, Hero.Position));
         if (target is not null)
         {
@@ -309,6 +338,12 @@ public sealed class RogueWorld
         }
 
         Hero.HasStruck = true;
+        foreach (var bolt in _bolts.Where(bolt => Vector2.Distance(bolt.Position, Hero.Position) < SpinReach))
+        {
+            bolt.IsGone = true;
+            Report(WorldEventKind.BoltBroken, Hero);
+        }
+
         foreach (var monster in _monsters.Where(monster => CanReach(Hero, monster, isSpin ? SpinReach : SlashReach, isSpin ? -1 : 0.2f)).ToList())
         {
             Strike(monster, isSpin);
@@ -317,7 +352,7 @@ public sealed class RogueWorld
 
     private bool CanReach(Creature attacker, Creature target, float reach, float minimumCosine)
     {
-        return Vector2.Distance(attacker.Position, target.Position) <= reach
+        return Vector2.Distance(attacker.Position, target.Position) <= reach + target.Size - Hero.Size
             && Vector2.Dot(attacker.Facing, GetDirection(attacker, target)) >= minimumCosine
             && Dungeon.HasLineOfSight(attacker.Tile, target.Tile);
     }
@@ -377,19 +412,19 @@ public sealed class RogueWorld
             var monster = _monsters[i];
             for (var j = i + 1; j < _monsters.Count; j++)
             {
-                Separate(monster, _monsters[j], 0.5f);
+                Separate(monster, _monsters[j], monster.IsBoss ? 0 : _monsters[j].IsBoss ? 1 : 0.5f);
             }
 
             if (Hero.State != CreatureState.Dashing)
             {
-                Separate(monster, Hero, 0.8f);
+                Separate(monster, Hero, monster.IsBoss ? 0 : 0.8f);
             }
         }
     }
 
     private void Separate(Creature first, Creature second, float share)
     {
-        var overlap = TouchDistance - Vector2.Distance(first.Position, second.Position);
+        var overlap = first.Size + second.Size - Vector2.Distance(first.Position, second.Position);
         if (overlap > 0)
         {
             var direction = GetDirection(first, second);
@@ -423,13 +458,19 @@ public sealed class RogueWorld
 
     private void Strike(Creature monster, bool isSpin)
     {
+        // skips the monsters that fell with their king in the same blow
+        if (!monster.IsAlive)
+        {
+            return;
+        }
+
         monster.Health -= RollDamage(Hero) + (isSpin ? 1 : 0);
         monster.AlertTime = AlertTime;
         if (monster.IsAlive)
         {
             Report(WorldEventKind.Hit, Hero, monster);
             // stops the attack of a light monster, but only a spin moves a warrior
-            if (monster.SteadyTime <= 0 && (isSpin || !monster.Style.IsSteady))
+            if (monster.SteadyTime <= 0 && !monster.IsBoss && (isSpin || !monster.Style.IsSteady))
             {
                 monster.SteadyTime = 2;
                 monster.Push = GetDirection(Hero, monster) * 5;
@@ -441,8 +482,13 @@ public sealed class RogueWorld
 
         Report(WorldEventKind.Death, Hero, monster);
         _monsters.Remove(monster);
-        Log($"The {monster.Kind} dies");
-        Experience += monster.MaxHealth / 2;
+        Log($"{monster.Name} dies");
+        if (monster.IsBoss)
+        {
+            EndBossFight(monster);
+        }
+
+        Experience += monster.MaxHealth / (monster.IsBoss ? 4 : 2);
         while (Experience >= NextLevelExperience)
         {
             Experience -= NextLevelExperience;
@@ -490,14 +536,35 @@ public sealed class RogueWorld
         }
 
         Depth++;
-        Dungeon = Dungeon.Generate(_random);
+        Dungeon = GenerateLevel();
         Hero.Position = Dungeon.Start.ToVector2();
         _visible = new bool[Dungeon.Width, Dungeon.Height];
         _explored = new bool[Dungeon.Width, Dungeon.Height];
         ClearLevel();
         Populate();
         Look();
-        Log($"The hero goes down to level {Depth}");
+        Log($"The hero enters {Place.Name}");
+    }
+
+    private Dungeon GenerateLevel()
+    {
+        return Dungeon.Generate(_random, GetBossKind() is not null, Place.IsCave);
+    }
+
+    private CreatureKind? GetBossKind()
+    {
+        return Depth switch
+        {
+            2 => CreatureKind.Warden,
+            4 => CreatureKind.Stalker,
+            LastDepth => CreatureKind.King,
+            _ => null
+        };
+    }
+
+    private float GetGroundSpeed(Creature creature)
+    {
+        return Dungeon.Pools.Any(pool => pool.Contains(creature.Position)) ? WaterSpeed : 1;
     }
 
     private void Act(Creature monster, float elapsed)
@@ -525,16 +592,174 @@ public sealed class RogueWorld
     private void Blow(Creature monster)
     {
         Report(WorldEventKind.Blow, monster);
-        if (_safeTime > 0 || !CanReach(monster, Hero, monster.Style.Reach, 0.5f))
+        if (CanReach(monster, Hero, monster.Style.Reach, 0.5f))
+        {
+            HurtHero(monster, GetDirection(monster, Hero));
+        }
+    }
+
+    private void HurtHero(Creature attacker, Vector2 direction)
+    {
+        if (_safeTime > 0 || !Hero.IsAlive)
         {
             return;
         }
 
         // gives the hero time to leave, so that a group cannot kill in one moment
         _safeTime = SafeTime;
-        Hero.Health -= RollDamage(monster);
-        Hero.Push = GetDirection(monster, Hero) * 3;
-        Report(Hero.IsAlive ? WorldEventKind.Hit : WorldEventKind.Death, monster, Hero);
+        Hero.Health -= RollDamage(attacker);
+        Hero.Push = direction * (attacker.IsBoss ? 5 : 3);
+        Report(Hero.IsAlive ? WorldEventKind.Hit : WorldEventKind.Death, attacker, Hero);
+        if (!Hero.IsAlive)
+        {
+            Log($"{attacker.Name} kills the hero");
+        }
+    }
+
+    private void ActBoss(Creature boss, float elapsed)
+    {
+        boss.PassTime(elapsed);
+        boss.IsMoving = false;
+        if (!boss.IsAwake)
+        {
+            if (Dungeon.Rooms[^1].Contains(Hero.Tile) || boss.Health < boss.MaxHealth)
+            {
+                boss.IsAwake = true;
+                boss.Enter(CreatureState.Recovering, 1.2f);
+                Log($"{boss.Name} wakes up");
+                Report(WorldEventKind.BossAwake, boss);
+            }
+
+            return;
+        }
+
+        var isOver = boss.StateTime >= boss.StateDuration;
+        switch (boss.State)
+        {
+            case CreatureState.Preparing when isOver:
+                Execute(boss, boss.Move!);
+                break;
+            case CreatureState.Preparing when boss.Progress < 0.6f:
+                // follows the hero at first, then keeps its aim, so that a late step to the side avoids the blow
+                boss.Facing = GetDirection(boss, Hero);
+                break;
+            case CreatureState.Dashing when isOver:
+                boss.Enter(CreatureState.Recovering, boss.Move!.RecoverTime);
+                break;
+            case CreatureState.Dashing:
+                Slide(boss, boss.Facing * LeapSpeed * elapsed);
+                if (!boss.HasStruck && Vector2.Distance(boss.Position, Hero.Position) < boss.Move!.Reach)
+                {
+                    boss.HasStruck = true;
+                    HurtHero(boss, GetDirection(boss, Hero));
+                }
+
+                break;
+            case CreatureState.Recovering when isOver:
+                boss.Enter(CreatureState.Ready, 0);
+                break;
+            case CreatureState.Ready:
+                Decide(boss, elapsed);
+                break;
+        }
+
+        // keeps the boss in its room, because it is too large for a corridor
+        var room = Dungeon.Rooms[^1];
+        boss.Position = Vector2.Clamp(
+            boss.Position, new Vector2(room.Left + 0.3f, room.Top + 0.3f), new Vector2(room.Right - 1.3f, room.Bottom - 1.3f));
+    }
+
+    private void Decide(Creature boss, float elapsed)
+    {
+        boss.Facing = GetDirection(boss, Hero);
+        var distance = Vector2.Distance(boss.Position, Hero.Position);
+        if (Dungeon.HasLineOfSight(boss.Tile, Hero.Tile) && BossMove.Choose(boss, distance, _random) is { } move)
+        {
+            boss.Move = move;
+            // goes faster when it is weak
+            boss.Enter(CreatureState.Preparing, move.PrepareTime * (boss.Health < boss.MaxHealth / 2 ? 0.85f : 1));
+            Report(WorldEventKind.Prepare, boss);
+        }
+        else if (distance > 1)
+        {
+            boss.IsMoving = true;
+            Slide(boss, boss.Facing * boss.Style.Speed * elapsed);
+        }
+    }
+
+    private void Execute(Creature boss, BossMove move)
+    {
+        Report(move.Kind is BossMoveKind.Cast or BossMoveKind.Call ? WorldEventKind.Cast : WorldEventKind.Blow, boss);
+        switch (move.Kind)
+        {
+            case BossMoveKind.Leap:
+                boss.Enter(CreatureState.Dashing, LeapTime);
+                return;
+            case BossMoveKind.Cast:
+                foreach (var angle in new[] { -0.4f, 0, 0.4f })
+                {
+                    var direction = Vector2.Transform(boss.Facing, Matrix.CreateRotationZ(angle));
+                    _bolts.Add(new Bolt(boss, boss.Position + (direction * 0.6f), direction * BoltSpeed));
+                }
+
+                break;
+            case BossMoveKind.Call:
+                boss.Calls++;
+                foreach (var side in new[] { Directions.Left, Directions.Right })
+                {
+                    var help = Creature.CreateMonster(CreatureKind.Minion, boss.Tile);
+                    help.Attack += Depth / 2;
+                    help.AlertTime = AlertTime;
+                    Slide(help, side.ToVector2() * 0.9f);
+                    Add(help);
+                }
+
+                break;
+            default:
+                if (CanReach(boss, Hero, move.Reach, move.MinimumCosine))
+                {
+                    HurtHero(boss, GetDirection(boss, Hero));
+                }
+
+                break;
+        }
+
+        boss.Enter(CreatureState.Recovering, move.RecoverTime);
+    }
+
+    private void MoveBolts(float elapsed)
+    {
+        foreach (var bolt in _bolts.Where(bolt => !bolt.IsGone))
+        {
+            bolt.Position += bolt.Velocity * elapsed;
+            var tile = new Point((int)MathF.Round(bolt.Position.X), (int)MathF.Round(bolt.Position.Y));
+            // goes through the hero during a dash, like every other blow
+            if (_safeTime <= 0 && Vector2.Distance(bolt.Position, Hero.Position) < Bolt.Radius)
+            {
+                bolt.IsGone = true;
+                HurtHero(bolt.Owner, Vector2.Normalize(bolt.Velocity));
+            }
+
+            bolt.IsGone |= Dungeon[tile] == Tile.Wall;
+        }
+
+        _bolts.RemoveAll(bolt => bolt.IsGone);
+    }
+
+    private void EndBossFight(Creature boss)
+    {
+        Report(WorldEventKind.BossDeath, boss);
+        Log(Depth == LastDepth ? "The amulet is free" : "The stairs are open");
+        _bolts.Clear();
+        foreach (var monster in _monsters)
+        {
+            monster.Health = 0;
+            Report(WorldEventKind.Death, Hero, monster);
+        }
+
+        _monsters.Clear();
+        Add(Dungeon.End + new Point(-2, 0), Item.Potion);
+        Add(Dungeon.End + new Point(2, 0), Item.Sword);
     }
 
     private void Hunt(Creature monster, float elapsed)
@@ -566,7 +791,7 @@ public sealed class RogueWorld
         {
             monster.Facing = Vector2.Normalize(offset);
             monster.IsMoving = true;
-            Slide(monster, monster.Facing * MathF.Min(offset.Length(), monster.Style.Speed * elapsed));
+            Slide(monster, monster.Facing * MathF.Min(offset.Length(), monster.Style.Speed * GetGroundSpeed(monster) * elapsed));
         }
     }
 
@@ -657,7 +882,15 @@ public sealed class RogueWorld
 
     private void Populate()
     {
-        foreach (var room in Dungeon.Rooms.Skip(1))
+        var rooms = Dungeon.Rooms.Skip(1);
+        if (GetBossKind() is { } boss)
+        {
+            // leaves the room of the boss without other monsters
+            rooms = rooms.SkipLast(1);
+            Add(Creature.CreateMonster(boss, Dungeon.End));
+        }
+
+        foreach (var room in rooms)
         {
             var count = _random.Next(1, 3 + ((Depth + 1) / 2));
             for (var i = 0; i < count; i++)
@@ -670,14 +903,14 @@ public sealed class RogueWorld
                     // follows the hero, who grows with each level too
                     monster.Attack += Depth / 2;
                     monster.Health = monster.MaxHealth += (Depth - 1) * 2;
-                    Place(monster);
+                    Add(monster);
                 }
             }
 
             if (PickFreeTile(room) is { } itemPosition)
             {
                 var roll = _random.Next(10);
-                Place(itemPosition, roll < 5 ? Item.Gold : roll < 9 ? Item.Potion : Item.Sword);
+                Add(itemPosition, roll < 5 ? Item.Gold : roll < 9 ? Item.Potion : Item.Sword);
             }
         }
     }

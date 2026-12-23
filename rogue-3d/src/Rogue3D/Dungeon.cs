@@ -10,6 +10,17 @@ public enum Tile
 }
 
 /// <summary>
+/// A round of shallow water in a room. The radius is not the same in both directions.
+/// </summary>
+public readonly record struct Pool(Vector2 Center, Vector2 Radius)
+{
+    public bool Contains(Vector2 position)
+    {
+        return ((position - Center) / Radius).LengthSquared() < 1;
+    }
+}
+
+/// <summary>
 /// One level: rooms that do not touch, each joined to the previous one by a corridor.
 /// </summary>
 public sealed class Dungeon
@@ -20,6 +31,10 @@ public sealed class Dungeon
     private const int RoomAttempts = 60;
     private const int MinRooms = 5;
 
+    private const int ArenaWidth = 10;
+    private const int ArenaHeight = 8;
+
+    private readonly List<Pool> _pools = [];
     private readonly Tile[,] _tiles = new Tile[Width, Height];
 
     private Dungeon(List<Rectangle> rooms)
@@ -28,6 +43,8 @@ public sealed class Dungeon
     }
 
     public IReadOnlyList<Rectangle> Rooms { get; }
+
+    public IReadOnlyList<Pool> Pools => _pools;
 
     public Point Start => Rooms[0].Center;
 
@@ -40,12 +57,15 @@ public sealed class Dungeon
         return position.X >= 0 && position.Y >= 0 && position.X < Width && position.Y < Height;
     }
 
-    public static Dungeon Generate(Random random)
+    /// <summary>
+    /// Generates a level. The arena is a last room that is large enough for a boss.
+    /// </summary>
+    public static Dungeon Generate(Random random, bool hasArena = false, bool isFlooded = false)
     {
         var rooms = new List<Rectangle>();
         while (rooms.Count < MinRooms)
         {
-            rooms = PlaceRooms(random);
+            rooms = PlaceRooms(random, hasArena);
         }
 
         var dungeon = new Dungeon(rooms);
@@ -60,6 +80,11 @@ public sealed class Dungeon
             var corner = random.Next(2) == 0 ? new Point(to.X, from.Y) : new Point(from.X, to.Y);
             dungeon.DigLine(from, corner);
             dungeon.DigLine(corner, to);
+        }
+
+        if (isFlooded)
+        {
+            dungeon.Flood(random);
         }
 
         dungeon._tiles[dungeon.End.X, dungeon.End.Y] = Tile.Stairs;
@@ -116,9 +141,14 @@ public sealed class Dungeon
         return distances;
     }
 
-    private static List<Rectangle> PlaceRooms(Random random)
+    private static List<Rectangle> PlaceRooms(Random random, bool hasArena)
     {
         var rooms = new List<Rectangle>();
+        if (hasArena)
+        {
+            rooms.Add(new Rectangle(random.Next(1, Width - ArenaWidth), random.Next(1, Height - ArenaHeight), ArenaWidth, ArenaHeight));
+        }
+
         for (var i = 0; i < RoomAttempts; i++)
         {
             var width = random.Next(4, 9);
@@ -132,7 +162,20 @@ public sealed class Dungeon
             }
         }
 
-        return rooms;
+        // puts the arena at the end, because the last room holds the stairs
+        return hasArena ? [.. rooms.Skip(1), rooms[0]] : rooms;
+    }
+
+    private void Flood(Random random)
+    {
+        // leaves the first room dry for the start, and the last one for the stairs
+        foreach (var room in Rooms.Skip(1).SkipLast(1).Where(room => room is { Width: >= 5, Height: >= 5 }))
+        {
+            // keeps a dry way along the walls
+            var radius = new Vector2(room.Width - 2 - random.NextSingle(), room.Height - 2 - random.NextSingle()) / 2;
+            var center = new Vector2(room.X + ((room.Width - 1) / 2f), room.Y + ((room.Height - 1) / 2f));
+            _pools.Add(new Pool(center, radius));
+        }
     }
 
     private void Dig(Rectangle area)

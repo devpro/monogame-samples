@@ -11,11 +11,12 @@ public sealed class Actor
     private const float CorpseTime = 2.5f;
 
     private static readonly HashSet<string> s_hiddenParts =
-        ["1H_Sword_Offhand", "2H_Sword", "Badge_Shield", "Rectangle_Shield", "Spike_Shield"];
+        ["1H_Sword_Offhand", "2H_Sword", "Badge_Shield", "Rectangle_Shield", "Spike_Shield", "Skeleton_Mage_Hat"];
 
     private readonly Animator _animator;
     private readonly GltfModel? _weapon;
     private readonly int _hand;
+    private readonly int _head;
     private float _deathTime;
     private bool _isActing;
 
@@ -26,6 +27,7 @@ public sealed class Actor
         _animator = new Animator(model, "Idle");
         _weapon = weapon;
         _hand = weapon is null ? -1 : model.FindNode("handslot.r");
+        _head = model.FindNode("head");
     }
 
     public Creature Creature { get; }
@@ -44,6 +46,13 @@ public sealed class Actor
     public bool IsDead { get; private set; }
 
     public bool IsGone => IsDead && _deathTime > CorpseTime;
+
+    /// <summary>
+    /// Gets the place of the head, for the crown of the king.
+    /// </summary>
+    public Matrix Head => _animator.Matrices[_head] * World;
+
+    private Matrix World => Matrix.CreateScale(Scale) * Matrix.CreateRotationY(Yaw) * Matrix.CreateTranslation(Position);
 
     public void Slash()
     {
@@ -65,6 +74,20 @@ public sealed class Actor
     /// </summary>
     public void Prepare()
     {
+        if (Creature.Move is { } move)
+        {
+            var (attack, blowTime) = move.Kind switch
+            {
+                BossMoveKind.Sweep => ("2H_Melee_Attack_Spin", 0.9f),
+                BossMoveKind.Leap => ("1H_Melee_Attack_Jump_Chop", 0.45f),
+                BossMoveKind.Cast => ("Spellcast_Shoot", 0.45f),
+                BossMoveKind.Call => ("Spellcast_Raise", 1.1f),
+                _ => ("1H_Melee_Attack_Chop", 0.5f)
+            };
+            Act(attack, blowTime / Creature.StateDuration);
+            return;
+        }
+
         var (clip, strikeTime) = Creature.Kind switch
         {
             CreatureKind.Minion => ("Unarmed_Melee_Attack_Punch_A", 0.6f),
@@ -81,7 +104,7 @@ public sealed class Actor
             IsDead = true;
             Act("Death_A", 1.3f);
         }
-        else if (!_isActing || Creature.State == CreatureState.Stunned)
+        else if (!Creature.IsBoss && (!_isActing || Creature.State == CreatureState.Stunned))
         {
             Act("Hit_A", 1.6f);
         }
@@ -104,7 +127,7 @@ public sealed class Actor
 
     public void Draw(ModelRenderer renderer)
     {
-        var world = Matrix.CreateScale(Scale) * Matrix.CreateRotationY(Yaw) * Matrix.CreateTranslation(Position);
+        var world = World;
         renderer.Draw(_animator.Model, _animator.Matrices, world, s_hiddenParts);
         if (_weapon is not null)
         {

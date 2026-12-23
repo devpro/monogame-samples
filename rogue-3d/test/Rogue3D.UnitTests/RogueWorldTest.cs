@@ -50,6 +50,19 @@ public class RogueWorldTest(ITestOutputHelper output)
         _world.TakeEvents().Should().BeEmpty("each event is given once");
     }
 
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public void Slash_TurnsToAMonsterBehind_OnlyWithoutADirection(float move, bool isHit)
+    {
+        var warrior = Place(CreatureKind.Warrior, -1.2f);
+        _world.Hero.Facing = Vector2.UnitX;
+
+        Play(new Orders(new Vector2(move, 0), IsSlashPressed: true), 0.2f);
+
+        (warrior.Health < warrior.MaxHealth).Should().Be(isHit);
+    }
+
     [Fact]
     public void HeldSlash_GoesOn_AndLetsASpinPass()
     {
@@ -152,7 +165,7 @@ public class RogueWorldTest(ITestOutputHelper output)
     [Fact]
     public void Potion_IsPickedUp_AndKeptAtFullHealth()
     {
-        _world.Place(_world.Hero.Tile + Directions.Right, Item.Potion);
+        _world.Add(_world.Hero.Tile + Directions.Right, Item.Potion);
 
         Play(new Orders(Vector2.UnitX), 0.3f);
         Play(new Orders(default, IsPotionPressed: true), 0.1f);
@@ -171,6 +184,61 @@ public class RogueWorldTest(ITestOutputHelper output)
         _world.Status.Should().Be(GameStatus.Dead);
     }
 
+    [Fact]
+    public void Bosses_KeepTheWayClosed_OnTheirLevels()
+    {
+        for (var depth = 1; depth <= RogueWorld.LastDepth; depth++)
+        {
+            _world.Boss?.Kind.Should().Be(depth == 2 ? CreatureKind.Warden : depth == 4 ? CreatureKind.Stalker : CreatureKind.King);
+            (_world.Boss is null).Should().Be(depth is 1 or 3);
+            if (_world.Boss is { } boss)
+            {
+                var dungeon = _world.Dungeon;
+                _world.Hero.Health = _world.Hero.MaxHealth = 10000;
+                _world.Hero.Position = dungeon.End.ToVector2() + new Vector2(0.1f, 0);
+                Play(default, 1);
+
+                _world.Dungeon.Should().BeSameAs(dungeon, "the boss keeps the stairs");
+                boss.IsAwake.Should().BeTrue();
+            }
+
+            _world.ClearLevel();
+            WalkToTheStairs();
+        }
+
+        _world.Status.Should().Be(GameStatus.Won);
+    }
+
+    [Fact]
+    public void Slash_BreaksABolt()
+    {
+        var king = Creature.CreateMonster(CreatureKind.King, _world.Hero.Tile);
+        _world.Hero.Position = _world.Dungeon.Rooms[^1].Center.ToVector2() + new Vector2(-1.5f, 0);
+        king.Position = _world.Hero.Position + new Vector2(3, 0);
+        _world.Add(king);
+        for (var i = 0; i < 600 && !_world.Bolts.Any(bolt => Vector2.Distance(bolt.Position, _world.Hero.Position) < 1.8f); i++)
+        {
+            Play(default, 0.01f);
+        }
+
+        _world.Bolts.Should().HaveCount(3);
+        Play(new Orders(default, IsSlashPressed: true), 0.25f);
+
+        _world.TakeEvents().Select(item => item.Kind).Should().Contain(WorldEventKind.BoltBroken);
+        _world.Hero.Health.Should().Be(_world.Hero.MaxHealth);
+    }
+
+    [Fact]
+    public void Pools_SlowTheHero_AndStayInTheirRoom()
+    {
+        for (var seed = 0; seed < 20; seed++)
+        {
+            var dungeon = Dungeon.Generate(new Random(seed), isFlooded: true);
+            dungeon.Pools.Should().OnlyContain(pool => dungeon.Rooms.Any(room => room.Contains((pool.Center - pool.Radius + new Vector2(0.5f)).ToPoint())
+                && room.Contains((pool.Center + pool.Radius + new Vector2(0.5f)).ToPoint())));
+        }
+    }
+
     [Theory]
     [InlineData(30)]
     [InlineData(60)]
@@ -187,7 +255,8 @@ public class RogueWorldTest(ITestOutputHelper output)
 
         int CountWins(bool isCareful)
         {
-            var (wins, depths, health) = (0, 0, 0f);
+            var (wins, depths, health, time) = (0, 0, 0f, 0f);
+            var ends = new List<string>();
             for (var seed = 0; seed < games; seed++)
             {
                 var world = new RogueWorld(new Random(seed));
@@ -196,7 +265,11 @@ public class RogueWorldTest(ITestOutputHelper output)
                 {
                     world.Update(fighter.Play(), 1f / frameRate);
                     world.Dungeon[world.Hero.Tile].Should().NotBe(Tile.Wall);
+                    time += 1f / frameRate;
                 }
+
+                var killer = world.Boss is { IsAwake: true } boss ? $" {boss.Kind} {boss.Health}" : "";
+                ends.Add(world.Status == GameStatus.Won ? "won" : $"{world.Depth}{killer}");
 
                 world.Status.Should().NotBe(GameStatus.Playing, $"seed {seed} must not block the fighter at {world.Hero.Position}, depth {world.Depth}");
                 wins += world.Status == GameStatus.Won ? 1 : 0;
@@ -204,7 +277,8 @@ public class RogueWorldTest(ITestOutputHelper output)
                 health += world.Hero.Health / (float)world.Hero.MaxHealth;
             }
 
-            output.WriteLine($"{frameRate}, careful {isCareful}: {wins} wins of {games}, depth {depths / (float)games:0.0}, health {health / games:0.00}");
+            output.WriteLine($"{frameRate}, careful {isCareful}: {wins} wins of {games}, depth {depths / (float)games:0.0}, "
+                + $"health {health / games:0.00}, {time / games:0} s, {string.Join(", ", ends)}");
             return wins;
         }
     }
@@ -265,7 +339,7 @@ public class RogueWorldTest(ITestOutputHelper output)
     {
         var monster = Creature.CreateMonster(kind, _world.Hero.Tile);
         monster.Position += new Vector2(distance, 0);
-        _world.Place(monster);
+        _world.Add(monster);
         return monster;
     }
 

@@ -7,7 +7,10 @@ public enum CreatureKind
     Hero,
     Minion,
     Rogue,
-    Warrior
+    Warrior,
+    Warden,
+    Stalker,
+    King
 }
 
 public enum CreatureState
@@ -36,6 +39,10 @@ public sealed class Creature(CreatureKind kind, Point tile, int health, int atta
     private static readonly FightStyle s_minion = new(2.3f, 0.6f, 0.8f, 1, false);
     private static readonly FightStyle s_rogue = new(3, 0.5f, 0.7f, 1.1f, false);
     private static readonly FightStyle s_warrior = new(1.8f, 0.85f, 1.1f, 1.45f, true);
+
+    private static readonly FightStyle s_warden = new(1.7f, 0, 0, 0, true);
+    private static readonly FightStyle s_stalker = new(2.9f, 0, 0, 0, true);
+    private static readonly FightStyle s_king = new(1.5f, 0, 0, 0, true);
 
     public CreatureKind Kind { get; } = kind;
 
@@ -69,10 +76,40 @@ public sealed class Creature(CreatureKind kind, Point tile, int health, int atta
 
     public bool IsAlive => Health > 0;
 
+    public bool IsBoss => Kind is CreatureKind.Warden or CreatureKind.Stalker or CreatureKind.King;
+
+    public string Name => Kind switch
+    {
+        CreatureKind.Warden => "The Warden",
+        CreatureKind.Stalker => "The Stalker",
+        CreatureKind.King => "The Ashen King",
+        _ => $"The {Kind}"
+    };
+
+    /// <summary>
+    /// Gets half the room that the creature takes among the others. The walls do not use it.
+    /// </summary>
+    public float Size => IsBoss ? 0.55f : 0.31f;
+
+    /// <summary>
+    /// Gets if a boss fights. It waits until the hero enters its room.
+    /// </summary>
+    public bool IsAwake { get; internal set; }
+
+    public BossMove? Move { get; internal set; }
+
+    /// <summary>
+    /// Gets how often a boss called for help.
+    /// </summary>
+    public int Calls { get; internal set; }
+
     public FightStyle Style => Kind switch
     {
         CreatureKind.Rogue => s_rogue,
         CreatureKind.Warrior => s_warrior,
+        CreatureKind.Warden => s_warden,
+        CreatureKind.Stalker => s_stalker,
+        CreatureKind.King => s_king,
         _ => s_minion
     };
 
@@ -94,6 +131,9 @@ public sealed class Creature(CreatureKind kind, Point tile, int health, int atta
             CreatureKind.Minion => new Creature(kind, tile, 7, 2),
             CreatureKind.Rogue => new Creature(kind, tile, 11, 3),
             CreatureKind.Warrior => new Creature(kind, tile, 22, 5),
+            CreatureKind.Warden => new Creature(kind, tile, 130, 6),
+            CreatureKind.Stalker => new Creature(kind, tile, 190, 7),
+            CreatureKind.King => new Creature(kind, tile, 320, 8),
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
     }

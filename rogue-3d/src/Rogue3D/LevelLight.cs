@@ -11,7 +11,7 @@ public sealed class LevelLight
     private const float NearLight = 1.9f;
     private const float SightLight = 1.2f;
     private const float FarLight = 0.5f;
-    private const float SightDistance = 7;
+    public const float SightDistance = 7;
     private const float FadeDistance = 5;
 
     private readonly float[,] _brightness = new float[Dungeon.Width, Dungeon.Height];

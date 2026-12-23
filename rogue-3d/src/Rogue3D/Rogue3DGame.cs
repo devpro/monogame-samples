@@ -9,6 +9,8 @@ namespace Rogue3D;
 public sealed class Rogue3DGame : SampleGame
 {
     private const float CelebrationTime = 3;
+    private const float CrownHeight = 0.95f;
+    private const float CrownRadius = 0.46f;
 
     private static readonly Vector3 s_cameraOffset = new(0, 8.4f, 6);
 
@@ -23,6 +25,7 @@ public sealed class Rogue3DGame : SampleGame
     private Vector3 _camera;
     private float _time;
     private float _celebration = CelebrationTime;
+    private float _arrival;
     private RogueSounds? _sounds;
 
     public Rogue3DGame(SampleOptions options)
@@ -34,7 +37,7 @@ public sealed class Rogue3DGame : SampleGame
         Input.Map(Buttons.Y, Keys.F);
         Background = new Color(8, 8, 14);
         _world = new RogueWorld(Random);
-        _torches = new Torches(_world.Dungeon);
+        _torches = new Torches(_world.Dungeon, _world.Place);
         _light = new LevelLight(_world.Dungeon);
     }
 
@@ -58,6 +61,7 @@ public sealed class Rogue3DGame : SampleGame
     {
         _time += elapsed;
         _celebration += elapsed;
+        _arrival += elapsed;
         Play(elapsed);
         // reads the events before the level changes, because their creatures belong to the last one
         foreach (var item in _world.TakeEvents())
@@ -77,7 +81,7 @@ public sealed class Rogue3DGame : SampleGame
 
         foreach (var actor in _actors.Values)
         {
-            actor.Update(_world.IsVisible(actor.Creature.Tile), elapsed);
+            actor.Update(IsShown(actor.Creature), elapsed);
         }
 
         foreach (var actor in _actors.Values.Where(actor => actor.IsGone && actor.Creature != _world.Hero).ToList())
@@ -96,21 +100,35 @@ public sealed class Rogue3DGame : SampleGame
         _renderer.Begin(view, projection);
         _level?.Draw(view, projection, _light);
         DrawItems();
+        CloseStairs();
+        GraphicsDevice.BlendState = BlendState.AlphaBlend;
         var actors = _actors.Values.Where(actor => actor.Presence > 0.02f).ToList();
         foreach (var actor in actors)
         {
-            SetLight(actor.Creature.Tile, actor.Position, actor.Presence);
+            var tile = actor.Creature.Tile;
+            var light = _torches.GetCreatureLight(actor.Position + (Vector3.Up * 0.5f), _torches.FindAround(tile));
+            ApplyLight(light);
+            // fades by its solidity and not by its light, because a dark creature on a lit floor looks like a black stain
+            _renderer.Alpha = actor.Presence;
             actor.Draw(_renderer);
         }
 
+        _renderer.Alpha = 1;
+        GraphicsDevice.BlendState = BlendState.Opaque;
+
         Shapes.BlendState = BlendState.Opaque;
         Shapes.Begin(view, projection);
-        foreach (var actor in actors.Where(actor => !actor.IsDead && actor.Creature != _world.Hero))
+        foreach (var actor in actors.Where(actor => !actor.IsDead && actor.Creature != _world.Hero && !actor.Creature.IsBoss))
         {
             var creature = actor.Creature;
             var color = new Color(new Color(190, 60, 50).ToVector3() * actor.Presence);
             var width = 0.6f * creature.Health / creature.MaxHealth;
             Shapes.Box(actor.Position + new Vector3(0, (actor.Scale * 2.4f) + 0.15f, 0), new Vector3(width, 0.06f, 0.06f), color);
+        }
+
+        foreach (var king in actors.Where(actor => actor.Creature.Kind == CreatureKind.King))
+        {
+            DrawCrown(king);
         }
 
         Shapes.End();
@@ -140,7 +158,9 @@ public sealed class Rogue3DGame : SampleGame
             : "Space, left click: slash   E, right click: spin   Shift: dash   F: potion   Esc: quit", 20, ScreenHeight - 28, Color.SlateGray);
         if (_world.Status == GameStatus.Playing)
         {
+            DrawArrival();
             DrawLevelUp();
+            DrawBoss();
         }
 
         if (_world.Status == GameStatus.Dead)
@@ -220,11 +240,14 @@ public sealed class Rogue3DGame : SampleGame
     private void ShowLevel()
     {
         _shownDungeon = _world.Dungeon;
-        _torches = new Torches(_shownDungeon);
+        _torches = new Torches(_shownDungeon, _world.Place);
         _level?.Dispose();
         _level = new LevelMesh(
-            GraphicsDevice, _renderer, name => GetModel($"dungeon/{name}.glb"), _shownDungeon, _torches, _world.Depth == RogueWorld.LastDepth);
+            GraphicsDevice, _renderer, name => GetModel($"dungeon/{name}.glb"), _shownDungeon, _torches, _world.Place,
+            _world.Depth == RogueWorld.LastDepth);
         _actors.Clear();
+        _arrival = 0;
+        Background = _world.Place.Background;
         _light = new LevelLight(_shownDungeon);
         _camera = ToWorld(_world.Hero.Tile);
         // loads the characters now, because a load during a fight would stop the game for a moment
@@ -263,6 +286,9 @@ public sealed class Rogue3DGame : SampleGame
             CreatureKind.Minion => ("skeletons/Skeleton_Minion.glb", null, 0.36f),
             CreatureKind.Rogue => ("skeletons/Skeleton_Rogue.glb", "skeletons/Skeleton_Blade.gltf", 0.42f),
             CreatureKind.Warrior => ("skeletons/Skeleton_Warrior.glb", "skeletons/Skeleton_Axe.gltf", 0.52f),
+            CreatureKind.Warden => ("skeletons/Skeleton_Warrior.glb", "skeletons/Skeleton_Axe.gltf", 0.95f),
+            CreatureKind.Stalker => ("skeletons/Skeleton_Rogue.glb", "skeletons/Skeleton_Blade.gltf", 0.8f),
+            CreatureKind.King => ("skeletons/Skeleton_Mage.glb", "skeletons/Skeleton_Staff.gltf", 0.85f),
             _ => ("hero/Knight.glb", (string?)null, 0.44f)
         };
         return new Actor(creature, GetModel(model), weapon is null ? null : GetModel(weapon), scale);
@@ -271,7 +297,21 @@ public sealed class Rogue3DGame : SampleGame
     private void SetLight(Point tile, Vector3 position, float strength)
     {
         var light = _torches.GetLight(position + (Vector3.Up * 0.5f), Vector3.Up, _torches.FindAround(tile)) * strength;
+        ApplyLight(light);
+    }
+
+    private void ApplyLight(Vector3 light)
+    {
         _renderer.SetLight(light * 0.95f, light * 0.8f, new Vector3(-0.4f, -1, -0.7f));
+    }
+
+    /// <summary>
+    /// Tells if a creature shows. A near one also shows behind a corner of a known place, because its floor is lit too.
+    /// </summary>
+    private bool IsShown(Creature creature)
+    {
+        return _world.IsVisible(creature.Tile)
+            || (_world.IsExplored(creature.Tile) && Vector2.Distance(creature.Position, _world.Hero.Position) < LevelLight.SightDistance);
     }
 
     private void DrawItems()
@@ -299,6 +339,7 @@ public sealed class Rogue3DGame : SampleGame
     {
         Shapes.BlendState = BlendState.AlphaBlend;
         Shapes.Begin(view, projection);
+        DrawPools();
         foreach (var actor in actors)
         {
             Shapes.Disc(actor.Position + new Vector3(0, 0.02f, 0), actor.Scale * 1.1f, Color.Black * (0.6f * actor.Presence), Color.Transparent);
@@ -312,10 +353,18 @@ public sealed class Rogue3DGame : SampleGame
         {
             var flicker = 1 + (MathF.Sin((_time * 11) + torch.X) * 0.12f) + (MathF.Sin((_time * 17) + torch.Y) * 0.08f);
             var flame = Torches.GetFlame(torch);
-            Shapes.Disc(flame, 0.55f * flicker, new Color(150, 75, 20) * _light.GetStrength(torch), Color.Transparent);
+            Shapes.Disc(flame, 0.55f * flicker, _world.Place.Halo * _light.GetStrength(torch), Color.Transparent);
         }
 
-        DrawLevelUpGlow(view);
+        var camera = Matrix.Invert(view);
+        foreach (var bolt in _world.Bolts)
+        {
+            var place = new Vector3(bolt.Position.X, 0.6f, bolt.Position.Y);
+            Shapes.Disc(place, camera.Right * 0.5f, camera.Up * 0.5f, new Color(150, 90, 200), Color.Transparent);
+            Shapes.Disc(place, camera.Right * 0.2f, camera.Up * 0.2f, new Color(200, 170, 220), Color.Transparent);
+        }
+
+        DrawLevelUpGlow(camera);
 
         Shapes.End();
         Shapes.BlendState = BlendState.Opaque;
@@ -326,8 +375,78 @@ public sealed class Rogue3DGame : SampleGame
     /// </summary>
     private float GetCelebration()
     {
-        return MathHelper.SmoothStep(0, 1, MathHelper.Clamp(_celebration / 0.5f, 0, 1))
-            * MathHelper.SmoothStep(0, 1, MathHelper.Clamp((CelebrationTime - _celebration) / 0.9f, 0, 1));
+        return Fade(_celebration, 0.5f, CelebrationTime);
+    }
+
+    private static float Fade(float time, float rise, float end)
+    {
+        return MathHelper.SmoothStep(0, 1, MathHelper.Clamp(time / rise, 0, 1)) * MathHelper.SmoothStep(0, 1, MathHelper.Clamp((end - time) / 0.9f, 0, 1));
+    }
+
+    /// <summary>
+    /// Shows the name of the place when the hero arrives.
+    /// </summary>
+    private void DrawArrival()
+    {
+        var strength = Fade(_arrival, 0.8f, 3.5f);
+        if (strength > 0)
+        {
+            Hud.CenteredText(_world.Place.Name, ScreenWidth / 2f, ScreenHeight * 0.66f, new Color(225, 215, 200) * strength, 5);
+            Hud.CenteredText($"Level {_world.Depth} of {RogueWorld.LastDepth}", ScreenWidth / 2f, (ScreenHeight * 0.66f) + 50, new Color(170, 165, 180) * strength);
+        }
+    }
+
+    private void DrawBoss()
+    {
+        if (_world.Boss is { IsAwake: true } boss)
+        {
+            const int width = 460;
+            Hud.CenteredText(boss.Name, ScreenWidth / 2f, 18, new Color(225, 215, 200), 3);
+            Hud.Bar((ScreenWidth - width) / 2f, 48, width, 10, boss.Health / (float)boss.MaxHealth, new Color(170, 60, 50));
+        }
+    }
+
+    /// <summary>
+    /// Lays a plain floor over the stairs, which open when the boss is beaten.
+    /// </summary>
+    private void CloseStairs()
+    {
+        var tile = _world.Dungeon.End;
+        if (_world.Boss is null || _world.Depth == RogueWorld.LastDepth || !_world.IsExplored(tile))
+        {
+            return;
+        }
+
+        var position = ToWorld(tile);
+        SetLight(tile, position, _light.GetStrength(tile));
+        var model = GetModel("dungeon/floor_tile_small.glb");
+        _renderer.Draw(model, model.RestMatrices, Matrix.CreateScale(0.54f, 0.5f, 0.54f) * Matrix.CreateTranslation(position + new Vector3(0, 0.02f, 0)));
+    }
+
+    private void DrawPools()
+    {
+        foreach (var pool in _world.Dungeon.Pools)
+        {
+            var center = new Point((int)pool.Center.X, (int)pool.Center.Y);
+            var strength = _world.IsExplored(center) ? _light.GetStrength(center) : 0;
+            // breathes slowly, like calm water
+            var size = 1 + (0.012f * MathF.Sin(_time * 0.9f));
+            Shapes.Disc(
+                new Vector3(pool.Center.X, 0.06f, pool.Center.Y), Vector3.Right * pool.Radius.X * size, Vector3.Forward * pool.Radius.Y * size,
+                new Color(18, 50, 78) * (0.8f * strength), new Color(60, 125, 145) * (0.7f * strength));
+        }
+    }
+
+    private void DrawCrown(Actor king)
+    {
+        const int points = 8;
+        var gold = new Color(new Vector3(0.72f, 0.55f, 0.24f) * king.Presence);
+        for (var i = 0; i < points; i++)
+        {
+            var turn = Matrix.CreateTranslation(0, CrownHeight, CrownRadius) * Matrix.CreateRotationY(i * MathHelper.TwoPi / points) * king.Head;
+            Shapes.Box(turn, new Vector3(0.4f, 0.16f, 0.07f), gold);
+            Shapes.Pyramid(Matrix.CreateTranslation(0, 0.2f, 0) * turn, new Vector3(0.24f, 0.26f, 0.07f), gold);
+        }
     }
 
     private void DrawLevelUp()
@@ -350,7 +469,7 @@ public sealed class Rogue3DGame : SampleGame
     /// <summary>
     /// Draws a warm light on the ground, and sparks that turn around the hero and rise.
     /// </summary>
-    private void DrawLevelUpGlow(Matrix view)
+    private void DrawLevelUpGlow(Matrix camera)
     {
         const int sparks = 18;
         var strength = GetCelebration();
@@ -360,7 +479,6 @@ public sealed class Rogue3DGame : SampleGame
         }
 
         var hero = GetActor(_world.Hero).Position;
-        var camera = Matrix.Invert(view);
         Shapes.Disc(hero + new Vector3(0, 0.04f, 0), 0.8f + (0.5f * _celebration), new Color(170, 115, 40) * strength, Color.Transparent);
         for (var i = 0; i < sparks; i++)
         {
@@ -391,11 +509,16 @@ public sealed class Rogue3DGame : SampleGame
                     continue;
                 }
 
-                var color = _world.Dungeon[tile] == Tile.Stairs ? new Color(120, 190, 200)
+                var color = _world.Dungeon[tile] == Tile.Stairs && _world.Boss is null ? new Color(120, 190, 200)
                     : !_world.Items.TryGetValue(tile, out var item) ? new Color(92, 86, 100)
                     : item == Item.Potion ? new Color(90, 170, 120) : new Color(200, 165, 80);
                 Hud.Rectangle(left + (x * size), top + (y * size), size, size, color);
             }
+        }
+
+        if (_world.Boss is { IsAwake: true } boss)
+        {
+            Hud.Rectangle(left + (boss.Position.X * size) - 2, top + (boss.Position.Y * size) - 2, size + 4, size + 4, new Color(170, 60, 50));
         }
 
         // follows the exact position, so that the mark glides instead of jumping from tile to tile
