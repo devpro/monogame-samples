@@ -68,7 +68,7 @@ Applies to Markdown, code comments, commit messages, command output, input descr
   Not "Read by X as Y, the Z being W".
 - **One thought per line.**
   Every sentence starts on its own line, and a long one breaks at a clause boundary (after a comma, before "and" or "so"), never mid-clause.
-  Lines follow `.editorconfig`: at most 140 characters, and 240 in Markdown.
+  Lines follow `.editorconfig`: at most 180 characters, and 240 in Markdown.
 - **No em dash, no en dash, nor a spaced hyphen standing in for one.**
   A colon, a comma, or a full stop.
 - **No second person.**
