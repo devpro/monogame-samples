@@ -1,0 +1,88 @@
+# Quiet Vale
+
+![A shrine in the village of Hearthmere](screenshot.png)
+
+In the Vale, the stones sing, and one night they stop.
+A short role-playing tale in an open valley, in a world made for this sample.
+
+## Goal
+
+Rowan has the last stone that sings, and Neve knows the stones.
+Together they look for the songs of the wood and of the pond, in any order, then for the one who took the others.
+
+- The gold mark of the compass shows the way, and the pause shows the map.
+- A shrine, under a pillar of green light, heals and saves, but the enemies come back.
+  A fall brings Rowan back to the last shrine, and nothing is lost.
+- Two people of the village need help, and five echoes tell what happened.
+- Each stone adds a voice to the music, and the last fight has its own piece.
+
+## Fights
+
+The fights go on in real time, and almost stop while the orders are open.
+One button casts the spell that is ready, and a spell chosen in the orders becomes the ready one.
+
+Stone | Spell                         | In the sword
+------|-------------------------------|-------------------
+Ember | A flame that bursts and burns | Burns
+Frost | Slows and hurts all around    | Slows
+Dawn  | Heals                         | Heals at each blow
+
+- The blows give the breath that the spells need, and the wounds fill the Crescendo.
+- The stone in the sword learns from each fight, up to level 3.
+- A shield that goes up at the last moment stuns the enemy.
+
+The tale is saved in `monogame-samples/quiet-vale.json`, in the local data folder of the user.
+
+## Controls
+
+Key                | Mouse        | Xbox game pad         | Action
+-------------------|--------------|-----------------------|-----------------------------------------------------
+WASD               |              | Left stick            | Walk
+Left, Right        | Move         | Right stick           | Look around
+Space              | Left button  | A                     | Talk, take, or strike while it is held
+Ctrl               | Right button | LB                    | Block while it is held
+Shift              |              | B                     | Dash
+E                  |              | X                     | Cast the spell that is ready
+C and V            | Wheel        | D-pad, left and right | Change the spell that is ready
+Tab or Q           |              | LT                    | Open or close the orders, which almost stop the time
+W and S, in orders | Wheel        | Left stick            | Choose an order, which Space, click or A gives
+1 to 6             |              |                       | Give an order at once
+R                  |              | RB                    | Crescendo
+F                  |              | Y                     | Drink a potion
+Escape             |              | Start                 | Pause, map, sword stone and help
+F11                |              | Right stick, pressed  | Switch to full screen and back
+
+## Code
+
+File               | Role
+-------------------|---------------------------------------------------------------
+`Valley.cs`        | Shapes the land and places its scenery
+`Landmarks.cs`     | Lists the people, the shrines, the stones and the chests
+`Story.cs`         | Holds every word of the tale
+`Tale.cs`          | Holds the rules: walk, fights, spells, chapters
+`Fighter.cs`       | Describes who fights, and how
+`Stone.cs`         | Describes the stones and how they learn
+`SaveFile.cs`      | Keeps the tale on the disk
+`Song.cs`          | Writes the music, one voice at a time
+`ValeSounds.cs`    | Mixes the voices, and plays the sounds
+`Look.cs`          | Gives each place its light
+`Scenery.cs`       | Draws the land, and fades what hides the hero
+`Actor.cs`         | Shows somebody, with the right animation
+`ValeCamera.cs`    | Follows the hero, and finds a clear view for a talk
+`Sparks.cs`        | Moves the small lights and the numbers
+`ValeHud.cs`       | Draws the panels, the compass and the map
+`QuietValeGame.cs` | Reads the orders, and draws the valley
+
+## Credits
+
+The models are made by [Kay Lousberg](https://www.kaylousberg.com), and are free to use under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/):
+
+- [KayKit Medieval Hexagon Pack](https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0)
+- [KayKit Halloween Bits](https://github.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0)
+- [KayKit Dungeon Remastered](https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0)
+- [KayKit Adventurers](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0)
+- [KayKit Skeletons](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0)
+
+The sounds are made by [Kenney](https://kenney.nl), in [Starter Kit FPS](https://github.com/KenneyNL/Starter-Kit-FPS)
+and [Starter Kit 3D Platformer](https://github.com/KenneyNL/Starter-Kit-3D-Platformer), and are free to use under CC0 1.0, as their README states.
+The music is made by the code of the sample.

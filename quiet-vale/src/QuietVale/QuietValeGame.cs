@@ -1,0 +1,1149 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+using SampleKit;
+using SampleKit.Models;
+
+namespace QuietVale;
+
+/// <summary>
+/// Reads the orders of the player, and draws the valley.
+/// </summary>
+public sealed class QuietValeGame : SampleGame
+{
+    private const float LetterSpeed = 48;
+    private const float StickSpeed = 2.6f;
+    private const float MouseSpeed = 0.0026f;
+
+    private static readonly Color s_paper = new(232, 226, 212);
+    private static readonly Color s_shade = new(10, 12, 20);
+
+    private readonly Dictionary<string, GltfModel> _models = [];
+    private readonly Dictionary<Fighter, Actor> _actors = [];
+    private readonly Dictionary<string, Actor> _people = [];
+    private readonly List<Texture2D> _paints = [];
+    private readonly ValeCamera _camera = new();
+    private readonly SaveFile? _save;
+    private Sparks _sparks = new();
+    private Tale _tale;
+    private ModelRenderer _renderer = null!;
+    private Scenery _scenery = null!;
+    private ValeHud _vale = null!;
+    private ValeSounds? _sounds;
+    private Look _look;
+    private Screen _screen = Screen.Title;
+    private TaleData? _saved;
+    private int _choice;
+    private int _command;
+    private bool _isSure;
+    private bool _waitsForRelease;
+    private float _time;
+    private float _letters;
+    private Line? _shownLine;
+    private float _fade;
+    private string _news = "";
+    private float _newsTime;
+    private float _walked;
+    private float _turned;
+    private Vector2 _lastPlace;
+    private bool _isChoosing;
+    private bool _isMenuOpen;
+    private bool _hasChangedStone;
+    private float _wheel;
+
+    public QuietValeGame(SampleOptions options)
+        : base("Quiet Vale", options)
+    {
+        LeavesOnEscape = false;
+        Input.Map(Buttons.A, Keys.Space);
+        Input.Map(Buttons.B, Keys.LeftShift);
+        Input.Map(Buttons.X, Keys.E);
+        Input.Map(Buttons.Y, Keys.F);
+        Input.Map(Buttons.LeftShoulder, Keys.LeftControl);
+        Input.Map(Buttons.RightShoulder, Keys.R);
+        Input.Map(Buttons.LeftTrigger, Keys.Tab);
+        Input.Map(Buttons.DPadLeft, Keys.C);
+        Input.Map(Buttons.DPadRight, Keys.V);
+        Input.Map(Buttons.LeftThumbstickUp, Keys.W);
+        Input.Map(Buttons.LeftThumbstickDown, Keys.S);
+        Input.Map(Buttons.LeftThumbstickLeft, Keys.A);
+        Input.Map(Buttons.LeftThumbstickRight, Keys.D);
+        // leaves the file of the player alone in a scripted run, which must always show the same game
+        _save = options.IsScripted ? null : SaveFile.CreateDefault();
+        _saved = _save?.Load();
+        _tale = new Tale(Random, _saved);
+        _look = Look.Get(_tale.Hero.Position, _tale.Chapter);
+    }
+
+    private enum Screen
+    {
+        Title,
+        Walk,
+        Pause,
+        Help,
+        End
+    }
+
+    protected override void LoadContent()
+    {
+        base.LoadContent();
+        _renderer = new ModelRenderer(GraphicsDevice);
+        _scenery = new Scenery(GraphicsDevice, _renderer, GetModel, _tale.Valley);
+        _vale = new ValeHud(GraphicsDevice, Hud);
+        _sounds = new ValeSounds(Path.Combine(AppContext.BaseDirectory, "Assets", "sounds"));
+        AddPerson(Landmarks.Maud, "Rogue", 0.98f, new Vector3(1.02f, 0.98f, 0.98f), 0.3f);
+        AddPerson(Landmarks.Brann, "Barbarian", 1.08f, Vector3.One, 1);
+        AddPerson(Landmarks.Pim, "Rogue", 0.68f, new Vector3(1.06f, 1, 0.86f), 0.8f, "Sit_Floor_Idle");
+        AddPerson(Landmarks.Osk, "Rogue_Hooded", 1.02f, Vector3.One, 1);
+        ShowTale();
+    }
+
+    protected override void UnloadContent()
+    {
+        _sounds?.Dispose();
+        _scenery.Dispose();
+        _vale.Dispose();
+        _renderer.Dispose();
+        foreach (var paint in _paints)
+        {
+            paint.Dispose();
+        }
+
+        base.UnloadContent();
+    }
+
+    protected override void Step(float elapsed)
+    {
+        _time += elapsed;
+        _fade = MathF.Max(0, _fade - (elapsed * 0.9f));
+        _newsTime += elapsed;
+        HoldsMouse = _screen == Screen.Walk;
+        _isChoosing = false;
+        switch (_screen)
+        {
+            case Screen.Title:
+                StepTitle();
+                break;
+            case Screen.Pause:
+                StepPause();
+                break;
+            case Screen.Help or Screen.End:
+                if (Input.IsPressed(Keys.Space, Keys.Enter, Keys.Escape, Keys.LeftShift) || Input.IsClicked)
+                {
+                    _screen = _screen == Screen.Help ? Screen.Pause : Screen.Walk;
+                    _waitsForRelease = true;
+                }
+
+                break;
+            default:
+                Walk(elapsed);
+                break;
+        }
+
+        _look = Look.Lerp(_look, Look.Get(_screen == Screen.Title ? Valley.Well : _tale.Hero.Position, _tale.Chapter), 1 - MathF.Exp(-0.9f * elapsed));
+        Background = new Color(_look.Horizon);
+        var isWalking = _screen == Screen.Walk && _tale.Talk is null && _tale.Hero.IsMoving;
+        _sounds?.Update(_tale, _screen == Screen.Title, isWalking, elapsed);
+    }
+
+    protected override void DrawWorld()
+    {
+        var view = _camera.View;
+        var projection = CreateProjection(52, 0.3f, 420);
+        var hero = ToWorld(_tale.Hero.Position);
+        DrawSky(view, projection);
+        _scenery.Draw(view, projection, _look, _camera.Position, _screen == Screen.Title ? _camera.Position : hero + (Vector3.Up * 1.4f), 1 / 60f);
+        DrawLandmarks();
+
+        _renderer.Begin(view, projection);
+        _renderer.SetFog(new Color(_look.Horizon), _look.FogStart, _look.FogEnd);
+        _renderer.SetLight(_look.Ambient * 1.08f, _look.Sun, Scenery.SunDirection);
+        GraphicsDevice.BlendState = BlendState.AlphaBlend;
+        var actors = GetActors().Where(actor => actor.Presence > 0.02f && Vector3.Distance(actor.Position, _camera.Position) < 70).ToList();
+        foreach (var actor in actors)
+        {
+            // lets the player see through the one who stands against the camera
+            var distance = Vector3.Distance(actor.Position + (Vector3.Up * 1.4f), _camera.Position);
+            actor.Draw(_renderer, actor.Fighter == _tale.Hero ? 1 : MathHelper.Clamp((distance - 1.6f) / 2.2f, 0.12f, 1));
+        }
+
+        GraphicsDevice.BlendState = BlendState.Opaque;
+        var camera = Matrix.Invert(view);
+        Shapes.BlendState = BlendState.AlphaBlend;
+        Shapes.Begin(view, projection, new Color(_look.Horizon), _look.FogStart, _look.FogEnd);
+        DrawWater();
+        DrawCrystals();
+        foreach (var actor in actors)
+        {
+            var radius = 0.62f * actor.Height / 2.3f;
+            Shapes.Disc(actor.Position + new Vector3(0, 0.07f, 0), radius, Color.Black * (0.34f * actor.Presence), Color.Transparent);
+        }
+
+        Shapes.End();
+        DrawLights(view, projection, camera, actors);
+        _scenery.DrawFaded(_camera.Position);
+    }
+
+    protected override void DrawHud()
+    {
+        switch (_screen)
+        {
+            case Screen.Title:
+                DrawTitle();
+                break;
+            case Screen.Pause:
+                DrawPause();
+                break;
+            case Screen.Help:
+                DrawHelp();
+                break;
+            case Screen.End:
+                DrawEnd();
+                break;
+            default:
+                DrawWalk();
+                break;
+        }
+
+        if (_fade > 0)
+        {
+            Hud.Rectangle(0, 0, ScreenWidth + 1, ScreenHeight + 1, s_shade * MathF.Min(1, _fade));
+        }
+    }
+
+    private static Vector3 ToWorld(Vector2 place)
+    {
+        return new Vector3(place.X, Valley.GetHeight(place), place.Y);
+    }
+
+    /// <summary>
+    /// Gets the name of a key on the device that the player holds.
+    /// </summary>
+    private string GetName(Keys key)
+    {
+        var isPad = Input.Device == InputDevice.GamePad;
+        return key switch
+        {
+            Keys.Space => isPad ? "A" : "Space",
+            Keys.LeftShift => isPad ? "B" : "Shift",
+            Keys.E => isPad ? "X" : "E",
+            Keys.F => isPad ? "Y" : "F",
+            Keys.R => isPad ? "RB" : "R",
+            Keys.LeftControl => isPad ? "LB" : "Right click",
+            Keys.Tab => isPad ? "LT" : "Tab",
+            Keys.Escape => isPad ? "Start" : "Escape",
+            _ => key.ToString()
+        };
+    }
+
+    private void StepTitle()
+    {
+        _camera.Glide(_time);
+        MovePeople();
+        var items = GetTitleItems();
+        MoveChoice(items.Count);
+        if (!IsConfirmed())
+        {
+            return;
+        }
+
+        switch (items[_choice])
+        {
+            case "Go on":
+                Begin(_saved);
+                break;
+            case "New tale" when _saved is not null && !_isSure:
+                _isSure = true;
+                break;
+            case "Quit":
+                Exit();
+                break;
+            default:
+                Begin(null);
+                break;
+        }
+    }
+
+    private List<string> GetTitleItems()
+    {
+        var start = _isSure ? "Sure? The saved tale will be lost" : "New tale";
+        return _saved is null ? ["New tale", "Quit"] : ["Go on", start, "Quit"];
+    }
+
+    private void MoveChoice(int count)
+    {
+        var step = (Input.IsRepeated(Keys.Down, Keys.S) ? 1 : 0) - (Input.IsRepeated(Keys.Up, Keys.W) ? 1 : 0);
+        _choice = (_choice + step + count) % count;
+        _isSure &= step == 0;
+    }
+
+    private bool IsConfirmed()
+    {
+        return Input.IsPressed(Keys.Space, Keys.Enter);
+    }
+
+    private void Begin(TaleData? data)
+    {
+        _tale = new Tale(Random, data);
+        _isSure = false;
+        _fade = 1.4f;
+        _walked = 0;
+        _turned = 0;
+        _screen = Screen.Walk;
+        _waitsForRelease = true;
+        ShowTale();
+    }
+
+    private void ShowTale()
+    {
+        _actors.Clear();
+        _sparks = new Sparks();
+        _shownLine = null;
+        _lastPlace = _tale.Hero.Position;
+        _camera.Reset(ToWorld(_tale.Hero.Position), 0);
+        MovePeople();
+    }
+
+    private void StepPause()
+    {
+        var items = GetPauseItems();
+        MoveChoice(items.Count);
+        var turn = (Input.IsPressed(Keys.Right, Keys.D, Keys.V) ? 1 : 0) - (Input.IsPressed(Keys.Left, Keys.A, Keys.C) ? 1 : 0);
+        var isConfirmed = IsConfirmed();
+        if (_choice == 1 && (turn != 0 || isConfirmed))
+        {
+            var index = _tale.Stones.ToList().FindIndex(stone => stone.Kind == _tale.SwordStone);
+            var next = (index + (turn == 0 ? 1 : turn) + _tale.Stones.Count) % _tale.Stones.Count;
+            _tale.SetSwordStone(_tale.Stones[next].Kind);
+            _hasChangedStone = true;
+            return;
+        }
+
+        if (Input.IsPressed(Keys.Escape, Keys.LeftShift) || (isConfirmed && _choice == 0))
+        {
+            _screen = Screen.Walk;
+            _waitsForRelease = true;
+        }
+        else if (isConfirmed && _choice == 2)
+        {
+            _screen = Screen.Help;
+        }
+        else if (isConfirmed)
+        {
+            Save();
+            if (_choice == 4)
+            {
+                Exit();
+            }
+
+            _screen = Screen.Title;
+            _choice = 0;
+        }
+    }
+
+    private List<string> GetPauseItems()
+    {
+        return ["Go on", $"Stone in the sword: < {_tale.SwordStone} >", "Help", "Save, and back to the menu", "Save, and quit"];
+    }
+
+    private void Save()
+    {
+        if (_save is null)
+        {
+            return;
+        }
+
+        var data = _tale.GetData();
+        _saved = _save.Save(data) ? data : _saved;
+    }
+
+    private void Walk(float elapsed)
+    {
+        // waits until the button that closed a menu or a talk is up, because it would also strike
+        _waitsForRelease &= Input.IsDown(Keys.Space, Keys.Enter, Keys.LeftShift) || Input.IsMouseDown;
+        if (Input.IsPressed(Keys.Escape, Keys.Enter) && !_waitsForRelease && _tale.Talk is null)
+        {
+            _screen = Screen.Pause;
+            _choice = 0;
+            _isMenuOpen = false;
+            return;
+        }
+
+        if (_tale.Talk is not null)
+        {
+            _isMenuOpen = false;
+            StepTalk(elapsed);
+        }
+
+        var orders = _tale.Talk is null ? ReadOrders() : default;
+        _isChoosing = orders.IsChoosing;
+        _tale.Step(orders, elapsed);
+        foreach (var item in _tale.TakeEvents())
+        {
+            _sounds?.Play(item);
+            Show(item);
+        }
+
+        var pace = _isChoosing ? Tale.ChoosingPace : 1;
+        MovePeople();
+        foreach (var actor in GetActors())
+        {
+            actor.Update(elapsed, pace);
+        }
+
+        _sparks.Update(elapsed * pace);
+        var stick = Input.RightStick * StickSpeed * elapsed;
+        var mouse = Input.MouseMove * MouseSpeed;
+        var keys = ((Input.IsDown(Keys.Right) ? 1 : 0) - (Input.IsDown(Keys.Left) ? 1 : 0)) * StickSpeed * elapsed;
+        var turn = _tale.Talk is null && !_isChoosing ? new Vector2(-stick.X - mouse.X - keys, (stick.Y * 0.7f) - mouse.Y) : Vector2.Zero;
+        _turned += MathF.Abs(turn.X);
+        _walked += Vector2.Distance(_tale.Hero.Position, _lastPlace);
+        _lastPlace = _tale.Hero.Position;
+        Vector3? partner = _tale.Talk is not null && _tale.Partner is { } place && Vector2.Distance(place, _tale.Hero.Position) < 16 ? ToWorld(place) : null;
+        _camera.Update(_tale.Valley, _tale.Hero, ToWorld(_tale.Hero.Position), turn, partner, _tale.IsFighting, elapsed);
+    }
+
+    private void StepTalk(float elapsed)
+    {
+        if (_tale.CurrentLine != _shownLine)
+        {
+            _shownLine = _tale.CurrentLine;
+            _letters = 0;
+        }
+
+        _letters += LetterSpeed * elapsed;
+        if (_waitsForRelease || !(IsConfirmed() || Input.IsClicked || Input.IsPressed(Keys.LeftShift)))
+        {
+            return;
+        }
+
+        if (_letters < _shownLine!.Text.Length)
+        {
+            _letters = _shownLine.Text.Length;
+            return;
+        }
+
+        _tale.Continue();
+        _waitsForRelease = _tale.Talk is null;
+    }
+
+    private Orders ReadOrders()
+    {
+        var stick = Input.Stick;
+        var keys = new Vector2(
+            (Input.IsDown(Keys.D) ? 1 : 0) - (Input.IsDown(Keys.A) ? 1 : 0),
+            (Input.IsDown(Keys.W) ? 1 : 0) - (Input.IsDown(Keys.S) ? 1 : 0));
+        var move = _camera.ToGround(stick.Length() > 0.2f ? stick : keys);
+        var command = ReadCommand(out var isChoosing);
+        var isActing = !_waitsForRelease && !isChoosing;
+        var isPressed = isActing && (Input.IsPressed(Keys.Space) || Input.IsClicked);
+        var isUsing = isPressed && _tale.FindUse() is not null;
+        // keeps the sword down after a use, until the button is up
+        _waitsForRelease |= isUsing;
+        return new Orders(
+            isChoosing ? Vector2.Zero : move, isActing && !isUsing && (Input.IsDown(Keys.Space) || Input.IsMouseDown),
+            Input.IsDown(Keys.LeftControl) || Input.IsRightMouseDown, isActing && Input.IsPressed(Keys.LeftShift), isUsing, isChoosing, command);
+    }
+
+    private Command? ReadCommand(out bool isChoosing)
+    {
+        // opens with one press and stays open, because a button to hold and a stick to move are too much in a fight
+        _isMenuOpen = _tale.Hero.IsAlive && _isMenuOpen != Input.IsPressed(Keys.Tab, Keys.Q);
+        isChoosing = _isMenuOpen;
+        // gives the orders at once to the players who know them
+        Keys[] direct = [Keys.D1, Keys.D2, Keys.D3, Keys.D4, Keys.D5, Keys.D6];
+        var number = Array.FindIndex(direct, key => Input.IsPressed(key));
+        if (number >= 0)
+        {
+            return (Command)number;
+        }
+
+        _wheel += Input.WheelMove / 120f;
+        var turns = (int)_wheel;
+        _wheel -= turns;
+        if (!isChoosing)
+        {
+            var change = (Input.IsPressed(Keys.V) ? 1 : 0) - (Input.IsPressed(Keys.C) ? 1 : 0) - turns;
+            if (change != 0)
+            {
+                _tale.ChangeSpell(change);
+            }
+
+            return Input.IsPressed(Keys.F) ? Command.Potion : Input.IsPressed(Keys.R) ? Command.Crescendo : Input.IsPressed(Keys.E) ? (Command)_tale.Spell : null;
+        }
+
+        if (Input.IsPressed(Keys.LeftShift))
+        {
+            _isMenuOpen = false;
+            _waitsForRelease = true;
+            return null;
+        }
+
+        var step = (Input.IsRepeated(Keys.Down, Keys.S) ? 1 : 0) - (Input.IsRepeated(Keys.Up, Keys.W) ? 1 : 0) - turns;
+        var count = Enum.GetValues<Command>().Length;
+        _command = (((_command + step) % count) + count) % count;
+        var isConfirmed = Input.IsPressed(Keys.Space) || Input.IsClicked;
+        _waitsForRelease |= isConfirmed;
+        _isMenuOpen &= !isConfirmed;
+        return isConfirmed ? (Command)_command : null;
+    }
+
+    private void Show(TaleEvent item)
+    {
+        var place = ToWorld(item.Position);
+        var chest = place + new Vector3(0, 1.2f, 0);
+        switch (item.Kind)
+        {
+            case TaleEventKind.Slash:
+                GetActor(_tale.Hero).Slash(item.Amount, _tale.Hero.StateDuration);
+                break;
+            case TaleEventKind.Hit when item.Actor!.IsFoe:
+                _sparks.Burst(chest, 7, 4, ValeHud.GetColor(_tale.SwordStone));
+                _sparks.Show($"{item.Amount}", place + new Vector3(0, GetActor(item.Actor).Height, 0), s_paper);
+                break;
+            case TaleEventKind.Hit:
+                _sparks.Show($"{item.Amount}", place + new Vector3(0, 2.4f, 0), new Color(224, 120, 96));
+                break;
+            case TaleEventKind.Heal:
+                _sparks.Burst(place, 22, 1.4f, ValeHud.GetColor(StoneKind.Dawn), 0.2f, 1.2f, -2);
+                _sparks.Show($"+{item.Amount}", place + new Vector3(0, 2.4f, 0), new Color(160, 214, 150));
+                break;
+            case TaleEventKind.Block or TaleEventKind.PerfectBlock:
+                var front = new Vector3(_tale.Hero.Facing.X, 0, _tale.Hero.Facing.Y) * 0.6f;
+                var isPerfect = item.Kind == TaleEventKind.PerfectBlock;
+                _sparks.Burst(chest + front, isPerfect ? 20 : 8, isPerfect ? 6 : 3, isPerfect ? ValeHud.Gold : s_paper);
+                break;
+            case TaleEventKind.Burst:
+                _sparks.Burst(chest, 34, 6, ValeHud.GetColor(StoneKind.Ember), 0.3f, 0.8f, 2);
+                break;
+            case TaleEventKind.Frost:
+                _sparks.Ring(place + new Vector3(0, 0.8f, 0), 13, ValeHud.GetColor(StoneKind.Frost), 0.6f);
+                break;
+            case TaleEventKind.Crescendo:
+                GetActor(_tale.Hero).Act("Spellcast_Raise", 1);
+                _sparks.Ring(place + new Vector3(0, 0.7f, 0), 15, ValeHud.Gold, 0.65f);
+                _sparks.Ring(place + new Vector3(0, 1.5f, 0), 11, ValeHud.Gold, 0.8f);
+                break;
+            case TaleEventKind.Death:
+                _sparks.Burst(chest, 16, 1.6f, new Color(150, 150, 190), 0.2f, 1.3f, -1.5f);
+                break;
+            case TaleEventKind.LevelUp:
+                Tell($"Level {item.Amount}: more health and attack");
+                _sparks.Burst(place, 30, 1.8f, ValeHud.Gold, 0.2f, 1.4f, -2.5f);
+                break;
+            case TaleEventKind.StoneGrows:
+                Tell($"The {item.Text} stone sings louder: level {item.Amount}");
+                break;
+            case TaleEventKind.StoneTaken:
+                Tell($"{item.Text}: a new spell, and a new voice in the song");
+                _sparks.Burst(chest, 40, 2.4f, ValeHud.GetColor(Enum.Parse<StoneKind>(item.Text)), 0.24f, 1.8f, -1);
+                Save();
+                break;
+            case TaleEventKind.ChestOpened:
+                Tell(item.Text);
+                Save();
+                break;
+            case TaleEventKind.EchoHeard:
+                _sparks.Burst(chest, 24, 1.4f, new Color(196, 186, 226), 0.2f, 1.6f, -1);
+                Save();
+                break;
+            case TaleEventKind.Rest:
+                _fade = 1.2f;
+                Tell("Rested. The tale is saved");
+                Save();
+                break;
+            case TaleEventKind.Return:
+                _fade = 1.3f;
+                _camera.Reset(ToWorld(_tale.Hero.Position), 0);
+                Tell("The stone brings Rowan back");
+                break;
+            case TaleEventKind.GateOpened:
+                Tell("The pass is open");
+                Save();
+                break;
+            case TaleEventKind.AreaFound:
+                Tell(item.Text);
+                break;
+            case TaleEventKind.Refused when item.Text.Length > 0:
+                Tell(item.Text);
+                break;
+            case TaleEventKind.BossDown:
+                _fade = 0.8f;
+                Save();
+                break;
+            case TaleEventKind.Finished:
+                _screen = Screen.End;
+                Save();
+                break;
+        }
+    }
+
+    private void Tell(string news)
+    {
+        _news = news;
+        _newsTime = 0;
+    }
+
+    /// <summary>
+    /// Finds the next thing to teach, when it is useful.
+    /// </summary>
+    private string? GetHint()
+    {
+        var isPad = Input.Device == InputDevice.GamePad;
+        if (_tale.Chapter == Chapter.TheQuiet)
+        {
+            return _walked < 3 ? $"{(isPad ? "Left stick" : "W A S D")}: walk" : _turned < 0.5f ? $"{(isPad ? "Right stick" : "Mouse")}: look around" : null;
+        }
+
+        if (_tale.Chapter >= Chapter.TheWayHome)
+        {
+            return null;
+        }
+
+        var hero = _tale.Hero;
+        if (hero.Health < hero.MaxHealth * 0.4f && _tale.Potions > 0)
+        {
+            return $"{GetName(Keys.F)}: drink a potion";
+        }
+
+        if (_tale.IsFighting)
+        {
+            return !_tale.Has("Did slash") ? $"{GetName(Keys.Space)}: strike, again and again while it is held"
+                : _tale.Crescendo >= Tale.MaxCrescendo ? $"{GetName(Keys.R)}: Crescendo"
+                : !_tale.Has("Did command") && _tale.GetObstacle((Command)_tale.Spell) is null ? $"{GetName(Keys.E)}: cast {_tale.Spell}"
+                : !_tale.Has("Did block") ? $"{GetName(Keys.LeftControl)}: hold the shield up"
+                : !_tale.Has("Did dash") ? $"{GetName(Keys.LeftShift)}: dash away from a blow"
+                : !_tale.Has("Did choose") && _tale.Stones.Count > 1 ? $"{GetName(Keys.Tab)}: the time almost stops, choose another spell" : null;
+        }
+
+        return _tale.Stones.Count > 1 && !_hasChangedStone && _tale.SwordStone == StoneKind.Ember ? $"{GetName(Keys.Escape)}: map, and another stone for the sword"
+            : hero.Health < hero.MaxHealth * 0.5f ? "Rest at a green light to heal"
+            : IsShrineNew() ? "The green light is a shrine: rest there to heal and save" : null;
+
+        bool IsShrineNew()
+        {
+            var shrines = Landmarks.List.Where(mark => mark.Kind == LandmarkKind.Shrine).ToList();
+            return !shrines.Exists(mark => _tale.Has(mark.Name)) && shrines.Exists(mark => Vector2.Distance(mark.Position, hero.Position) < 22);
+        }
+    }
+
+    private IEnumerable<Actor> GetActors()
+    {
+        foreach (var gone in _actors.Keys.Where(fighter => fighter.IsFoe && !_tale.Foes.Contains(fighter)).ToList())
+        {
+            _actors.Remove(gone);
+        }
+
+        return _tale.Foes.Append(_tale.Hero).Append(_tale.Neve).Select(GetActor).Concat(_people.Values);
+    }
+
+    private Actor GetActor(Fighter fighter)
+    {
+        if (!_actors.TryGetValue(fighter, out var actor))
+        {
+            var (name, weapon) = fighter.Kind switch
+            {
+                FighterKind.Hero => ("heroes/Knight", null),
+                FighterKind.Neve => ("heroes/Mage", null),
+                FighterKind.Minion => ("skeletons/Skeleton_Minion", null),
+                FighterKind.Rogue => ("skeletons/Skeleton_Rogue", "skeletons/Skeleton_Blade"),
+                FighterKind.Warrior => ("skeletons/Skeleton_Warrior", "skeletons/Skeleton_Axe"),
+                _ => ("skeletons/Skeleton_Mage", (string?)"skeletons/Skeleton_Staff")
+            };
+            actor = new Actor(GetModel(name), fighter, fighter.Style.Size, weapon is null ? null : GetModel(weapon));
+            actor.Update(0, 1);
+            _actors[fighter] = actor;
+        }
+
+        return actor;
+    }
+
+    private void AddPerson(string name, string model, float scale, Vector3 paint, float saturation, string rest = "Idle")
+    {
+        var body = GetModel($"heroes/{model}");
+        Texture2D? texture = null;
+        if (paint != Vector3.One)
+        {
+            texture = Repaint(_renderer.GetTexture(body.Parts.First(part => part.Image is not null).Image), paint, saturation);
+            _paints.Add(texture);
+        }
+
+        _people[name] = new Actor(body, null, scale, null, texture, rest);
+    }
+
+    /// <summary>
+    /// Makes a texture with other colors. A low saturation gives grey hair to the old people.
+    /// </summary>
+    private Texture2D Repaint(Texture2D source, Vector3 paint, float saturation)
+    {
+        var pixels = new Color[source.Width * source.Height];
+        source.GetData(pixels);
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            var color = pixels[i].ToVector3();
+            var grey = new Vector3(Vector3.Dot(color, new Vector3(0.3f, 0.59f, 0.11f)));
+            pixels[i] = new Color(Vector3.Lerp(grey, color, saturation) * paint);
+        }
+
+        var texture = new Texture2D(GraphicsDevice, source.Width, source.Height);
+        texture.SetData(pixels);
+        return texture;
+    }
+
+    /// <summary>
+    /// Turns the people of the valley to the one who talks to them.
+    /// </summary>
+    private void MovePeople()
+    {
+        foreach (var (name, actor) in _people)
+        {
+            var place = Landmarks.Get(name).Position;
+            actor.Position = ToWorld(place);
+            var way = _tale.Hero.Position - place;
+            var yaw = way.Length() < 7 && _screen != Screen.Title ? Actor.GetYaw(way) : name == Landmarks.Pim ? 1.2f : name == Landmarks.Brann ? -1.4f : 0.3f;
+            actor.Yaw += MathHelper.WrapAngle(yaw - actor.Yaw) * 0.08f;
+            if (_screen == Screen.Title)
+            {
+                actor.Update(1 / 60f, 1);
+            }
+        }
+    }
+
+    private GltfModel GetModel(string name)
+    {
+        if (!_models.TryGetValue(name, out var model))
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, "Assets", name);
+            _models[name] = model = GltfModel.Load(File.Exists($"{path}.glb") ? $"{path}.glb" : $"{path}.gltf");
+        }
+
+        return model;
+    }
+
+    /// <summary>
+    /// Draws the sky as a wide ring around the camera, from the color of the fog to the one of the top.
+    /// </summary>
+    private void DrawSky(Matrix view, Matrix projection)
+    {
+        const int sides = 24;
+        const float radius = 260;
+        var (low, high) = (new Color(_look.Horizon), new Color(_look.Zenith));
+        Shapes.BlendState = BlendState.Opaque;
+        Shapes.Begin(view, projection);
+        (float Height, float Radius, Color Color)[] rings =
+        [
+            (-60, radius, low), (12, radius, low), (90, radius * 0.93f, Color.Lerp(low, high, 0.55f)), (190, radius * 0.6f, Color.Lerp(low, high, 0.9f)), (240, 0, high)
+        ];
+        for (var ring = 1; ring < rings.Length; ring++)
+        {
+            for (var i = 0; i < sides; i++)
+            {
+                var (a, b) = (GetPlace(rings[ring - 1], i), GetPlace(rings[ring - 1], i + 1));
+                var (c, d) = (GetPlace(rings[ring], i + 1), GetPlace(rings[ring], i));
+                var (bottom, top) = (rings[ring - 1].Color, rings[ring].Color);
+                Shapes.Triangle(a, b, c, bottom, bottom, top);
+                Shapes.Triangle(a, c, d, bottom, top, top);
+            }
+        }
+
+        Shapes.End();
+
+        Vector3 GetPlace((float Height, float Radius, Color Color) ring, int index)
+        {
+            var angle = index * MathHelper.TwoPi / sides;
+            return _camera.Position + new Vector3(MathF.Cos(angle) * ring.Radius, ring.Height, MathF.Sin(angle) * ring.Radius);
+        }
+    }
+
+    private void DrawWater()
+    {
+        // breathes slowly, like calm water
+        var center = new Vector3(Valley.Lake.X, Valley.WaterLevel + (0.03f * MathF.Sin(_time * 0.7f)), Valley.Lake.Y);
+        var deep = Color.Lerp(new Color(52, 92, 116), new Color(_look.Zenith), 0.3f);
+        Shapes.Disc(center, Valley.LakeRadius + 3, deep * 0.86f, Color.Lerp(deep, new Color(130, 170, 170), 0.4f) * 0.6f);
+    }
+
+    private void DrawLandmarks()
+    {
+        // changes the model of the arch, because an open pass must look open
+        var arch = ToWorld(Valley.Gate + new Vector2(0, 1.2f));
+        _scenery.DrawModel(_tale.IsGateOpen ? "halloween/arch" : "halloween/arch_gate", Matrix.CreateScale(1.35f) * Matrix.CreateTranslation(arch));
+        foreach (var mark in Landmarks.List)
+        {
+            var place = ToWorld(mark.Position);
+            var model = mark.Kind switch
+            {
+                LandmarkKind.Shrine => "halloween/shrine",
+                LandmarkKind.Chest => "dungeon/chest_gold",
+                LandmarkKind.Stone => "halloween/plaque_candles",
+                _ => null
+            };
+            if (model is not null)
+            {
+                var scale = mark.Kind == LandmarkKind.Chest ? 0.8f : mark.Kind == LandmarkKind.Shrine ? 1.25f : 1;
+                _scenery.DrawModel(model, Matrix.CreateScale(scale) * Matrix.CreateTranslation(place));
+            }
+        }
+    }
+
+    private Vector3 GetCrystal(Landmark shrine)
+    {
+        return ToWorld(shrine.Position) + new Vector3(0, 3.5f + (0.08f * MathF.Sin((_time * 1.3f) + shrine.Position.X)), 0);
+    }
+
+    /// <summary>
+    /// Draws the sign of the shrines. It is solid, because added light would turn it white.
+    /// </summary>
+    private void DrawCrystals()
+    {
+        foreach (var place in Landmarks.List.Where(mark => mark.Kind == LandmarkKind.Shrine).Select(GetCrystal))
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                var angle = (_time * 0.4f) + (i * MathHelper.PiOver2);
+                var (a, b) = (GetSide(angle) * 0.42f, GetSide(angle + MathHelper.PiOver2) * 0.42f);
+                foreach (var end in new[] { new Vector3(0, 0.85f, 0), new Vector3(0, -0.85f, 0) })
+                {
+                    // leaves out the back, which would show through the front
+                    var face = Vector3.Cross(a - end, b - end) * MathF.Sign(-end.Y);
+                    if (Vector3.Dot(face, _camera.Position - place - end) > 0)
+                    {
+                        var light = 0.72f + (0.18f * Vector3.Dot(Vector3.Normalize(face), -Vector3.Normalize(Scenery.SunDirection)));
+                        Shapes.Triangle(place + a, place + b, place + end, new Color(ValeHud.ShrineLight.ToVector3() * light));
+                    }
+                }
+            }
+        }
+
+        static Vector3 GetSide(float angle)
+        {
+            return new Vector3(MathF.Cos(angle), 0, MathF.Sin(angle));
+        }
+    }
+
+    /// <summary>
+    /// Draws all that gives light: the stones, the echoes, the shrines, the bolts and the sparks.
+    /// </summary>
+    private void DrawLights(Matrix view, Matrix projection, Matrix camera, List<Actor> actors)
+    {
+        Shapes.BlendState = BlendState.Additive;
+        Shapes.Begin(view, projection);
+        foreach (var mark in Landmarks.List.Where(mark => Vector2.Distance(mark.Position, _tale.Hero.Position) < 90))
+        {
+            var place = ToWorld(mark.Position);
+            var wave = MathF.Sin((_time * 1.3f) + mark.Position.X);
+            if (mark.Kind == LandmarkKind.Shrine)
+            {
+                var isLit = _tale.Has(mark.Name);
+                var strength = isLit ? 1 : 0.75f;
+                var crystal = GetCrystal(mark);
+                Beam(crystal, 1.5f, 11, ValeHud.ShrineLight * (0.66f * strength));
+                Beam(crystal, 0.5f, 8, ValeHud.ShrineLight * (0.5f * strength));
+                Glow(crystal, 1.9f, ValeHud.ShrineLight * (0.5f * strength));
+            }
+            else if (_tale.IsThere(mark) && mark.Kind == LandmarkKind.Stone)
+            {
+                var color = ValeHud.GetColor(Enum.Parse<StoneKind>(mark.Name));
+                Glow(place + new Vector3(0, 1.7f + (0.1f * wave), 0), 0.35f, Color.Lerp(color, Color.White, 0.4f));
+                Glow(place + new Vector3(0, 1.7f + (0.1f * wave), 0), 1.5f, color * 0.55f);
+            }
+            else if (_tale.IsThere(mark) && mark.Kind == LandmarkKind.Echo && _tale.HasNeve)
+            {
+                for (var i = 0; i < 5; i++)
+                {
+                    var angle = (_time * 0.7f) + (i * MathHelper.TwoPi / 5);
+                    Glow(place + new Vector3(MathF.Cos(angle) * 0.6f, 1.2f + (0.35f * MathF.Sin(angle * 1.7f)), MathF.Sin(angle) * 0.6f), 0.28f, new Color(176, 166, 214) * 0.8f);
+                }
+            }
+            else if (_tale.IsThere(mark) && mark.Kind == LandmarkKind.Gate)
+            {
+                // hangs a curtain of silence between the two sides of the pass
+                for (var i = 0; i < 14; i++)
+                {
+                    var height = ((_time * 0.16f) + (i * 0.618f)) % 1;
+                    Glow(ToWorld(Valley.Gate) + new Vector3(((i % 7) - 3) * 0.75f, 0.3f + (height * 4), 0), 0.9f, new Color(96, 92, 140) * (0.5f * MathF.Sin(height * MathF.PI)));
+                }
+            }
+            else if (_tale.IsThere(mark) && mark.Kind == LandmarkKind.Chest)
+            {
+                Glow(place + new Vector3(0, 0.9f, 0), 0.9f, new Color(200, 160, 90) * (0.24f + (0.05f * wave)));
+            }
+        }
+
+        foreach (var bolt in _tale.Bolts)
+        {
+            var color = bolt.Kind switch
+            {
+                BoltKind.Ember => ValeHud.GetColor(StoneKind.Ember),
+                BoltKind.Neve => new Color(190, 180, 140),
+                _ => new Color(150, 108, 186)
+            };
+            var place = ToWorld(bolt.Position) + new Vector3(0, 1.3f, 0);
+            Glow(place, bolt.Kind == BoltKind.Ember ? 0.65f : 0.42f, color);
+            Glow(place, 0.2f, Color.White * 0.7f);
+            for (var i = 1; i < 4; i++)
+            {
+                Glow(place - (new Vector3(bolt.Velocity.X, 0, bolt.Velocity.Y) * (0.025f * i)), 0.36f - (0.07f * i), color * 0.5f);
+            }
+        }
+
+        foreach (var actor in actors.Where(actor => actor.Fighter is { IsFoe: true, IsAlive: true }))
+        {
+            if (actor.Fighter!.BurnTime > 0)
+            {
+                Glow(actor.Position + new Vector3(0, 1.1f, 0), 0.8f, ValeHud.GetColor(StoneKind.Ember) * 0.4f);
+            }
+
+            if (actor.Fighter.SlowTime > 0)
+            {
+                Glow(actor.Position + new Vector3(0, 1, 0), 0.8f, ValeHud.GetColor(StoneKind.Frost) * 0.36f);
+            }
+        }
+
+        if (_tale.Shield > 0)
+        {
+            Glow(ToWorld(_tale.Hero.Position) + new Vector3(0, 1.1f, 0), 1.6f, new Color(120, 130, 190) * 0.4f);
+        }
+
+        _sparks.Draw(Shapes, camera.Right, camera.Up);
+        Shapes.End();
+        Shapes.BlendState = BlendState.Opaque;
+
+        void Glow(Vector3 place, float size, Color color)
+        {
+            Shapes.Disc(place, camera.Right * size, camera.Up * size, color, Color.Transparent);
+        }
+
+        // rises from the ground, so that a tree or a grave never hides all of it
+        void Beam(Vector3 place, float width, float height, Color color)
+        {
+            var top = place + new Vector3(0, height, 0);
+            Shapes.Triangle(place - (camera.Right * width), place, top, Color.Transparent, color, Color.Transparent);
+            Shapes.Triangle(place + (camera.Right * width), place, top, Color.Transparent, color, Color.Transparent);
+        }
+    }
+
+    private Vector3 Project(Vector3 place)
+    {
+        var point = GraphicsDevice.Viewport.Project(place, CreateProjection(52, 0.3f, 420), _camera.View, Matrix.Identity);
+        return new Vector3(point.X / Hud.Scale, point.Y / Hud.Scale, point.Z);
+    }
+
+    private void DrawWalk()
+    {
+        foreach (var number in _sparks.Numbers)
+        {
+            var place = Project(number.Place);
+            if (place.Z is > 0 and < 1)
+            {
+                Hud.CenteredText(number.Text, place.X, place.Y, number.Color * MathF.Min(1, 2.5f * (1 - (number.Age / Sparks.Number.Life))), 3);
+            }
+        }
+
+        if (_tale.Talk is not null)
+        {
+            // closes the picture a little, as in a film
+            Hud.Rectangle(0, 0, ScreenWidth + 1, 54, s_shade);
+            if (_tale.CurrentLine is { } line)
+            {
+                _vale.DrawTalk(line, line == _shownLine ? _letters : 0, $"{GetName(Keys.Space)} >", ScreenWidth, ScreenHeight);
+            }
+
+            return;
+        }
+
+        foreach (var foe in _tale.Foes.Where(foe => foe.IsAlive && foe.IsAngry && !foe.IsBoss && foe.Health < foe.MaxHealth))
+        {
+            var place = Project(ToWorld(foe.Position) + new Vector3(0, (2.35f * foe.Style.Size) + 0.2f, 0));
+            if (place.Z is > 0 and < 1)
+            {
+                Hud.Bar(place.X - 24, place.Y, 48, 4, foe.Health / (float)foe.MaxHealth, new Color(176, 96, 80));
+            }
+        }
+
+        _vale.DrawState(_tale, ScreenHeight);
+        if (!_isChoosing)
+        {
+            _vale.DrawSpell(_tale, GetName(Keys.E), GetName(Keys.R), ScreenHeight);
+        }
+
+        _vale.DrawCompass(_tale, _camera.Yaw, ScreenWidth);
+        if (_tale.Boss is { IsAngry: true } boss)
+        {
+            _vale.DrawBoss(boss, ScreenWidth);
+        }
+
+        if (_isChoosing)
+        {
+            var choose = Input.Device == InputDevice.GamePad ? "Stick" : "W S";
+            _vale.DrawCommands(_tale, _command, $"{choose}: choose   {GetName(Keys.Space)}: do it   {GetName(Keys.LeftShift)}: close", ScreenHeight);
+        }
+
+        if (_newsTime < 3.4f && _news.Length > 0)
+        {
+            var strength = MathF.Min(1, MathF.Min(_newsTime * 4, (3.4f - _newsTime) * 2));
+            var width = Hud.Measure(_news, 3) + 40;
+            Hud.Rectangle((ScreenWidth - width) / 2f, 146, width, 38, s_shade * (0.6f * strength));
+            Hud.CenteredText(_news, ScreenWidth / 2f, 155, ValeHud.Gold * strength, 3);
+        }
+
+        if (!_isChoosing)
+        {
+            DrawAdvice();
+        }
+
+        if (!_tale.Hero.IsAlive)
+        {
+            var strength = MathHelper.Clamp((_tale.Hero.StateTime - 0.6f) / 1.6f, 0, 1);
+            Hud.Rectangle(0, 0, ScreenWidth + 1, ScreenHeight + 1, s_shade * strength);
+            Hud.CenteredText("Rowan falls, but the stone still sings", ScreenWidth / 2f, ScreenHeight / 2f, s_paper * strength, 3);
+        }
+    }
+
+    private void DrawAdvice()
+    {
+        var y = ScreenHeight - 176f;
+        if (_tale.FindUse() is { } mark)
+        {
+            var text = mark.Kind switch
+            {
+                LandmarkKind.Person => $"Talk to {mark.Name}",
+                LandmarkKind.Shrine => "Rest, heal and save",
+                LandmarkKind.Stone => "Take the stone",
+                LandmarkKind.Chest => "Open",
+                LandmarkKind.Well => "Give the last song",
+                _ => "Touch the gate"
+            };
+            _vale.DrawPrompt($"{GetName(Keys.Space)}: {text}", y, ScreenWidth, mark.Kind == LandmarkKind.Shrine ? ValeHud.ShrineLight : ValeHud.Gold);
+        }
+        else if (GetHint() is { } hint)
+        {
+            _vale.DrawPrompt(hint, y, ScreenWidth, s_paper);
+        }
+
+        if (_tale.Subtitle is { } line)
+        {
+            _vale.DrawSubtitle(line, ScreenWidth, ScreenHeight);
+        }
+    }
+
+    private void DrawItems(IReadOnlyList<string> items, float x, float y)
+    {
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (i == _choice)
+            {
+                Hud.Rectangle(x - 12, y + (i * 38) - 9, 480, 32, new Color(92, 112, 170) * 0.8f);
+            }
+
+            Hud.Text(items[i], x, y + (i * 38), i == _choice ? Color.White : new Color(186, 190, 206));
+        }
+    }
+
+    private void DrawTitle()
+    {
+        Hud.Rectangle(0, 0, 580, ScreenHeight + 1, s_shade * 0.5f);
+        Hud.Text("Quiet Vale", 60, 130, ValeHud.Gold, 8);
+        Hud.Prose("One night, the stones stopped singing.", 62, 210, s_paper, 2);
+        var items = GetTitleItems();
+        DrawItems(items, 72, 300);
+        var move = Input.Device == InputDevice.GamePad ? "Left stick" : "W, S";
+        Hud.Text($"{move}: choose   {GetName(Keys.Space)}: select   F11: full screen", 62, ScreenHeight - 50, new Color(170, 174, 190));
+    }
+
+    private void DrawPause()
+    {
+        Hud.Rectangle(0, 0, ScreenWidth + 1, ScreenHeight + 1, s_shade * 0.6f);
+        _vale.Panel(60, 60, 560, 254);
+        DrawItems(GetPauseItems(), 90, 92);
+        _vale.Panel(60, 340, 560, 300);
+        Hud.Text(_tale.GetGoal().Text, 84, 360, ValeHud.Gold);
+        var y = 394;
+        foreach (var stone in _tale.Stones)
+        {
+            _vale.DrawStone(stone.Kind, 94, y + 7, 1);
+            Hud.Text($"{stone.Kind}, level {stone.Level}", 112, y, s_paper);
+            Hud.Text(stone.Kind == _tale.SwordStone ? stone.SwordGift : stone.Spell, 112, y + 18, new Color(160, 170, 200));
+            y += 46;
+        }
+
+        y = 538;
+        foreach (var side in GetSideGoals())
+        {
+            Hud.Text(side, 84, y, new Color(196, 196, 206));
+            y += 22;
+        }
+
+        _vale.DrawMap(_tale, _camera.Yaw, ScreenWidth - ValeHud.MapSize - 80, 100);
+    }
+
+    private IEnumerable<string> GetSideGoals()
+    {
+        yield return $"Echoes heard: {_tale.Echoes} of 5";
+        if (_tale.HasNeve)
+        {
+            yield return _tale.Has(Tale.Tune) ? "Pim: the flute is back" : _tale.Has(Landmarks.TowerChest) ? "Pim: bring the flute" : "Pim: something lost at the watchtower";
+            yield return _tale.Has(Tale.SharpSword) ? "Brann: the sword is sharp" : _tale.Has(Landmarks.WoodChest) ? "Brann: bring the star iron" : "Brann: star iron, in the wood";
+        }
+    }
+
+    private void DrawHelp()
+    {
+        Hud.Rectangle(0, 0, ScreenWidth + 1, ScreenHeight + 1, s_shade * 0.6f);
+        _vale.Panel(140, 70, ScreenWidth - 280, 560);
+        Hud.Text("Help", 176, 96, ValeHud.Gold, 4);
+        var isPad = Input.Device == InputDevice.GamePad;
+        var y = 150;
+        foreach (var (key, text) in new[]
+        {
+            (isPad ? "Left stick" : "W A S D", "Walk"),
+            (isPad ? "Right stick" : "Mouse", "Look around"),
+            (GetName(Keys.Space), "Talk, take, or strike while it is held"),
+            (GetName(Keys.LeftControl), "Hold the shield up. At the last moment, it stuns"),
+            (GetName(Keys.LeftShift), "Dash. Nothing hurts during a dash"),
+            (GetName(Keys.E), "Cast the spell that is shown above the health"),
+            (GetName(Keys.Tab), "Almost stop the time, and choose a spell or an order"),
+            (isPad ? "D-pad" : "Wheel", "Change the spell at once"),
+            (GetName(Keys.R), "Crescendo, when its bar is full"),
+            (GetName(Keys.F), "Drink a potion")
+        })
+        {
+            Hud.Text(key, 176, y, ValeHud.Gold);
+            Hud.Text(text, 390, y, s_paper);
+            y += 30;
+        }
+
+        y += 16;
+        foreach (var line in new[]
+        {
+            "Blows give the breath that the spells need. Wounds fill the Crescendo.",
+            "The stone in the sword changes its blows, and learns from each fight.",
+            "The green light is a shrine. It heals and saves, but the silent ones come back.",
+            "The gold mark of the compass shows the way."
+        })
+        {
+            Hud.Text(line, 176, y, new Color(180, 188, 212));
+            y += 26;
+        }
+
+        Hud.Text($"{GetName(Keys.Space)}: back", 176, 594, s_paper);
+    }
+
+    private void DrawEnd()
+    {
+        Hud.Rectangle(0, 0, ScreenWidth + 1, ScreenHeight + 1, s_shade * 0.55f);
+        var center = ScreenWidth / 2f;
+        Hud.CenteredText("The Vale sings again", center, 220, ValeHud.Gold, 6);
+        var words = new[]
+        {
+            $"{(int)(_tale.PlayTime / 60)} minutes of walk, level {_tale.Level}, {_tale.Echoes} echoes of 5",
+            "Listen as long as you like."
+        };
+        for (var i = 0; i < words.Length; i++)
+        {
+            Hud.Prose(words[i], center - (Hud.Measure(words[i], 3) / 2f), 310 + (i * 36), s_paper);
+        }
+
+        Hud.CenteredText($"{GetName(Keys.Space)}: walk in the valley", center, 430, s_paper);
+    }
+}

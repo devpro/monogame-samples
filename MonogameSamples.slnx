@@ -27,6 +27,10 @@
     <Project Path="planet-hopper/src/PlanetHopper/PlanetHopper.csproj" />
     <Project Path="planet-hopper/test/PlanetHopper.UnitTests/PlanetHopper.UnitTests.csproj" />
   </Folder>
+  <Folder Name="/quiet-vale/">
+    <Project Path="quiet-vale/src/QuietVale/QuietVale.csproj" />
+    <Project Path="quiet-vale/test/QuietVale.UnitTests/QuietVale.UnitTests.csproj" />
+  </Folder>
   <Folder Name="/rogue-3d/">
     <Project Path="rogue-3d/src/Rogue3D/Rogue3D.csproj" />
     <Project Path="rogue-3d/test/Rogue3D.UnitTests/Rogue3D.UnitTests.csproj" />

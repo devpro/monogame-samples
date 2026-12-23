@@ -1,0 +1,92 @@
+using AwesomeAssertions;
+using Microsoft.Xna.Framework;
+using Xunit;
+
+namespace QuietVale.UnitTests;
+
+public class ValleyTest
+{
+    private static readonly Vector2 s_start = new(0, 61);
+
+    private readonly Valley _valley = new();
+
+    public static TheoryData<string> Marks => [.. Landmarks.List.Select(mark => mark.Name)];
+
+    [Theory]
+    [MemberData(nameof(Marks))]
+    public void Landmark_CanBeReachedFromTheVillage(string name)
+    {
+        var mark = Landmarks.Get(name);
+
+        var way = Player.FindPath(_valley, s_start, mark.Position, true);
+
+        way.Should().NotBeNull();
+        (way!.Count == 0 ? 0 : Vector2.Distance(way[^1], mark.Position)).Should().BeLessThan(mark.Reach + 0.7f);
+    }
+
+    [Fact]
+    public void Shrines_StandOnTheSquare_AndBeforeTheBoss()
+    {
+        var shrines = Landmarks.List.Where(mark => mark.Kind == LandmarkKind.Shrine).ToList();
+
+        shrines.Should().HaveCount(2, "more of them would lose their meaning");
+        shrines.Should().ContainSingle(shrine => Vector2.Distance(shrine.Position, Valley.Well) < 9);
+        shrines.Should().ContainSingle(shrine => Vector2.Distance(shrine.Position, Valley.Gate) < 9 && shrine.Position.Y > Valley.Gate.Y);
+    }
+
+    [Fact]
+    public void Shrine_StandsApart()
+    {
+        foreach (var shrine in Landmarks.List.Where(mark => mark.Kind == LandmarkKind.Shrine))
+        {
+            _valley.Props.Where(prop => prop.Position != shrine.Position && Vector2.Distance(prop.Position, shrine.Position) < prop.Solid + 1.7f)
+                .Select(prop => prop.Model).Should().BeEmpty($"nothing touches the {shrine.Name}");
+            Landmarks.List.Where(mark => mark != shrine && Vector2.Distance(mark.Position, shrine.Position) < 4)
+                .Select(mark => mark.Name).Should().BeEmpty($"the button does one thing near the {shrine.Name}");
+        }
+    }
+
+    [Fact]
+    public void Gate_ClosesStillgrave()
+    {
+        Player.FindPath(_valley, s_start, Valley.Arena, false).Should().BeNull();
+        Player.FindPath(_valley, s_start, Valley.Arena, true).Should().NotBeNull();
+    }
+
+    [Fact]
+    public void Path_IsAlwaysFree()
+    {
+        foreach (var path in Valley.Paths)
+        {
+            for (var i = 1; i < path.Length; i++)
+            {
+                for (var amount = 0f; amount <= 1; amount += 0.05f)
+                {
+                    var place = Vector2.Lerp(path[i - 1], path[i], amount);
+                    if (Vector2.Distance(place, Valley.Well) > 4 && Landmarks.All.All(mark => Vector2.Distance(mark, place) > 3))
+                    {
+                        _valley.IsFree(place, 0.45f).Should().BeTrue($"nothing stands on the path at {place}");
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Ground_HasNoStep_WhereOneCanWalk()
+    {
+        for (var x = -Valley.HalfWidth; x < Valley.HalfWidth; x += 1.7f)
+        {
+            for (var y = Valley.North; y < Valley.South; y += 1.7f)
+            {
+                var place = new Vector2(x, y);
+                if (Valley.IsOpen(place, true) && Valley.IsOpen(place + new Vector2(0.5f, 0), true))
+                {
+                    var step = MathF.Abs(Valley.GetHeight(place) - Valley.GetHeight(place + new Vector2(0.5f, 0)));
+                    step.Should().BeLessThan(0.8f, $"the slope is soft at {place}");
+                    Valley.GetHeight(place).Should().BeGreaterThan(Valley.WaterLevel - 0.35f, $"nobody walks under water at {place}");
+                }
+            }
+        }
+    }
+}

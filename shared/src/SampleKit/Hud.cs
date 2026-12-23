@@ -12,7 +12,7 @@ public sealed class Hud : IDisposable
 
     private const int DesignHeight = 720;
     private const char FirstGlyph = ' ';
-    private const char LastGlyph = 'Z';
+    private const char LastGlyph = 'z';
     private const int GlyphWidth = 5;
     private const int GlyphHeight = 8;
     private const int Advance = GlyphWidth + 1;
@@ -26,7 +26,13 @@ public sealed class Hud : IDisposable
         + "3E415D594E" + "7C1211127C" + "7F49494936" + "3E41414122" + "7F4141413E" + "7F49494941" + "7F09090901" + "3E41415173"
         + "7F0808087F" + "00417F4100" + "2040413F01" + "7F08142241" + "7F40404040" + "7F021C027F" + "7F0408107F" + "3E4141413E"
         + "7F09090906" + "3E4151215E" + "7F09192946" + "2649494932" + "03017F0103" + "3F4040403F" + "1F2040201F" + "3F4038403F"
-        + "6314081463" + "0304780403" + "6159494D43";
+        + "6314081463" + "0304780403" + "6159494D43"
+        // skips the six signs that stand between the capitals and the small letters
+        + "000000000000000000000000000000" + "000000000000000000000000000000"
+        + "2054545478" + "7F48444438" + "3844444420" + "384444487F" + "3854545418" + "087E090102" + "18A4A4A47C" + "7F08040478"
+        + "00447D4000" + "4080847D00" + "7F10284400" + "00417F4000" + "7C04180478" + "7C08040478" + "3844444438" + "FC24242418"
+        + "18242418FC" + "7C08040408" + "4854545420" + "043F444020" + "3C4040207C" + "1C2040201C" + "3C4030403C" + "4428102844"
+        + "1CA0A0A07C" + "4464544C44";
 
     private readonly SpriteBatch _spriteBatch;
     private readonly Texture2D _pixel;
@@ -85,6 +91,14 @@ public sealed class Hud : IDisposable
         _spriteBatch.Draw(picture, new Vector2(x, y), null, Color.White, 0, Vector2.Zero, 1f / Scale, SpriteEffects.None, 0);
     }
 
+    /// <summary>
+    /// Draws a picture with pixels of the size of the font, or larger.
+    /// </summary>
+    public void Picture(Texture2D picture, float x, float y, float scale)
+    {
+        _spriteBatch.Draw(picture, new Vector2(x, y), null, Color.White, 0, Vector2.Zero, scale, SpriteEffects.None, 0);
+    }
+
     public void Bar(float x, float y, float width, float height, float ratio, Color color)
     {
         Rectangle(x - 2, y - 2, width + 4, height + 4, Color.Black * 0.6f);
@@ -101,6 +115,38 @@ public sealed class Hud : IDisposable
     public void CenteredText(string text, float centerX, float y, Color color, int scale = 2)
     {
         Text(text, MathF.Round(centerX - (Measure(text, scale) / 2f)), y, color, scale);
+    }
+
+    /// <summary>
+    /// Writes a text with its small letters, which are easier to read in a long sentence.
+    /// </summary>
+    public void Prose(string text, float x, float y, Color color, int scale = 3)
+    {
+        // stays on whole units, because half of one shows a piece of the next letter
+        (x, y) = (MathF.Round(x), MathF.Round(y));
+        WriteGlyphs(text, x + scale, y + scale, Color.Black * (0.7f * color.A / byte.MaxValue), scale);
+        WriteGlyphs(text, x, y, color, scale);
+    }
+
+    /// <summary>
+    /// Cuts a text into lines between its words.
+    /// </summary>
+    public static IReadOnlyList<string> Wrap(string text, float width, int scale)
+    {
+        var lines = new List<string>();
+        foreach (var word in text.Split(' '))
+        {
+            if (lines.Count > 0 && Measure($"{lines[^1]} {word}", scale) <= width)
+            {
+                lines[^1] += $" {word}";
+            }
+            else
+            {
+                lines.Add(word);
+            }
+        }
+
+        return lines;
     }
 
     /// <summary>
@@ -125,7 +171,12 @@ public sealed class Hud : IDisposable
 
     private void WriteText(string text, float x, float y, Color color, int scale)
     {
-        foreach (var character in text.ToUpperInvariant())
+        WriteGlyphs(text.ToUpperInvariant(), x, y, color, scale);
+    }
+
+    private void WriteGlyphs(string text, float x, float y, Color color, int scale)
+    {
+        foreach (var character in text)
         {
             var glyph = character is >= FirstGlyph and <= LastGlyph ? character : '?';
             var source = new Rectangle((glyph - FirstGlyph) * GlyphWidth, 0, GlyphWidth, GlyphHeight);

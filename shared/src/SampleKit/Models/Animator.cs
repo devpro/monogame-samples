@@ -34,6 +34,11 @@ public sealed class Animator
 
     public Matrix[] Matrices { get; private set; }
 
+    /// <summary>
+    /// Gets the time inside the animation. It stays at zero for a single pose, which has no length.
+    /// </summary>
+    public float Time => _clip.Duration == 0 ? 0 : _isLooping ? _time % _clip.Duration : MathF.Min(_time, _clip.Duration);
+
     public bool IsFinished => !_isLooping && _time >= _clip.Duration;
 
     /// <summary>
@@ -58,9 +63,8 @@ public sealed class Animator
     {
         _time += elapsed * _speed;
         _blend += elapsed;
-        var time = _isLooping ? _time % _clip.Duration : MathF.Min(_time, _clip.Duration);
         _rest.CopyTo(_pose, 0);
-        _clip.Apply(time, _pose);
+        _clip.Apply(Time, _pose);
         if (_blend < BlendTime)
         {
             for (var i = 0; i < _pose.Length; i++)

@@ -49,14 +49,22 @@ public sealed class Shapes(GraphicsDevice device) : IDisposable
 
     public void Triangle(Vector3 a, Vector3 b, Vector3 c, Color color)
     {
+        Triangle(a, b, c, color, color, color);
+    }
+
+    /// <summary>
+    /// Draws a triangle whose color goes softly from one corner to the next.
+    /// </summary>
+    public void Triangle(Vector3 a, Vector3 b, Vector3 c, Color colorA, Color colorB, Color colorC)
+    {
         if (_count + 3 > MaxVertices)
         {
             Flush();
         }
 
-        _vertices[_count++] = new VertexPositionColor(a, color);
-        _vertices[_count++] = new VertexPositionColor(b, color);
-        _vertices[_count++] = new VertexPositionColor(c, color);
+        _vertices[_count++] = new VertexPositionColor(a, colorA);
+        _vertices[_count++] = new VertexPositionColor(b, colorB);
+        _vertices[_count++] = new VertexPositionColor(c, colorC);
     }
 
     public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
