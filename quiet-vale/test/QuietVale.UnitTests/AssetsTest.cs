@@ -22,9 +22,9 @@ public class AssetsTest
     }
 
     [Fact]
-    public void Valley_UsesModelsThatExist()
+    public void Lands_UseModelsThatExist()
     {
-        new Valley().Props.Select(prop => prop.Model).Distinct().Should().OnlyContain(name => File.Exists(Path.Combine(s_folder, $"{name}.gltf")));
+        new Valley().Props.Concat(new WhiteRoad().Props).Select(prop => prop.Model).Distinct().Should().OnlyContain(name => File.Exists(Path.Combine(s_folder, $"{name}.gltf")));
     }
 
     [Theory]

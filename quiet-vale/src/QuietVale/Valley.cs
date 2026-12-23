@@ -2,40 +2,11 @@ using Microsoft.Xna.Framework;
 
 namespace QuietVale;
 
-public enum Place
-{
-    Hearthmere,
-    Millpond,
-    Watchtower,
-    MurmurWood,
-    Stillgrave
-}
-
-public sealed record Area(Place Place, string Name, Vector2 Center, float Radius);
-
 /// <summary>
-/// One model of the landscape. A solid radius of zero lets everybody walk through it.
+/// The Vale: a village, a pond, a tower, a wood, and the graves behind the ridge.
 /// </summary>
-public sealed record Prop(string Model, Vector2 Position, float Turn, float Scale, float Solid = 0, float Lift = 0);
-
-/// <summary>
-/// The land: its heights, its paths, its scenery, and where one can walk. North is toward negative Y.
-/// </summary>
-public sealed class Valley
+public sealed class Valley : Land
 {
-    public const float HalfWidth = 88;
-    public const float North = -138;
-    public const float South = 92;
-    public const float WaterLevel = -1.1f;
-    public const float RidgeY = -78;
-    public const float LakeRadius = 17;
-
-    private const float CellSize = 8;
-    private const float GateHalfWidth = 2.4f;
-
-    private readonly Dictionary<Point, List<Prop>> _solids = [];
-    private readonly List<Prop> _props = [];
-
     public Valley()
     {
         // always grows the same trees, because the player learns the way
@@ -47,35 +18,28 @@ public sealed class Valley
         AddGraveyard(random);
         AddTrees(random);
         AddMountains(random);
-        foreach (var prop in _props.Where(prop => prop.Solid > 0))
-        {
-            var reach = prop.Solid + 1.5f;
-            for (var x = (int)MathF.Floor((prop.Position.X - reach) / CellSize); x <= (int)MathF.Floor((prop.Position.X + reach) / CellSize); x++)
-            {
-                for (var y = (int)MathF.Floor((prop.Position.Y - reach) / CellSize); y <= (int)MathF.Floor((prop.Position.Y + reach) / CellSize); y++)
-                {
-                    if (!_solids.TryGetValue(new Point(x, y), out var list))
-                    {
-                        _solids[new Point(x, y)] = list = [];
-                    }
-
-                    list.Add(prop);
-                }
-            }
-        }
+        Close();
     }
-
-    public static Vector2 Gate { get; } = new(8, RidgeY);
 
     public static Vector2 Well { get; } = new(0, 52);
 
-    public static Vector2 Lake { get; } = new(56, 6);
-
     public static Vector2 Choir { get; } = new(-24, -42);
 
-    public static Vector2 Arena { get; } = new(8, -106);
+    public override Vector2 Start => new(0, 61);
 
-    public static IReadOnlyList<Area> Areas { get; } =
+    public override Vector2 Square => Well;
+
+    public override Vector2 Lake => new(56, 6);
+
+    public override Vector2 Gate => new(8, RidgeY);
+
+    public override Vector2 Arena => new(8, -106);
+
+    public override FighterKind BossKind => FighterKind.Choirmaster;
+
+    public override IReadOnlyList<Landmark> Marks => Landmarks.OfValley;
+
+    public override IReadOnlyList<Area> Areas { get; } =
     [
         new(Place.Hearthmere, "Hearthmere", new Vector2(0, 54), 25),
         new(Place.Millpond, "The Millpond", new Vector2(46, 8), 25),
@@ -84,7 +48,7 @@ public sealed class Valley
         new(Place.Stillgrave, "Stillgrave", new Vector2(8, -103), 24)
     ];
 
-    public static IReadOnlyList<Vector2[]> Paths { get; } =
+    public override IReadOnlyList<Vector2[]> Paths { get; } =
     [
         [new(0, 62), new(0, 46), new(-2, 30), new(2, 10), new(-1, -8), new(-6, -26), new(-2, -46), new(5, -62), new(8, -78), new(8, -106)],
         [new(-1, 26), new(14, 20), new(26, 14), new(35, 8)],
@@ -92,9 +56,22 @@ public sealed class Valley
         [new(-5, -34), new(-14, -40), new(-22, -42)]
     ];
 
-    public IReadOnlyList<Prop> Props => _props;
+    public override IReadOnlyList<(FighterKind Kind, float X, float Y)> Foes { get; } =
+    [
+        (FighterKind.Minion, 1, 19), (FighterKind.Minion, -3, -7), (FighterKind.Minion, 3, -11),
+        (FighterKind.Minion, 31, 1), (FighterKind.Minion, 41, -7), (FighterKind.Rogue, 33, -4), (FighterKind.Warrior, 69, 24),
+        (FighterKind.Minion, 63, 32),
+        (FighterKind.Minion, -47, 6), (FighterKind.Minion, -50, 13), (FighterKind.Rogue, -53, 7), (FighterKind.Warrior, -58, 10),
+        (FighterKind.Mage, -60, 14),
+        (FighterKind.Rogue, -8, -36), (FighterKind.Minion, -3, -41), (FighterKind.Minion, -17, -40), (FighterKind.Minion, -27, -46),
+        (FighterKind.Warrior, -26, -39), (FighterKind.Mage, -30, -43), (FighterKind.Rogue, 21, -35), (FighterKind.Rogue, 26, -41),
+        (FighterKind.Mage, 19, -42), (FighterKind.Warrior, 3, -54), (FighterKind.Minion, 7, -53), (FighterKind.Minion, -42, -56),
+        (FighterKind.Rogue, -46, -49),
+        (FighterKind.Warrior, -21, -109), (FighterKind.Mage, -26, -107), (FighterKind.Rogue, -18, -114), (FighterKind.Minion, -28, -113),
+        (FighterKind.Warrior, 33, -99), (FighterKind.Rogue, 36, -93), (FighterKind.Mage, 38, -98)
+    ];
 
-    public static float GetHeight(Vector2 point)
+    public override float GetHeight(Vector2 point)
     {
         var flat = 1f;
         foreach (var (center, radius) in new[] { (new Vector2(0, 54), 20f), (Arena, 19f), (Choir, 8f) })
@@ -114,134 +91,40 @@ public sealed class Valley
         return height + (MathF.Max(0, border - 0.8f) * 62) + (border > 0.85f ? Noise(point / 7) * (border - 0.85f) * 40 : 0);
     }
 
-    /// <summary>
-    /// Gets the distance to the middle of the nearest path.
-    /// </summary>
-    public static float GetPathDistance(Vector2 point)
+    public override float GetDanger(Vector2 place)
     {
-        var best = float.MaxValue;
-        foreach (var path in Paths)
+        return place.Y < RidgeY ? 1.5f : place.Y < -12 ? 1.2f : 1;
+    }
+
+    public override Look GetLook(Vector2 place, Chapter chapter, int lamps)
+    {
+        if (chapter >= Chapter.TheWayHome)
         {
-            for (var i = 1; i < path.Length; i++)
-            {
-                var way = path[i] - path[i - 1];
-                var amount = MathHelper.Clamp(Vector2.Dot(point - path[i - 1], way) / way.LengthSquared(), 0, 1);
-                best = MathF.Min(best, Vector2.Distance(point, path[i - 1] + (way * amount)));
-            }
+            // clears the sky of the whole valley, and most of all the one of the graves
+            return Look.Home;
         }
 
-        // bends the border of the path, which looks drawn with a ruler otherwise
-        return best + ((Noise(point / 3) - 0.5f) * 1.2f);
+        return place.Y < RidgeY + 4 ? Look.Graves
+            : place.Y < -14 ? Look.Wood
+            : Vector2.Distance(place, Lake) < 34 ? Look.Pond
+            : place.X < -34 ? Look.Tower : Look.Fields;
     }
 
-    public static Area? FindArea(Vector2 point)
+    public override Color GetGroundColor(Vector2 place)
     {
-        return Areas.FirstOrDefault(area => Vector2.Distance(area.Center, point) < area.Radius);
-    }
-
-    /// <summary>
-    /// Gets a smooth random number from 0 to 1, always the same at the same place.
-    /// </summary>
-    public static float Noise(Vector2 point)
-    {
-        var (x, y) = ((int)MathF.Floor(point.X), (int)MathF.Floor(point.Y));
-        var (u, v) = (Smooth(point.X - x), Smooth(point.Y - y));
-        return MathHelper.Lerp(
-            MathHelper.Lerp(Hash(x, y), Hash(x + 1, y), u),
-            MathHelper.Lerp(Hash(x, y + 1), Hash(x + 1, y + 1), u), v);
-    }
-
-    public static float Smooth(float amount)
-    {
-        var value = MathHelper.Clamp(amount, 0, 1);
-        return value * value * (3 - (2 * value));
-    }
-
-    /// <summary>
-    /// Moves a body, which slides along what stops it.
-    /// </summary>
-    public Vector2 Move(Vector2 from, Vector2 step, float radius, bool isGateOpen)
-    {
-        var to = PushOut(from + step, radius);
-        if (IsOpen(to, isGateOpen))
-        {
-            return to;
-        }
-
-        var alongX = PushOut(from + new Vector2(step.X, 0), radius);
-        var alongY = PushOut(from + new Vector2(0, step.Y), radius);
-        return IsOpen(alongX, isGateOpen) ? alongX : IsOpen(alongY, isGateOpen) ? alongY : from;
-    }
-
-    /// <summary>
-    /// Tells if the ground itself can be walked, without the scenery.
-    /// </summary>
-    public static bool IsOpen(Vector2 point, bool isGateOpen)
-    {
-        var ridge = MathF.Abs(point.Y - RidgeY);
-        return GetBorder(point) < 0.86f && Vector2.Distance(point, Lake) > LakeRadius - 1.5f
-            && (ridge > 6 || MathF.Abs(point.X - Gate.X) < GateHalfWidth) && (isGateOpen || ridge > 1);
-    }
-
-    /// <summary>
-    /// Tells if a body stands somewhere without touching the scenery.
-    /// </summary>
-    public bool IsFree(Vector2 point, float radius, bool isGateOpen = true)
-    {
-        return IsOpen(point, isGateOpen) && PushOut(point, radius) == point;
-    }
-
-    /// <summary>
-    /// Tells if nothing of the scenery stands between two places.
-    /// </summary>
-    public bool IsClear(Vector2 from, Vector2 to)
-    {
-        const float step = 0.4f;
-        var count = (int)(Vector2.Distance(from, to) / step) + 1;
-        return Enumerable.Range(0, count + 1).Select(i => Vector2.Lerp(from, to, i / (float)count)).All(place => PushOut(place, 0.9f) == place);
-    }
-
-    /// <summary>
-    /// Gets how far a point is from the middle of the valley: 1 is on the crest around it.
-    /// </summary>
-    private static float GetBorder(Vector2 point)
-    {
-        var x = point.X / HalfWidth;
-        var y = (point.Y - ((North + South) / 2)) / ((South - North) / 2);
-        // is squarer than an ellipse, so that the corners can be used
-        return MathF.Pow(MathF.Pow(MathF.Abs(x), 2.6f) + MathF.Pow(MathF.Abs(y), 2.6f), 1 / 2.6f);
-    }
-
-    private static float Hash(int x, int y)
-    {
-        var value = unchecked((uint)((x * 374761393) + (y * 668265263)));
-        value = unchecked((value ^ (value >> 13)) * 1274126177);
-        return ((value ^ (value >> 16)) & 0xFFFF) / 65535f;
-    }
-
-    private Vector2 PushOut(Vector2 point, float radius)
-    {
-        if (!_solids.TryGetValue(new Point((int)MathF.Floor(point.X / CellSize), (int)MathF.Floor(point.Y / CellSize)), out var solids))
-        {
-            return point;
-        }
-
-        foreach (var solid in solids)
-        {
-            var away = point - solid.Position;
-            var free = solid.Solid + radius;
-            if (away.LengthSquared() < free * free)
-            {
-                point = solid.Position + (away.LengthSquared() > 0.0001f ? Vector2.Normalize(away) * free : new Vector2(free, 0));
-            }
-        }
-
-        return point;
-    }
-
-    private void Add(string model, float x, float y, float turn = 0, float scale = 1, float solid = 0, float lift = 0)
-    {
-        _props.Add(new Prop(model, new Vector2(x, y), MathHelper.ToRadians(turn), scale, solid, lift));
+        var height = GetHeight(place);
+        var noise = Noise(place / 5);
+        var meadow = Vector3.Lerp(new Vector3(0.36f, 0.47f, 0.24f), new Vector3(0.45f, 0.53f, 0.28f), noise);
+        var leaves = Vector3.Lerp(new Vector3(0.5f, 0.38f, 0.2f), new Vector3(0.6f, 0.45f, 0.22f), noise);
+        var ashes = Vector3.Lerp(new Vector3(0.33f, 0.34f, 0.31f), new Vector3(0.4f, 0.39f, 0.35f), noise);
+        var color = Vector3.Lerp(meadow, leaves, Smooth((-place.Y - 8) / 16) * (1 - (0.4f * Noise(place / 11))));
+        color = Vector3.Lerp(color, ashes, Smooth((RidgeY + 5 - place.Y) / 10));
+        var square = 1 - Smooth((Vector2.Distance(place, Well) - 5.5f) / 3);
+        var path = MathF.Max(square, 1 - Smooth((GetPathDistance(place) - 1.1f) / 1.3f));
+        color = Vector3.Lerp(color, new Vector3(0.6f, 0.51f, 0.38f) * (0.9f + (0.15f * noise)), path * 0.85f);
+        color = Vector3.Lerp(color, new Vector3(0.62f, 0.56f, 0.42f), 1 - Smooth((height - WaterLevel - 0.15f) / 0.9f));
+        // shows the bare rock where it is steep
+        return new Color(Vector3.Lerp(color, new Vector3(0.45f, 0.43f, 0.42f), Smooth((height - 7.5f) / 5)));
     }
 
     private void AddVillage()
@@ -364,9 +247,9 @@ public sealed class Valley
             var margin = area is null || area.Place == Place.MurmurWood ? 3.4f : 100;
             if (margin > 50 || GetPathDistance(point) < margin || Vector2.Distance(point, Choir) < 12 || !IsOpen(point, true)
                 || Vector2.Distance(point, Lake) < LakeRadius + 3 || MathF.Abs(point.Y - RidgeY) < 9
-                || Landmarks.All.Any(mark => Vector2.Distance(mark, point) < 6)
+                || Marks.Any(mark => Vector2.Distance(mark.Position, point) < 6)
                 || trees.Exists(tree => Vector2.DistanceSquared(tree, point) < spacing * spacing)
-                || _props.Exists(prop => prop.Solid > 0 && Vector2.Distance(prop.Position, point) < prop.Solid + 3))
+                || Props.Any(prop => prop.Solid > 0 && Vector2.Distance(prop.Position, point) < prop.Solid + 3))
             {
                 continue;
             }
@@ -391,24 +274,6 @@ public sealed class Valley
             {
                 Add(random.Next(2) == 0 ? "medieval/tree_single_A" : "medieval/tree_single_B", point.X, point.Y, turn, 5.4f * size, 0.6f);
             }
-        }
-    }
-
-    private void AddMountains(Random random)
-    {
-        for (var i = 0; i < 46; i++)
-        {
-            var angle = i * MathHelper.TwoPi / 46;
-            var side = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
-            var middle = new Vector2(0, (North + South) / 2);
-            var reach = 1f;
-            while (GetBorder(middle + (side * reach)) < 1.08f)
-            {
-                reach += 1;
-            }
-
-            var place = middle + (side * reach);
-            Add($"medieval/mountain_{"ABC"[random.Next(3)]}", place.X, place.Y, random.Next(360), 10 + (random.NextSingle() * 6), 0, 5);
         }
     }
 }

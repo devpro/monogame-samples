@@ -3,7 +3,7 @@
 ![A shrine in the village of Hearthmere](screenshot.png)
 
 In the Vale, the stones sing, and one night they stop.
-A short role-playing tale in an open valley, in a world made for this sample.
+A role-playing tale in two open lands, in a world made for this sample.
 
 ## Goal
 
@@ -17,6 +17,18 @@ Together they look for the songs of the wood and of the pond, in any order, then
 - A rest at a shrine is also a time to talk.
 - Each stone adds a voice to the music, and the last fight has its own piece.
 
+## The White Road
+
+![The inn of the White Road](snow.png)
+
+When the Vale sings again, the first snow falls, and Maud sends Rowan and Neve up the road with the lamps.
+
+- Ember lights the four great lamps, in any order.
+  With each of them the snow gets thinner, and the music gets another voice.
+- A shield stops the blows from the front, until a third blow or a spell shakes its bearer.
+- The frozen lake glides, and skates make it fast.
+- In the last fight, the dark protects the enemy until the three lamps burn again.
+
 ## Fights
 
 The fights go on in real time, and almost stop while the orders are open.
@@ -27,6 +39,7 @@ Stone | Spell                         | In the sword
 Ember | A flame that bursts and burns | Burns
 Frost | Slows and hurts all around    | Slows
 Dawn  | Heals                         | Heals at each blow
+Gale  | Throws everybody back         | Reaches further
 
 - The blows give the breath that the spells need, and the wounds fill the Crescendo.
 - The stone in the sword learns from each fight, up to level 3.
@@ -47,7 +60,7 @@ E                  |              | X                     | Cast the spell that 
 C and V            | Wheel        | D-pad, left and right | Change the spell that is ready
 Tab or Q           |              | LT                    | Open or close the orders, which almost stop the time
 W and S, in orders | Wheel        | Left stick            | Choose an order, which Space, click or A gives
-1 to 6             |              |                       | Give an order at once
+1 to 7             |              |                       | Give an order at once
 R                  |              | RB                    | Crescendo
 F                  |              | Y                     | Drink a potion
 Escape             |              | Start                 | Pause, map, sword stone and help
@@ -57,22 +70,28 @@ F11                |              | Right stick, pressed  | Switch to full scree
 
 File               | Role
 -------------------|---------------------------------------------------------------
-`Valley.cs`        | Shapes the land and places its scenery
+`Land.cs`          | Holds what all the lands share: walls, paths, solid things
+`Valley.cs`        | Shapes the Vale and places its scenery
+`WhiteRoad.cs`     | Shapes the White Road and places its scenery
 `Landmarks.cs`     | Lists the people, the shrines, the stones and the chests
-`Story.cs`         | Holds every word of the tale
+`Story.cs`         | Holds every word of the Vale
+`RoadStory.cs`     | Holds every word of the White Road
 `Tale.cs`          | Holds the rules: walk, fights, spells, chapters
 `Fighter.cs`       | Describes who fights, and how
 `Stone.cs`         | Describes the stones and how they learn
 `SaveFile.cs`      | Keeps the tale on the disk
 `Song.cs`          | Writes the music, one voice at a time
+`RoadSong.cs`      | Holds the music of the White Road
 `ValeSounds.cs`    | Mixes the voices, and plays the sounds
 `Look.cs`          | Gives each place its light
 `Scenery.cs`       | Draws the land, and fades what hides the hero
+`Snow.cs`          | Draws the falling snow and the footprints
+`Paint.cs`         | Gives other colors to a texture
 `Actor.cs`         | Shows somebody, with the right animation
 `ValeCamera.cs`    | Follows the hero, and finds a clear view for a talk
 `Sparks.cs`        | Moves the small lights and the numbers
 `ValeHud.cs`       | Draws the panels, the compass and the map
-`QuietValeGame.cs` | Reads the orders, and draws the valley
+`QuietValeGame.cs` | Reads the orders, and draws the land
 
 ## Credits
 

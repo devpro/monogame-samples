@@ -27,7 +27,7 @@ public sealed class ValeHud : IDisposable
     private readonly Hud _hud;
     private readonly Texture2D _map;
 
-    public ValeHud(GraphicsDevice device, Hud hud)
+    public ValeHud(GraphicsDevice device, Hud hud, Land land)
     {
         _hud = hud;
         const int size = MapSize / MapStep;
@@ -37,9 +37,10 @@ public sealed class ValeHud : IDisposable
             for (var x = 0; x < size; x++)
             {
                 var place = FromMap(new Vector2(x, y) * MapStep);
-                var height = Valley.GetHeight(place);
-                var light = 0.75f + (0.35f * MathHelper.Clamp(height - Valley.GetHeight(place + new Vector2(1.5f, 1.5f)) + 0.5f, 0, 1));
-                pixels[(y * size) + x] = height < Valley.WaterLevel ? new Color(70, 104, 124) : new Color(Scenery.GetGroundColor(place).ToVector3() * light);
+                var height = land.GetHeight(place);
+                // shades the snow, because a white map tires the eyes
+                var light = (land.IsSnowy ? 0.42f : 0.75f) + (0.35f * MathHelper.Clamp(height - land.GetHeight(place + new Vector2(1.5f, 1.5f)) + 0.5f, 0, 1));
+                pixels[(y * size) + x] = height < Land.WaterLevel && !land.IsSnowy ? new Color(70, 104, 124) : new Color(land.GetGroundColor(place).ToVector3() * light);
             }
         }
 
@@ -53,14 +54,15 @@ public sealed class ValeHud : IDisposable
         {
             StoneKind.Ember => new Color(226, 132, 78),
             StoneKind.Frost => new Color(122, 180, 214),
+            StoneKind.Gale => new Color(186, 190, 226),
             _ => new Color(150, 200, 140)
         };
     }
 
     public static Vector2 ToMap(Vector2 place)
     {
-        const float span = Valley.South - Valley.North;
-        return new Vector2(place.X + (span / 2), place.Y - Valley.North) / span * MapSize;
+        const float span = Land.South - Land.North;
+        return new Vector2(place.X + (span / 2), place.Y - Land.North) / span * MapSize;
     }
 
     public void Dispose()
@@ -151,7 +153,7 @@ public sealed class ValeHud : IDisposable
             }
         }
 
-        foreach (var shrine in Landmarks.List.Where(mark => mark.Kind == LandmarkKind.Shrine && (tale.Has(mark.Name) || Vector2.Distance(mark.Position, tale.Hero.Position) < 45)))
+        foreach (var shrine in tale.Land.Marks.Where(mark => mark.Kind == LandmarkKind.Shrine && (tale.Has(mark.Name) || Vector2.Distance(mark.Position, tale.Hero.Position) < 45)))
         {
             if (GetX(GetAngle(shrine.Position)) is { } x)
             {
@@ -159,7 +161,7 @@ public sealed class ValeHud : IDisposable
             }
         }
 
-        foreach (var grave in Landmarks.List.Where(mark => mark.Kind == LandmarkKind.Grave && tale.IsThere(mark) && Vector2.Distance(mark.Position, tale.Hero.Position) < 45))
+        foreach (var grave in tale.Land.Marks.Where(mark => mark.Kind == LandmarkKind.Grave && tale.IsThere(mark) && Vector2.Distance(mark.Position, tale.Hero.Position) < 45))
         {
             if (GetX(GetAngle(grave.Position)) is { } x)
             {
@@ -168,7 +170,7 @@ public sealed class ValeHud : IDisposable
         }
 
         var (goal, targets) = tale.GetGoal();
-        var lastX = float.MinValue;
+        var shown = new List<float>();
         foreach (var target in targets.OrderBy(target => Vector2.Distance(target, tale.Hero.Position)))
         {
             // keeps the mark at the end of the band when the goal is behind
@@ -178,18 +180,21 @@ public sealed class ValeHud : IDisposable
                 _hud.Rectangle(x - 8 + i, 21 + i, 2 * (8 - i), 1, Gold);
             }
 
-            // leaves out the second distance when both marks are at the same end
-            if (MathF.Abs(x - lastX) > 40)
+            // leaves out the distance of a mark that is too near another one
+            if (!shown.Exists(other => MathF.Abs(x - other) < 40))
             {
+                shown.Add(x);
                 _hud.CenteredText($"{(int)Vector2.Distance(target, tale.Hero.Position)}", x, 50, Gold);
             }
-
-            lastX = x;
         }
 
         if (tale.Boss is not { IsAngry: true })
         {
             _hud.CenteredText(goal, screenWidth / 2f, targets.Count > 0 ? 70 : 50, s_paper);
+        }
+        else if (tale.IsDark)
+        {
+            _hud.CenteredText(goal, screenWidth / 2f, 114, Gold);
         }
 
         float? GetX(float angle)
@@ -210,14 +215,14 @@ public sealed class ValeHud : IDisposable
     /// </summary>
     public void DrawCommands(Tale tale, int choice, string confirm, int screenHeight)
     {
-        var top = screenHeight - 416f;
-        Panel(24, top, 404, 252);
+        var top = screenHeight - 450f;
+        Panel(24, top, 404, 286);
         foreach (var command in Enum.GetValues<Command>())
         {
             var index = (int)command;
             var y = top + 14 + (index * 34);
             var obstacle = tale.GetObstacle(command);
-            var stone = command <= Command.Dawn ? tale.FindStone((StoneKind)command) : null;
+            var stone = command <= Command.Gale ? tale.FindStone((StoneKind)command) : null;
             if (index == choice)
             {
                 _hud.Rectangle(30, y - 6, 392, 30, new Color(92, 112, 170));
@@ -242,9 +247,9 @@ public sealed class ValeHud : IDisposable
             Command.Shield => "Stops the next blows",
             var command => new Stone((StoneKind)command).Spell
         };
-        _hud.Text(help, 36, top + 222, Gold);
-        _hud.Rectangle(24, top + 262, Hud.Measure(confirm, 2) + 20, 24, new Color(12, 14, 28) * 0.7f);
-        _hud.Text(confirm, 34, top + 267, s_paper);
+        _hud.Text(help, 36, top + 256, Gold);
+        _hud.Rectangle(24, top + 296, Hud.Measure(confirm, 2) + 20, 24, new Color(12, 14, 28) * 0.7f);
+        _hud.Text(confirm, 34, top + 301, s_paper);
     }
 
     public void DrawTalk(Line line, float letters, string next, int screenWidth, int screenHeight)
@@ -300,7 +305,7 @@ public sealed class ValeHud : IDisposable
     public void DrawBoss(Fighter boss, int screenWidth)
     {
         var left = (screenWidth - 560) / 2f;
-        _hud.CenteredText(Story.Aldous, screenWidth / 2f, 72, s_paper);
+        _hud.CenteredText(boss.Kind == FighterKind.Lampwarden ? Story.Warden : Story.Aldous, screenWidth / 2f, 72, s_paper);
         _hud.Bar(left, 94, 560, 10, boss.Health / (float)boss.MaxHealth, new Color(136, 100, 160));
     }
 
@@ -312,7 +317,7 @@ public sealed class ValeHud : IDisposable
         Panel(left - 6, top - 6, MapSize + 12, MapSize + 12);
         _hud.Picture(_map, left, top, MapStep);
 
-        foreach (var area in Valley.Areas)
+        foreach (var area in tale.Land.Areas)
         {
             var isKnown = tale.Has(area.Name);
             var place = ToMap(area.Center);
@@ -321,13 +326,13 @@ public sealed class ValeHud : IDisposable
             _hud.CenteredText(name, x, top + place.Y - 24, isKnown ? s_paper : s_dim);
         }
 
-        foreach (var shrine in Landmarks.List.Where(mark => mark.Kind == LandmarkKind.Shrine))
+        foreach (var shrine in tale.Land.Marks.Where(mark => mark.Kind == LandmarkKind.Shrine))
         {
             var place = ToMap(shrine.Position);
             DrawCrystal(left + place.X, top + place.Y);
         }
 
-        foreach (var grave in Landmarks.List.Where(mark => mark.Kind == LandmarkKind.Grave && tale.IsThere(mark)))
+        foreach (var grave in tale.Land.Marks.Where(mark => mark.Kind == LandmarkKind.Grave && tale.IsThere(mark)))
         {
             var place = ToMap(grave.Position);
             DrawCandle(left + place.X, top + place.Y);
@@ -369,7 +374,7 @@ public sealed class ValeHud : IDisposable
 
     private static Vector2 FromMap(Vector2 point)
     {
-        const float span = Valley.South - Valley.North;
-        return new Vector2((point.X / MapSize * span) - (span / 2), (point.Y / MapSize * span) + Valley.North);
+        const float span = Land.South - Land.North;
+        return new Vector2((point.X / MapSize * span) - (span / 2), (point.Y / MapSize * span) + Land.North);
     }
 }

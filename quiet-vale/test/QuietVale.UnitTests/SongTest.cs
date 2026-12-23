@@ -45,6 +45,40 @@ public class SongTest
     }
 
     [Fact]
+    public void EachLamp_AddsToTheMusicOfTheRoad()
+    {
+        var volumes = Enumerable.Range(0, 5).Select(count =>
+        {
+            var lamps = Landmarks.OfWhiteRoad.Where(mark => mark.Kind == LandmarkKind.Lamp && mark.Name != Landmarks.HighLamp).Take(count).Select(mark => mark.Name);
+            var tale = new Tale(new Random(1), new TaleData { Chapter = Chapter.TheLamps, Flags = [.. lamps], Stones = new() { [StoneKind.Ember] = 0 } });
+            return Enum.GetValues<Voice>().Sum(voice => ValeSounds.GetVolume(voice, tale, false));
+        }).ToList();
+
+        volumes.Should().BeInAscendingOrder();
+        volumes[4].Should().BeGreaterThan(volumes[0] * 2);
+    }
+
+    [Fact]
+    public void Dark_TakesTheMelodyOfTheWardenAway()
+    {
+        var tale = new Tale(new Random(1), new TaleData { Chapter = Chapter.TheWarden, Flags = ["Met", "Truth"], Stones = new() { [StoneKind.Ember] = 0 } });
+        tale.Hero.Position = tale.Boss!.Position + new Microsoft.Xna.Framework.Vector2(0, 7);
+        tale.Boss.IsAngry = true;
+        ValeSounds.GetVolume(Voice.Brass, tale, false).Should().BeGreaterThan(0);
+        tale.Boss.Health = tale.Boss.MaxHealth / 2;
+
+        for (var i = 0; i < 1200 && !tale.IsDark; i++)
+        {
+            tale.Hero.Health = tale.Hero.MaxHealth;
+            tale.Step(new Orders(), Player.Elapsed);
+        }
+
+        ValeSounds.GetVolume(Voice.Brass, tale, false).Should().Be(0);
+        ValeSounds.GetVolume(Voice.Gallop, tale, false).Should().BeGreaterThan(0);
+        ValeSounds.GetVolume(Voice.Organ, tale, false).Should().Be(0);
+    }
+
+    [Fact]
     public void Boss_HasItsOwnMusic()
     {
         var tale = new Tale(new Random(1), new TaleData { Chapter = Chapter.TheChoirmaster, Stones = new() { [StoneKind.Ember] = 0 } });

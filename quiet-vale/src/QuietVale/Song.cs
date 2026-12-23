@@ -10,14 +10,33 @@ public enum Voice
     Organ,
     March,
     Chant,
-    BossDrums
+    BossDrums,
+    Bells,
+    Pads,
+    Horn,
+    Carol,
+    SnowDrums,
+    Toll,
+    Gallop,
+    Brass,
+    IceDrums
 }
 
 /// <summary>
-/// The song of the Vale, written and played by the code. All the voices have the same length, so that they loop together,
-/// and each stone that is found adds one.
+/// The voices of a piece have the same length, and loop together.
 /// </summary>
-public static class Song
+public enum Piece
+{
+    Vale,
+    Choirmaster,
+    Road,
+    Warden
+}
+
+/// <summary>
+/// The music of the tale, written and played by the code. Each stone that is found, and each lamp that burns, adds a voice.
+/// </summary>
+public static partial class Song
 {
     public const int Rate = 22050;
 
@@ -67,16 +86,28 @@ public static class Song
     ];
 
     /// <summary>
-    /// Tells if a voice belongs to the piece of the Choirmaster.
+    /// Tells if a voice belongs to the piece of a last fight.
     /// </summary>
     public static bool IsBoss(Voice voice)
     {
-        return voice >= Voice.Organ;
+        return GetPiece(voice) is Piece.Choirmaster or Piece.Warden;
+    }
+
+    public static Piece GetPiece(Voice voice)
+    {
+        return voice >= Voice.Toll ? Piece.Warden : voice >= Voice.Bells ? Piece.Road : voice >= Voice.Organ ? Piece.Choirmaster : Piece.Vale;
     }
 
     public static int GetLength(Voice voice)
     {
-        return (int)((IsBoss(voice) ? BossBars * 4 * BossBeatTime : Beats * BeatTime) * Rate);
+        var time = GetPiece(voice) switch
+        {
+            Piece.Vale => Beats * BeatTime,
+            Piece.Choirmaster => BossBars * 4 * BossBeatTime,
+            Piece.Road => RoadBars * 4 * RoadBeatTime,
+            _ => WardenBars * 6 * WardenBeatTime
+        };
+        return (int)(time * Rate);
     }
 
     /// <summary>
@@ -107,6 +138,33 @@ public static class Song
                 break;
             case Voice.BossDrums:
                 PlayBossDrums(sound);
+                break;
+            case Voice.Bells:
+                PlayBells(sound);
+                break;
+            case Voice.Pads:
+                PlayPads(sound);
+                break;
+            case Voice.Horn:
+                PlayTune(sound, s_roadMelody, RoadBeatTime, CreateTable(1, 0.5f, 0.22f, 0.1f, 0.04f), 0.09f, 0.3f, -12);
+                break;
+            case Voice.Carol:
+                PlayTune(sound, s_roadMelody, RoadBeatTime, CreateTable(1, 0.5f, 0.24f, 0.07f, 0.03f), 0.22f, 0.5f, 0);
+                break;
+            case Voice.SnowDrums:
+                PlaySnowDrums(sound);
+                break;
+            case Voice.Toll:
+                PlayToll(sound);
+                break;
+            case Voice.Gallop:
+                PlayGallop(sound);
+                break;
+            case Voice.Brass:
+                PlayTune(sound, s_wardenMelody, WardenBeatTime, CreateTable(1, 0.75f, 0.55f, 0.36f, 0.22f, 0.12f), 0.035f, 0.1f, -12);
+                break;
+            case Voice.IceDrums:
+                PlayIceDrums(sound);
                 break;
             default:
                 PlayMelody(sound, voice);

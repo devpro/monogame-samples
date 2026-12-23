@@ -27,10 +27,10 @@ internal sealed class Player(Tale tale, Random random, float skill)
 
     public int BossWounds { get; private set; }
 
-    public bool Play(float minutes, IReadOnlyList<string>? detours = null)
+    public bool Play(float minutes, IReadOnlyList<string>? detours = null, Chapter last = Chapter.TheEnd)
     {
         var wishes = new Queue<string>(detours ?? []);
-        for (var i = 0; i < minutes * 3600 && tale.Chapter != Chapter.TheEnd; i++)
+        for (var i = 0; i < minutes * 3600 && tale.Chapter != last; i++)
         {
             foreach (var item in tale.TakeEvents())
             {
@@ -51,7 +51,7 @@ internal sealed class Player(Tale tale, Random random, float skill)
                 continue;
             }
 
-            if (tale.Chapter == Chapter.TheQuiet || wishes.Count == 0)
+            if (tale.Chapter is Chapter.TheQuiet || (tale.Chapter == Chapter.TheLamps && !tale.Has(Tale.KnowsHild)) || wishes.Count == 0)
             {
                 Go(tale.GetGoal().Targets[0], true);
                 continue;
@@ -77,7 +77,7 @@ internal sealed class Player(Tale tale, Random random, float skill)
             }
         }
 
-        return tale.Chapter == Chapter.TheEnd;
+        return tale.Chapter == last;
     }
 
     public void Go(Vector2 target, bool isUsing)
@@ -104,7 +104,7 @@ internal sealed class Player(Tale tale, Random random, float skill)
     /// <summary>
     /// Finds the shortest way over the open ground, or nothing.
     /// </summary>
-    public static List<Vector2>? FindPath(Valley valley, Vector2 from, Vector2 to, bool isGateOpen)
+    public static List<Vector2>? FindPath(Land valley, Vector2 from, Vector2 to, bool isGateOpen)
     {
         var start = ToCell(from);
         var end = ToCell(to);
@@ -159,7 +159,7 @@ internal sealed class Player(Tale tale, Random random, float skill)
             _plan = 4;
             _stepsSinceProgress = 0;
             _way.Clear();
-            _way.AddRange(FindPath(tale.Valley, hero, target, tale.IsGateOpen) ?? [target]);
+            _way.AddRange(FindPath(tale.Land, hero, target, tale.IsGateOpen) ?? [target]);
         }
 
         while (_way.Count > 1 && Vector2.Distance(hero, _way[0]) < 1)
@@ -174,6 +174,14 @@ internal sealed class Player(Tale tale, Random random, float skill)
     private void Fight(Fighter foe)
     {
         var hero = tale.Hero;
+        if (tale.IsDark)
+        {
+            // runs to the lamps first, as the goal says
+            var lamp = tale.GetGoal().Targets.MinBy(target => Vector2.Distance(target, hero.Position));
+            tale.Step(new Orders(FindWay(lamp), IsUsing: true, IsDashing: random.Next(60) == 0), Elapsed);
+            return;
+        }
+
         var threat = tale.Foes.FirstOrDefault(other => other.IsAlive && other.State == FighterState.Prepare && other.Attack is FoeMove.Strike or FoeMove.Sweep
             && Vector2.Distance(other.Position, hero.Position) < other.Style.Reach + 1.4f && other.StateDuration - other.StateTime < 0.3f);
         // reacts to a part of the blows only, like a person

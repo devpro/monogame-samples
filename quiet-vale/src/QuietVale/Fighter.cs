@@ -10,7 +10,11 @@ public enum FighterKind
     Rogue,
     Warrior,
     Mage,
-    Choirmaster
+    Choirmaster,
+    Drifter,
+    Bearer,
+    Whisperer,
+    Lampwarden
 }
 
 public enum FighterState
@@ -34,7 +38,9 @@ public enum FoeMove
     Sweep,
     Fan,
     Step,
-    Call
+    Call,
+    Ring,
+    Dark
 }
 
 /// <summary>
@@ -51,13 +57,17 @@ public sealed record FoeStyle(int Health, int Damage, float Speed, float Reach, 
             FighterKind.Warrior => new FoeStyle(120, 22, 3.1f, 2.4f, 0.75f, 1.1f, 1.15f, 24),
             FighterKind.Mage => new FoeStyle(56, 14, 2.8f, 13, 0.75f, 1.5f, 1, 18),
             FighterKind.Choirmaster => new FoeStyle(2300, 25, 4, 3.4f, 0.68f, 0.7f, 1.75f, 0),
+            FighterKind.Drifter => new FoeStyle(74, 14, 3.8f, 1.9f, 0.62f, 0.9f, 0.95f, 14),
+            FighterKind.Bearer => new FoeStyle(150, 24, 2.9f, 2.4f, 0.8f, 1.3f, 1.2f, 30),
+            FighterKind.Whisperer => new FoeStyle(84, 13, 2.8f, 13, 0.85f, 1.7f, 1, 24),
+            FighterKind.Lampwarden => new FoeStyle(3500, 27, 4.2f, 3.4f, 0.68f, 0.7f, 1.7f, 0),
             _ => new FoeStyle(100, 0, 6.6f, 0, 0, 0, 1, 0)
         };
     }
 }
 
 /// <summary>
-/// Somebody who walks in the valley: the hero, the companion or an enemy.
+/// Somebody who walks in a land: the hero, the companion or an enemy.
 /// </summary>
 public sealed class Fighter(FighterKind kind, Vector2 position)
 {
@@ -106,7 +116,19 @@ public sealed class Fighter(FighterKind kind, Vector2 position)
 
     public bool IsFoe => Kind is not (FighterKind.Hero or FighterKind.Neve);
 
-    public bool IsBoss => Kind == FighterKind.Choirmaster;
+    public bool IsBoss => Kind is FighterKind.Choirmaster or FighterKind.Lampwarden;
+
+    /// <summary>
+    /// Gets if an enemy sleeps on the ground, and not on its feet.
+    /// </summary>
+    public bool LiesDown => Kind is FighterKind.Minion or FighterKind.Drifter;
+
+    public bool IsMage => Kind is FighterKind.Mage or FighterKind.Whisperer;
+
+    /// <summary>
+    /// Gets if a shield stops the blows from the front: it goes down for a blow, and when something shakes its bearer.
+    /// </summary>
+    public bool IsGuarded => Kind == FighterKind.Bearer && State == FighterState.Free;
 
     public float Radius => 0.45f * Style.Size;
 

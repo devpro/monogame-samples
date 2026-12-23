@@ -18,6 +18,8 @@ public sealed class Actor
 
     private readonly Animator _animator;
     private readonly GltfModel? _weapon;
+    private readonly GltfModel? _shield;
+    private readonly int _arm;
     private readonly Texture2D? _paint;
     private readonly int _hand;
     private readonly string _rest;
@@ -26,11 +28,13 @@ public sealed class Actor
     private float _stateTime;
     private bool _isActing;
 
-    public Actor(GltfModel model, Fighter? fighter, float scale, GltfModel? weapon = null, Texture2D? paint = null, string rest = "Idle")
+    public Actor(GltfModel model, Fighter? fighter, float scale, GltfModel? weapon = null, Texture2D? paint = null, string rest = "Idle", GltfModel? shield = null)
     {
         Fighter = fighter;
         _scale = scale;
         _weapon = weapon;
+        _shield = shield;
+        _arm = shield is null ? -1 : model.FindNode("handslot.l");
         _paint = paint;
         _rest = rest;
         _hand = weapon is null ? -1 : model.FindNode("handslot.r");
@@ -67,14 +71,14 @@ public sealed class Actor
         _animator.Play(clip, false, _animator.Model.GetClip(clip).Duration / duration);
     }
 
-    public void Update(float elapsed, float pace)
+    public void Update(Land land, float elapsed, float pace)
     {
         if (Fighter is { } fighter)
         {
             Follow(fighter);
             var yaw = GetYaw(fighter.Facing);
             Yaw += MathHelper.WrapAngle(yaw - Yaw) * (1 - MathF.Exp(-16 * elapsed * MathF.Max(pace, 0.1f)));
-            Position = new Vector3(fighter.Position.X, Valley.GetHeight(fighter.Position), fighter.Position.Y);
+            Position = new Vector3(fighter.Position.X, land.GetHeight(fighter.Position), fighter.Position.Y);
             Presence = fighter.State == FighterState.Dead && fighter.IsFoe ? MathHelper.Clamp((3 - fighter.StateTime) / 1.2f, 0, 1) : 1;
         }
 
@@ -98,6 +102,11 @@ public sealed class Actor
             renderer.Draw(_weapon, _weapon.RestMatrices, _animator.Matrices[_hand] * world);
         }
 
+        if (_shield is not null)
+        {
+            renderer.Draw(_shield, _shield.RestMatrices, _animator.Matrices[_arm] * world);
+        }
+
         renderer.Alpha = 1;
     }
 
@@ -109,9 +118,9 @@ public sealed class Actor
         }
         else if (fighter.State == FighterState.Asleep && !fighter.IsBoss)
         {
-            _animator.Play(fighter.Kind == FighterKind.Minion ? "Skeletons_Inactive_Floor_Pose" : "Skeleton_Inactive_Standing_Pose", true);
+            _animator.Play(fighter.LiesDown ? "Skeletons_Inactive_Floor_Pose" : "Skeleton_Inactive_Standing_Pose", true);
         }
-        else if (fighter.State == FighterState.Block)
+        else if (fighter.State == FighterState.Block || (fighter.IsGuarded && !fighter.IsMoving))
         {
             _animator.Play("Blocking", true);
         }
@@ -154,16 +163,17 @@ public sealed class Actor
                 Act("Hit_A", MathF.Min(0.7f, fighter.StateDuration));
                 break;
             case FighterState.Recover when before == FighterState.Asleep && !fighter.IsBoss:
-                Act(fighter.Kind == FighterKind.Minion ? "Skeletons_Awaken_Floor" : "Skeletons_Awaken_Standing", fighter.StateDuration);
+                Act(fighter.LiesDown ? "Skeletons_Awaken_Floor" : "Skeletons_Awaken_Standing", fighter.StateDuration);
                 break;
             case FighterState.Prepare:
                 var (clip, blow) = fighter.Attack switch
                 {
+                    FoeMove.Ring or FoeMove.Dark => ("Spellcast_Raise", 0.7f),
                     FoeMove.Bolt or FoeMove.Fan => ("Spellcast_Shoot", 0.45f),
                     FoeMove.Sweep => ("2H_Melee_Attack_Spin", 0.45f),
                     FoeMove.Call => ("Spellcast_Raise", 0.7f),
                     FoeMove.Step => ("Spellcast_Raise", 0.9f),
-                    _ when fighter.Kind == FighterKind.Minion => ("Unarmed_Melee_Attack_Punch_A", 0.5f),
+                    _ when fighter.LiesDown => ("Unarmed_Melee_Attack_Punch_A", 0.5f),
                     _ when fighter.Kind == FighterKind.Rogue => ("1H_Melee_Attack_Slice_Diagonal", 0.4f),
                     _ => ("1H_Melee_Attack_Chop", 0.45f)
                 };

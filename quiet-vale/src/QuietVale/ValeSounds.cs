@@ -4,7 +4,7 @@ using Microsoft.Xna.Framework.Audio;
 namespace QuietVale;
 
 /// <summary>
-/// Plays the song of the Vale and the sounds of the fights. Stays silent on a machine without an audio device.
+/// Plays the music of the lands and the sounds of the fights. Stays silent on a machine without an audio device.
 /// </summary>
 public sealed class ValeSounds : IDisposable
 {
@@ -53,9 +53,65 @@ public sealed class ValeSounds : IDisposable
     }
 
     /// <summary>
-    /// Gets the strength of each voice of the song: every stone that is found adds one.
+    /// Gets the strength of each voice of the music: every stone that is found, or lamp that burns, adds one.
     /// </summary>
     public static float GetVolume(Voice voice, Tale tale, bool isMenu)
+    {
+        var isRoad = Song.GetPiece(voice) is Piece.Road or Piece.Warden;
+        return isRoad != tale.Land.IsSnowy ? 0 : isRoad ? GetRoadVolume(voice, tale, isMenu) : GetValeVolume(voice, tale, isMenu);
+    }
+
+    private static float GetRoadVolume(Voice voice, Tale tale, bool isMenu)
+    {
+        if (isMenu)
+        {
+            return voice switch { Voice.Bells => 0.28f, Voice.Pads => 0.16f, _ => 0 };
+        }
+
+        var isTalk = tale.Talk is not null;
+        if (tale.Talk?.End == TalkEnd.FinishRoad)
+        {
+            // lets the voices come back one after the other, like the lamps
+            return voice switch
+            {
+                Voice.Bells => 0.2f,
+                Voice.Pads => tale.LineIndex >= 1 ? 0.24f : 0,
+                Voice.Horn => tale.LineIndex >= 1 ? 0.22f : 0,
+                Voice.Carol => tale.LineIndex >= 2 ? 0.26f : 0,
+                _ => 0
+            };
+        }
+
+        if (tale.Boss is { IsAngry: true })
+        {
+            // takes the melody away in the dark, and gives it back with the light
+            return voice switch
+            {
+                Voice.Toll => 0.28f,
+                Voice.Gallop => isTalk ? 0 : 0.28f,
+                Voice.Brass => isTalk || tale.IsDark ? 0 : 0.24f,
+                Voice.IceDrums => isTalk ? 0 : tale.IsDark ? 0.18f : 0.34f,
+                _ => 0
+            };
+        }
+
+        if (Song.IsBoss(voice))
+        {
+            return 0;
+        }
+
+        var isFight = tale.IsFighting && !isTalk;
+        return voice switch
+        {
+            Voice.Bells => isFight ? 0.14f : 0.25f,
+            Voice.Pads => tale.Lamps >= 1 ? 0.22f : 0.08f,
+            Voice.Horn => tale.Lamps >= 2 && !isFight ? 0.18f : 0,
+            Voice.Carol => tale.Lamps >= 4 && !isFight ? 0.18f : 0,
+            _ => isFight ? 0.32f : 0
+        };
+    }
+
+    private static float GetValeVolume(Voice voice, Tale tale, bool isMenu)
     {
         if (isMenu)
         {
@@ -129,7 +185,7 @@ public sealed class ValeSounds : IDisposable
         {
             var target = GetVolume(voice, tale, isMenu);
             // brings a voice in slowly, like somebody who starts to sing
-            instance.Volume = MathHelper.Lerp(instance.Volume, target, 1 - MathF.Exp((isBossFight || voice == Voice.Drums ? -2.5f : -0.8f) * elapsed));
+            instance.Volume = MathHelper.Lerp(instance.Volume, target, 1 - MathF.Exp((isBossFight || voice is Voice.Drums or Voice.SnowDrums ? -2.5f : -0.8f) * elapsed));
         }
 
         if (_steps is not null)
@@ -154,6 +210,9 @@ public sealed class ValeSounds : IDisposable
             TaleEventKind.Cast => ("jump", 0.3f, -0.8f),
             TaleEventKind.Burst => ("enemy_destroy", 0.3f, -0.5f),
             TaleEventKind.Frost => ("weapon_change", 0.4f, -0.3f),
+            TaleEventKind.Gale => ("jump", 0.5f, -0.6f),
+            TaleEventKind.LampLit => ("chime", 0.4f, 0),
+            TaleEventKind.LampsOut => ("low", 0.6f, -0.2f),
             TaleEventKind.Crescendo => ("chime", 0.6f, -0.2f),
             TaleEventKind.Shield or TaleEventKind.Heal => ("chime", 0.32f, 0.3f),
             TaleEventKind.Death => ("enemy_destroy", 0.3f, 0),
@@ -161,7 +220,7 @@ public sealed class ValeSounds : IDisposable
             TaleEventKind.StoneTaken or TaleEventKind.GateOpened or TaleEventKind.BossDown => ("rest", 0.6f, 0),
             TaleEventKind.ChestOpened => ("coin", 0.35f, 0),
             TaleEventKind.EchoHeard => ("echo", 0.5f, 0),
-            TaleEventKind.Rest or TaleEventKind.Return => ("rest", 0.5f, -0.1f),
+            TaleEventKind.Rest or TaleEventKind.Return or TaleEventKind.Traveled => ("rest", 0.5f, -0.1f),
             TaleEventKind.AreaFound => ("echo", 0.3f, -0.3f),
             TaleEventKind.Fall => ("low", 0.6f, 0),
             TaleEventKind.Refused => ("land", 0.2f, 0.8f),

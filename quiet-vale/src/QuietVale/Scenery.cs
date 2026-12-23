@@ -16,6 +16,11 @@ public sealed class Scenery : IDisposable
 
     private static readonly Vector3[] s_flowers = [new(0.78f, 0.7f, 0.42f), new(0.72f, 0.5f, 0.56f), new(0.7f, 0.72f, 0.78f)];
 
+    private static readonly Vector3 s_cold = new(0.3f, 0.36f, 0.5f);
+
+    // keeps the snow away from what gives light, or what the player looks for
+    private static readonly string[] s_bare = ["shrine", "chest", "lantern", "candle", "resource_lumber"];
+
     private readonly GraphicsDevice _device;
     private readonly ModelRenderer _renderer;
     private readonly Func<string, GltfModel> _getModel;
@@ -25,30 +30,39 @@ public sealed class Scenery : IDisposable
     private readonly IndexBuffer _groundIndices;
     private readonly VertexBuffer _grass;
     private readonly Dictionary<string, Piece> _pieces = [];
+    private readonly List<Texture2D> _paints = [];
+    private readonly bool _isSnowy;
+    private Texture2D? _snow;
     private readonly List<(Prop Prop, Matrix World, Vector3 Center, float Radius)> _props = [];
     private readonly Dictionary<Prop, float> _strengths = [];
     private readonly List<(Prop Prop, Matrix World, float Strength)> _faded = [];
 
-    public Scenery(GraphicsDevice device, ModelRenderer renderer, Func<string, GltfModel> getModel, Valley valley)
+    public Scenery(GraphicsDevice device, ModelRenderer renderer, Func<string, GltfModel> getModel, Land land)
     {
         _device = device;
         _renderer = renderer;
         _getModel = getModel;
+        _isSnowy = land.IsSnowy;
         _groundEffect = new BasicEffect(device) { VertexColorEnabled = true, FogEnabled = true };
         _propEffect = new BasicEffect(device) { TextureEnabled = true, LightingEnabled = true, SpecularColor = Vector3.Zero, FogEnabled = true };
         _propEffect.DirectionalLight0.Enabled = true;
         _propEffect.DirectionalLight0.Direction = SunDirection;
-        (_ground, _groundIndices) = CreateGround(valley);
-        _grass = CreateGrass(valley);
-        foreach (var prop in valley.Props)
+        (_ground, _groundIndices) = CreateGround(land);
+        _grass = CreateGrass(land);
+        foreach (var prop in land.Props)
         {
             var piece = GetPiece(prop.Model);
-            var height = prop.Lift == Valley.WaterLevel ? Valley.WaterLevel : Valley.GetHeight(prop.Position) - (prop.Model.Contains("mountain") ? prop.Lift : -prop.Lift);
+            var height = prop.Lift == Land.WaterLevel ? Land.WaterLevel : land.GetHeight(prop.Position) - (prop.Model.Contains("mountain") ? prop.Lift : -prop.Lift);
             var place = new Vector3(prop.Position.X, height, prop.Position.Y);
             _props.Add((prop, Matrix.CreateScale(prop.Scale) * Matrix.CreateRotationY(prop.Turn) * Matrix.CreateTranslation(place),
                 place + (Vector3.Up * piece.Height * prop.Scale / 2), piece.Reach * prop.Scale));
         }
     }
+
+    /// <summary>
+    /// Gets or sets what tells if a model is a lamp that does not burn.
+    /// </summary>
+    public Func<Prop, bool>? IsDim { get; set; }
 
     public void Draw(Matrix view, Matrix projection, Look look, Vector3 camera, Vector3 hero, float elapsed)
     {
@@ -90,7 +104,7 @@ public sealed class Scenery : IDisposable
             var strength = GetStrength(prop, world.Translation.Y, center, radius, camera, hero, elapsed);
             if (strength > 0.98f)
             {
-                DrawPiece(GetPiece(prop.Model), world, 1);
+                DrawPiece(GetPiece(prop.Model), world, 1, IsDim?.Invoke(prop) == true);
             }
             else
             {
@@ -110,18 +124,18 @@ public sealed class Scenery : IDisposable
         _device.RasterizerState = RasterizerState.CullNone;
         foreach (var (prop, world, strength) in _faded.OrderByDescending(entry => Vector3.Distance(entry.World.Translation, camera)))
         {
-            DrawPiece(GetPiece(prop.Model), world, strength);
+            DrawPiece(GetPiece(prop.Model), world, strength, IsDim?.Invoke(prop) == true);
         }
 
         _device.BlendState = BlendState.Opaque;
     }
 
-    public void DrawModel(string model, Matrix world)
+    public void DrawModel(string model, Matrix world, bool isDim = false)
     {
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
         _device.RasterizerState = RasterizerState.CullNone;
-        DrawPiece(GetPiece(model), world, 1);
+        DrawPiece(GetPiece(model), world, 1, isDim);
     }
 
     public void Dispose()
@@ -135,45 +149,30 @@ public sealed class Scenery : IDisposable
         {
             part.Vertices.Dispose();
         }
+
+        foreach (var paint in _paints)
+        {
+            paint.Dispose();
+        }
     }
 
-    /// <summary>
-    /// Gets the color of the ground, for the ground itself and for the map.
-    /// </summary>
-    public static Color GetGroundColor(Vector2 place)
-    {
-        var height = Valley.GetHeight(place);
-        var noise = Valley.Noise(place / 5);
-        var meadow = Vector3.Lerp(new Vector3(0.36f, 0.47f, 0.24f), new Vector3(0.45f, 0.53f, 0.28f), noise);
-        var leaves = Vector3.Lerp(new Vector3(0.5f, 0.38f, 0.2f), new Vector3(0.6f, 0.45f, 0.22f), noise);
-        var ashes = Vector3.Lerp(new Vector3(0.33f, 0.34f, 0.31f), new Vector3(0.4f, 0.39f, 0.35f), noise);
-        var color = Vector3.Lerp(meadow, leaves, Valley.Smooth((-place.Y - 8) / 16) * (1 - (0.4f * Valley.Noise(place / 11))));
-        color = Vector3.Lerp(color, ashes, Valley.Smooth((Valley.RidgeY + 5 - place.Y) / 10));
-        var square = 1 - Valley.Smooth((Vector2.Distance(place, Valley.Well) - 5.5f) / 3);
-        var path = MathF.Max(square, 1 - Valley.Smooth((Valley.GetPathDistance(place) - 1.1f) / 1.3f));
-        color = Vector3.Lerp(color, new Vector3(0.6f, 0.51f, 0.38f) * (0.9f + (0.15f * noise)), path * 0.85f);
-        color = Vector3.Lerp(color, new Vector3(0.62f, 0.56f, 0.42f), 1 - Valley.Smooth((height - Valley.WaterLevel - 0.15f) / 0.9f));
-        // shows the bare rock where it is steep
-        return new Color(Vector3.Lerp(color, new Vector3(0.45f, 0.43f, 0.42f), Valley.Smooth((height - 7.5f) / 5)));
-    }
-
-    private static float GetLight(Vector2 place)
+    private static float GetLight(Land land, Vector2 place)
     {
         const float reach = 0.8f;
         var normal = Vector3.Normalize(new Vector3(
-            Valley.GetHeight(place - new Vector2(reach, 0)) - Valley.GetHeight(place + new Vector2(reach, 0)), 2 * reach,
-            Valley.GetHeight(place - new Vector2(0, reach)) - Valley.GetHeight(place + new Vector2(0, reach))));
+            land.GetHeight(place - new Vector2(reach, 0)) - land.GetHeight(place + new Vector2(reach, 0)), 2 * reach,
+            land.GetHeight(place - new Vector2(0, reach)) - land.GetHeight(place + new Vector2(0, reach))));
         return 0.56f + (0.56f * MathF.Max(0, Vector3.Dot(normal, -SunDirection)));
     }
 
-    private (VertexBuffer Vertices, IndexBuffer Indices) CreateGround(Valley valley)
+    private (VertexBuffer Vertices, IndexBuffer Indices) CreateGround(Land land)
     {
-        var columns = (int)(((2 * (Valley.HalfWidth + Margin)) / Step) + 1);
-        var rows = (int)(((Valley.South - Valley.North + (2 * Margin)) / Step) + 1);
+        var columns = (int)(((2 * (Land.HalfWidth + Margin)) / Step) + 1);
+        var rows = (int)(((Land.South - Land.North + (2 * Margin)) / Step) + 1);
         var vertices = new VertexPositionColor[columns * rows];
         var shades = new float[vertices.Length];
         Array.Fill(shades, 1);
-        foreach (var prop in valley.Props.Where(prop => prop.Solid > 0))
+        foreach (var prop in land.Props.Where(prop => prop.Solid > 0))
         {
             // darkens the ground under the trees and the houses, away from the sun
             var radius = prop.Model.Contains("tree") ? 2.5f * prop.Scale * (prop.Model.Contains("medieval") ? 0.2f : 0.7f) : prop.Solid + 1.1f;
@@ -185,7 +184,7 @@ public sealed class Scenery : IDisposable
                 for (var y = Math.Max(0, first.Y); y <= Math.Min(rows - 1, last.Y + 1); y++)
                 {
                     var distance = Vector2.Distance(ToPlace(x, y), center) / radius;
-                    shades[(y * columns) + x] = MathF.Min(shades[(y * columns) + x], 0.62f + (0.38f * Valley.Smooth((distance - 0.35f) / 0.65f)));
+                    shades[(y * columns) + x] = MathF.Min(shades[(y * columns) + x], 0.62f + (0.38f * Land.Smooth((distance - 0.35f) / 0.65f)));
                 }
             }
         }
@@ -196,8 +195,8 @@ public sealed class Scenery : IDisposable
             {
                 var place = ToPlace(x, y);
                 var index = (y * columns) + x;
-                var color = GetGroundColor(place).ToVector3() * GetLight(place) * shades[index];
-                vertices[index] = new VertexPositionColor(new Vector3(place.X, Valley.GetHeight(place), place.Y), new Color(color));
+                var color = land.GetGroundColor(place).ToVector3() * GetLight(land, place) * shades[index];
+                vertices[index] = new VertexPositionColor(new Vector3(place.X, land.GetHeight(place), place.Y), new Color(color));
             }
         }
 
@@ -223,32 +222,38 @@ public sealed class Scenery : IDisposable
 
         static Point ToCell(Vector2 place)
         {
-            return new Point((int)((place.X + Valley.HalfWidth + Margin) / Step), (int)((place.Y - Valley.North + Margin) / Step));
+            return new Point((int)((place.X + Land.HalfWidth + Margin) / Step), (int)((place.Y - Land.North + Margin) / Step));
         }
 
         static Vector2 ToPlace(int x, int y)
         {
-            return new Vector2((x * Step) - Valley.HalfWidth - Margin, (y * Step) + Valley.North - Margin);
+            return new Vector2((x * Step) - Land.HalfWidth - Margin, (y * Step) + Land.North - Margin);
         }
     }
 
-    private VertexBuffer CreateGrass(Valley valley)
+    private VertexBuffer CreateGrass(Land land)
     {
         var random = new Random(5);
         var vertices = new List<VertexPositionColor>();
         for (var i = 0; i < 26000; i++)
         {
-            var place = new Vector2(((random.NextSingle() * 2) - 1) * Valley.HalfWidth, Valley.North + (random.NextSingle() * (Valley.South - Valley.North)));
-            if (Valley.GetPathDistance(place) < 2.2f || !valley.IsFree(place, 0.2f) || Vector2.Distance(place, Valley.Well) < 8
-                || Valley.GetHeight(place) < Valley.WaterLevel + 0.7f || Valley.Noise(place / 7) < 0.35f)
+            var place = new Vector2(((random.NextSingle() * 2) - 1) * Land.HalfWidth, Land.North + (random.NextSingle() * (Land.South - Land.North)));
+            if (land.GetPathDistance(place) < 2.2f || !land.IsFree(place, 0.2f) || Vector2.Distance(place, land.Square) < 8
+                || land.GetHeight(place) < Land.WaterLevel + 0.7f || Land.Noise(place / 7) < 0.35f)
             {
                 continue;
             }
 
-            var root = new Vector3(place.X, Valley.GetHeight(place) - 0.05f, place.Y);
-            var color = GetGroundColor(place).ToVector3() * GetLight(place);
+            var root = new Vector3(place.X, land.GetHeight(place) - 0.05f, place.Y);
+            var color = land.GetGroundColor(place).ToVector3() * GetLight(land, place);
             var isFlower = place.Y > -10 && random.Next(9) == 0;
-            var tip = isFlower ? s_flowers[(int)(Valley.Noise(place / 9) * 2.99f)] : color * 1.35f;
+            if (land.IsSnowy && (land.IsIce(place) || random.Next(5) != 0))
+            {
+                // lets only a few dry blades through the snow
+                continue;
+            }
+
+            var tip = land.IsSnowy ? new Vector3(0.5f, 0.46f, 0.4f) : isFlower ? s_flowers[(int)(Land.Noise(place / 9) * 2.99f)] : color * 1.35f;
             for (var blade = 0; blade < 3; blade++)
             {
                 var angle = random.NextSingle() * MathHelper.TwoPi;
@@ -290,14 +295,14 @@ public sealed class Scenery : IDisposable
         return strength;
     }
 
-    private void DrawPiece(Piece piece, Matrix world, float strength)
+    private void DrawPiece(Piece piece, Matrix world, float strength, bool isDim = false)
     {
         _propEffect.World = world;
         _propEffect.Alpha = strength;
         foreach (var part in piece.Parts)
         {
             _propEffect.Texture = part.Texture;
-            _propEffect.DiffuseColor = part.Color;
+            _propEffect.DiffuseColor = isDim ? part.Color * s_cold : part.Color;
             _device.SetVertexBuffer(part.Vertices);
             foreach (var pass in _propEffect.CurrentTechnique.Passes)
             {
@@ -329,12 +334,52 @@ public sealed class Scenery : IDisposable
             }).ToArray();
             height = MathF.Max(height, vertices.Max(vertex => vertex.Position.Y));
             reach = MathF.Max(reach, vertices.Max(vertex => new Vector2(vertex.Position.X, vertex.Position.Z).Length()));
-            var buffer = new VertexBuffer(_device, VertexPositionNormalTexture.VertexDeclaration, vertices.Length, BufferUsage.WriteOnly);
-            buffer.SetData(vertices);
-            parts.Add((_renderer.GetTexture(part.Image), part.Emissive == Vector3.Zero ? part.Color : Vector3.One, buffer));
+            var texture = _renderer.GetTexture(part.Image);
+            var color = part.Emissive == Vector3.Zero ? part.Color : Vector3.One;
+            if (!_isSnowy || s_bare.Any(name.Contains))
+            {
+                AddPart(texture, color, vertices);
+                continue;
+            }
+
+            // puts the snow on each side that looks up, which needs no other model
+            var isPine = name.Contains("tree_pine");
+            var sides = vertices.Chunk(3).ToLookup(side => side.Average(vertex => vertex.Normal.Y) > (isPine ? 0.3f : 0.5f));
+            if (isPine)
+            {
+                texture = Paint.Apply(_device, texture, new Vector3(0.5f, 0.68f, 0.72f), 0.12f);
+                _paints.Add(texture);
+            }
+
+            AddPart(texture, color, [.. sides[false].SelectMany(side => side)]);
+            AddPart(GetSnow(), Vector3.One, [.. sides[true].SelectMany(side => side)]);
         }
 
         return _pieces[name] = new Piece([.. parts.Select(part => (part.Item1, part.Item2, part.Item3))], MathF.Max(reach, height / 2), height);
+
+        void AddPart(Texture2D texture, Vector3 color, VertexPositionNormalTexture[] vertices)
+        {
+            if (vertices.Length == 0)
+            {
+                return;
+            }
+
+            var buffer = new VertexBuffer(_device, VertexPositionNormalTexture.VertexDeclaration, vertices.Length, BufferUsage.WriteOnly);
+            buffer.SetData(vertices);
+            parts.Add((texture, color, buffer));
+        }
+    }
+
+    private Texture2D GetSnow()
+    {
+        if (_snow is null)
+        {
+            _snow = new Texture2D(_device, 1, 1);
+            _snow.SetData([new Color(204, 214, 232)]);
+            _paints.Add(_snow);
+        }
+
+        return _snow;
     }
 
     private sealed record Piece(IReadOnlyList<(Texture2D Texture, Vector3 Color, VertexBuffer Vertices)> Parts, float Reach, float Height);

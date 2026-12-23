@@ -51,7 +51,7 @@ public sealed class ValeCamera
         return (forward * move.Y) + (new Vector2(-forward.Y, forward.X) * move.X);
     }
 
-    public void Update(Valley valley, Fighter hero, Vector3 place, Vector2 turn, Vector3? partner, bool isFighting, float elapsed)
+    public void Update(Land land, Fighter hero, Vector3 place, Vector2 turn, Vector3? partner, bool isFighting, float elapsed)
     {
         Yaw = MathHelper.WrapAngle(Yaw + turn.X);
         _pitch = MathHelper.Clamp(_pitch - turn.Y, -0.05f, 1.1f);
@@ -67,7 +67,7 @@ public sealed class ValeCamera
         var isTalking = partner is not null;
         if (isTalking && _near < 0.02f)
         {
-            FindTalkView(valley, place, partner!.Value);
+            FindTalkView(land, place, partner!.Value);
         }
 
         _near = MathHelper.Lerp(_near, isTalking ? 1 : 0, 1 - MathF.Exp(-3.5f * elapsed));
@@ -77,7 +77,7 @@ public sealed class ValeCamera
         var yaw = Yaw + (MathHelper.WrapAngle(_talkYaw - Yaw) * _near);
         var distance = MathHelper.Lerp(Distance + (isFighting ? 1 : 0), _talkDistance, _near);
         var wanted = _focus - (GetForward(yaw, MathHelper.Lerp(_pitch, 0.16f, _near)) * distance);
-        var ground = Valley.GetHeight(new Vector2(wanted.X, wanted.Z)) + 0.7f;
+        var ground = land.GetHeight(new Vector2(wanted.X, wanted.Z)) + 0.7f;
         // goes softly from one distance to the other, but follows a turn of the player at once
         Position = new Vector3(wanted.X, MathF.Max(wanted.Y, ground), wanted.Z);
     }
@@ -85,7 +85,7 @@ public sealed class ValeCamera
     /// <summary>
     /// Finds a place beside the two, near the one of the camera, from where nothing hides them.
     /// </summary>
-    private void FindTalkView(Valley valley, Vector3 place, Vector3 partner)
+    private void FindTalkView(Land land, Vector3 place, Vector3 partner)
     {
         var way = partner - place;
         var middle = new Vector2(place.X + partner.X, place.Z + partner.Z) / 2;
@@ -93,7 +93,7 @@ public sealed class ValeCamera
         _talkDistance = 4 + (0.55f * way.Length());
         float[] turns = [1, -1, 0.7f, -0.7f, 1.4f, -1.4f, 1.9f, -1.9f, 2.4f, -2.4f];
         var views = turns.Select(turn => front + turn).OrderBy(yaw => MathF.Abs(MathHelper.WrapAngle(yaw - Yaw))).ToList();
-        var clear = views.FindIndex(yaw => valley.IsClear(middle, middle + (new Vector2(MathF.Sin(yaw), MathF.Cos(yaw)) * _talkDistance)));
+        var clear = views.FindIndex(yaw => land.IsClear(middle, middle + (new Vector2(MathF.Sin(yaw), MathF.Cos(yaw)) * _talkDistance)));
         _talkYaw = clear < 0 ? Yaw : views[clear];
     }
 

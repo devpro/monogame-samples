@@ -10,7 +10,7 @@ public class ValleyTest
 
     private readonly Valley _valley = new();
 
-    public static TheoryData<string> Marks => [.. Landmarks.List.Select(mark => mark.Name)];
+    public static TheoryData<string> Marks => [.. Landmarks.OfValley.Select(mark => mark.Name)];
 
     [Theory]
     [MemberData(nameof(Marks))]
@@ -27,21 +27,21 @@ public class ValleyTest
     [Fact]
     public void Shrines_StandOnTheSquare_AndBeforeTheBoss()
     {
-        var shrines = Landmarks.List.Where(mark => mark.Kind == LandmarkKind.Shrine).ToList();
+        var shrines = Landmarks.OfValley.Where(mark => mark.Kind == LandmarkKind.Shrine).ToList();
 
         shrines.Should().HaveCount(2, "more of them would lose their meaning");
         shrines.Should().ContainSingle(shrine => Vector2.Distance(shrine.Position, Valley.Well) < 9);
-        shrines.Should().ContainSingle(shrine => Vector2.Distance(shrine.Position, Valley.Gate) < 9 && shrine.Position.Y > Valley.Gate.Y);
+        shrines.Should().ContainSingle(shrine => Vector2.Distance(shrine.Position, _valley.Gate) < 9 && shrine.Position.Y > _valley.Gate.Y);
     }
 
     [Fact]
     public void Shrine_StandsApart()
     {
-        foreach (var shrine in Landmarks.List.Where(mark => mark.Kind == LandmarkKind.Shrine))
+        foreach (var shrine in Landmarks.OfValley.Where(mark => mark.Kind == LandmarkKind.Shrine))
         {
             _valley.Props.Where(prop => prop.Position != shrine.Position && Vector2.Distance(prop.Position, shrine.Position) < prop.Solid + 1.7f)
                 .Select(prop => prop.Model).Should().BeEmpty($"nothing touches the {shrine.Name}");
-            Landmarks.List.Where(mark => mark != shrine && Vector2.Distance(mark.Position, shrine.Position) < 4)
+            Landmarks.OfValley.Where(mark => mark != shrine && Vector2.Distance(mark.Position, shrine.Position) < 4)
                 .Select(mark => mark.Name).Should().BeEmpty($"the button does one thing near the {shrine.Name}");
         }
     }
@@ -49,7 +49,7 @@ public class ValleyTest
     [Fact]
     public void GraveOfLis_IsOneOfTheTen()
     {
-        var graves = _valley.Props.Where(prop => prop.Position.Y < Valley.RidgeY && prop.Model.Contains("grave")).ToList();
+        var graves = _valley.Props.Where(prop => prop.Position.Y < Land.RidgeY && prop.Model.Contains("grave")).ToList();
 
         graves.Should().HaveCount(10, "the Choirmaster asks to count them");
         graves.Min(grave => Vector2.Distance(grave.Position, Landmarks.Get(Landmarks.LisGrave).Position)).Should().BeLessThan(2);
@@ -58,21 +58,21 @@ public class ValleyTest
     [Fact]
     public void Gate_ClosesStillgrave()
     {
-        Player.FindPath(_valley, s_start, Valley.Arena, false).Should().BeNull();
-        Player.FindPath(_valley, s_start, Valley.Arena, true).Should().NotBeNull();
+        Player.FindPath(_valley, s_start, _valley.Arena, false).Should().BeNull();
+        Player.FindPath(_valley, s_start, _valley.Arena, true).Should().NotBeNull();
     }
 
     [Fact]
     public void Path_IsAlwaysFree()
     {
-        foreach (var path in Valley.Paths)
+        foreach (var path in _valley.Paths)
         {
             for (var i = 1; i < path.Length; i++)
             {
                 for (var amount = 0f; amount <= 1; amount += 0.05f)
                 {
                     var place = Vector2.Lerp(path[i - 1], path[i], amount);
-                    if (Vector2.Distance(place, Valley.Well) > 4 && Landmarks.All.All(mark => Vector2.Distance(mark, place) > 3))
+                    if (Vector2.Distance(place, Valley.Well) > 4 && Landmarks.OfValley.All(mark => Vector2.Distance(mark.Position, place) > 3))
                     {
                         _valley.IsFree(place, 0.45f).Should().BeTrue($"nothing stands on the path at {place}");
                     }
@@ -84,16 +84,16 @@ public class ValleyTest
     [Fact]
     public void Ground_HasNoStep_WhereOneCanWalk()
     {
-        for (var x = -Valley.HalfWidth; x < Valley.HalfWidth; x += 1.7f)
+        for (var x = -Land.HalfWidth; x < Land.HalfWidth; x += 1.7f)
         {
-            for (var y = Valley.North; y < Valley.South; y += 1.7f)
+            for (var y = Land.North; y < Land.South; y += 1.7f)
             {
                 var place = new Vector2(x, y);
-                if (Valley.IsOpen(place, true) && Valley.IsOpen(place + new Vector2(0.5f, 0), true))
+                if (_valley.IsOpen(place, true) && _valley.IsOpen(place + new Vector2(0.5f, 0), true))
                 {
-                    var step = MathF.Abs(Valley.GetHeight(place) - Valley.GetHeight(place + new Vector2(0.5f, 0)));
+                    var step = MathF.Abs(_valley.GetHeight(place) - _valley.GetHeight(place + new Vector2(0.5f, 0)));
                     step.Should().BeLessThan(0.8f, $"the slope is soft at {place}");
-                    Valley.GetHeight(place).Should().BeGreaterThan(Valley.WaterLevel - 0.35f, $"nobody walks under water at {place}");
+                    _valley.GetHeight(place).Should().BeGreaterThan(Land.WaterLevel - 0.35f, $"nobody walks under water at {place}");
                 }
             }
         }

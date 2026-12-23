@@ -7,7 +7,12 @@ public enum Chapter
     TheGate,
     TheChoirmaster,
     TheWayHome,
-    TheEnd
+    TheEnd,
+    TheLamps,
+    ThePass,
+    TheWarden,
+    TheLastLamp,
+    TheThaw
 }
 
 public sealed record Line(string Speaker, string Text);
@@ -29,7 +34,13 @@ public enum TalkEnd
     LearnTune,
     TakeCandle,
     LightCandle,
-    ThankRowan
+    ThankRowan,
+    Travel,
+    MeetHild,
+    DarkenLamps,
+    FreeWarden,
+    FinishRoad,
+    GiveLetters
 }
 
 public sealed record Talk(IReadOnlyList<Line> Lines, TalkEnd End = TalkEnd.Nothing);
@@ -37,7 +48,7 @@ public sealed record Talk(IReadOnlyList<Line> Lines, TalkEnd End = TalkEnd.Nothi
 /// <summary>
 /// Every word of the tale.
 /// </summary>
-public static class Story
+public static partial class Story
 {
     public const string Rowan = "Rowan";
     public const string Neve = "Neve";
@@ -195,7 +206,7 @@ public static class Story
                 (Neve, "Sit for a moment. These stones kept the travelers warm, when we had travelers."),
                 (Rowan, "Does it not tire you, that I never remember anything?"),
                 (Neve, "You remember that I hate onions. We can start from there."))),
-            _ => null
+            _ => GetRoadRest(shrine, chapter)
         };
     }
 
@@ -214,7 +225,7 @@ public static class Story
     }
 
     /// <summary>
-    /// Gets what somebody of the valley says.
+    /// Gets what somebody says.
     /// </summary>
     public static Talk GetTalk(string name, Chapter chapter, Func<string, bool> has)
     {
@@ -222,7 +233,8 @@ public static class Story
         {
             Landmarks.Maud when chapter == Chapter.TheQuiet => MeetMaud,
             Landmarks.Maud when chapter == Chapter.TheWayHome => AtTheWell,
-            Landmarks.Maud when chapter == Chapter.TheEnd => Tell(TalkEnd.Nothing, (Maud, "The bread rose this morning. I burned it. It was the best bread of my life.")),
+            Landmarks.Hild or Landmarks.Wend or Landmarks.Juna or Landmarks.Corin or Landmarks.Keeper => GetRoadTalk(name, chapter, has),
+            Landmarks.Maud when chapter == Chapter.TheEnd => Leave,
             Landmarks.Maud when chapter == Chapter.TheChoirmaster => Tell(TalkEnd.Nothing,
                 (Maud, "Aldous, alive? He built the roof of this well. He sang while he did it, and half of the village came to hold the ladder."),
                 (Maud, "Stop him, child. And if something is left of him, be gentle with it.")),
@@ -305,7 +317,7 @@ public static class Story
                 new(Neve, "It goes down, like a stair, and then it is over. It is a song to go home.")],
             "Home 2" => [new(Rowan, "If I do not wake up, give my boots to Pim."), new(Neve, "They are far too big."), new(Rowan, "Not for ever.")],
             "Way home" => [new(Neve, "Do you hear? Every field."), new(Rowan, "I hear. Slowly, Neve. I want to walk slowly.")],
-            _ => []
+            _ => GetRoadBanter(key)
         };
     }
 
