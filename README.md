@@ -2,11 +2,13 @@
 
 [![CI](https://github.com/devpro/monogame-samples/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/devpro/monogame-samples/actions/workflows/ci.yml)
 
+![Rogue 3D](rogue-3d/screenshot.png)
+
 Small games made with [MonoGame](https://monogame.net/), simple enough to be read in one sitting.
 
 Sample                                           | Game                                         | Shows
 -------------------------------------------------|----------------------------------------------|----------------------------------------------
-[Rogue 3D](rogue-3d/README.md)                   | Turn-based dungeon crawler                   | Generated levels, line of sight, path finding
+[Rogue 3D](rogue-3d/README.md)                   | Turn-based dungeon crawler                   | Generated levels, line of sight, animated glTF models
 [Car race](car-race/README.md)                   | Three laps against three cars                | Car physics, chase camera, automatic drivers
 [Space shooter](space-shooter/README.md)         | Waves of enemies                             | Collisions, particles, difficulty that rises
 [Tiny civilization](tiny-civilization/README.md) | Cities, units and research against one rival | Generated map, mouse picking, computer player

@@ -16,6 +16,8 @@ public enum GameStatus
     Dead
 }
 
+public readonly record struct Strike(Creature Attacker, Creature Target);
+
 /// <summary>
 /// Holds the rules: the hero acts, then every monster acts.
 /// </summary>
@@ -32,6 +34,7 @@ public sealed class RogueWorld
     private readonly List<Creature> _monsters = [];
     private readonly Dictionary<Point, Item> _items = [];
     private readonly List<string> _messages = [];
+    private readonly List<Strike> _strikes = [];
     private bool[,] _visible = new bool[Dungeon.Width, Dungeon.Height];
     private bool[,] _explored = new bool[Dungeon.Width, Dungeon.Height];
 
@@ -77,6 +80,16 @@ public sealed class RogueWorld
     public bool IsExplored(Point position)
     {
         return Dungeon.Contains(position) && _explored[position.X, position.Y];
+    }
+
+    /// <summary>
+    /// Gives the strikes since the last call, for the animations.
+    /// </summary>
+    public IReadOnlyList<Strike> TakeStrikes()
+    {
+        Strike[] strikes = [.. _strikes];
+        _strikes.Clear();
+        return strikes;
     }
 
     public void Place(Creature monster)
@@ -158,6 +171,7 @@ public sealed class RogueWorld
     {
         var damage = RollDamage(Hero);
         monster.Health -= damage;
+        _strikes.Add(new Strike(Hero, monster));
         if (monster.IsAlive)
         {
             Log($"The hero hits the {monster.Kind} for {damage}");
@@ -246,6 +260,7 @@ public sealed class RogueWorld
         {
             var damage = RollDamage(monster);
             Hero.Health -= damage;
+            _strikes.Add(new Strike(monster, Hero));
             Log($"The {monster.Kind} hits the hero for {damage}");
             return;
         }
@@ -281,7 +296,40 @@ public sealed class RogueWorld
                 var offset = position - Hero.Position;
                 _visible[x, y] = (offset.X * offset.X) + (offset.Y * offset.Y) <= ViewRadius * ViewRadius
                     && Dungeon.HasLineOfSight(Hero.Position, position);
+            }
+        }
+
+        ShowWalls();
+        for (var x = 0; x < Dungeon.Width; x++)
+        {
+            for (var y = 0; y < Dungeon.Height; y++)
+            {
                 _explored[x, y] |= _visible[x, y];
+            }
+        }
+    }
+
+    /// <summary>
+    /// Shows the walls around each visible floor, because the view alone misses some at its limit.
+    /// </summary>
+    private void ShowWalls()
+    {
+        for (var x = 1; x < Dungeon.Width - 1; x++)
+        {
+            for (var y = 1; y < Dungeon.Height - 1; y++)
+            {
+                if (!_visible[x, y] || Dungeon[new Point(x, y)] == Tile.Wall)
+                {
+                    continue;
+                }
+
+                for (var i = x - 1; i <= x + 1; i++)
+                {
+                    for (var j = y - 1; j <= y + 1; j++)
+                    {
+                        _visible[i, j] |= Dungeon[new Point(i, j)] == Tile.Wall;
+                    }
+                }
             }
         }
     }
@@ -296,7 +344,7 @@ public sealed class RogueWorld
                 if (PickFreeTile(room) is { } position)
                 {
                     var strength = _random.Next(Depth + 2);
-                    var kind = strength < 2 ? CreatureKind.Rat : strength < 5 ? CreatureKind.Goblin : CreatureKind.Ogre;
+                    var kind = strength < 2 ? CreatureKind.Minion : strength < 5 ? CreatureKind.Rogue : CreatureKind.Warrior;
                     Place(Creature.CreateMonster(kind, position));
                 }
             }

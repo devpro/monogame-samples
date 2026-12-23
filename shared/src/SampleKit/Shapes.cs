@@ -20,6 +20,11 @@ public sealed class Shapes(GraphicsDevice device) : IDisposable
     private readonly VertexPositionColor[] _vertices = new VertexPositionColor[MaxVertices];
     private int _count;
 
+    /// <summary>
+    /// Gets or sets the blending, to be changed between <see cref="End"/> and <see cref="Begin(Matrix, Matrix)"/>.
+    /// </summary>
+    public BlendState BlendState { get; set; } = BlendState.Opaque;
+
     public void Begin(Matrix view, Matrix projection)
     {
         _effect.View = view;
@@ -83,6 +88,34 @@ public sealed class Shapes(GraphicsDevice device) : IDisposable
     }
 
     /// <summary>
+    /// Draws a horizontal disc that fades from its center to its border.
+    /// </summary>
+    public void Disc(Vector3 center, float radius, Color color, Color border)
+    {
+        Disc(center, Vector3.Right * radius, Vector3.Backward * radius, color, border);
+    }
+
+    /// <summary>
+    /// Draws a disc on the plane of two axes, such as the ones of the camera.
+    /// </summary>
+    public void Disc(Vector3 center, Vector3 right, Vector3 up, Color color, Color border)
+    {
+        const int sides = 16;
+        for (var i = 0; i < sides; i++)
+        {
+            Triangle(center, GetPoint(i), GetPoint(i + 1), color);
+            _vertices[_count - 1].Color = border;
+            _vertices[_count - 2].Color = border;
+        }
+
+        Vector3 GetPoint(int index)
+        {
+            var angle = index * MathHelper.TwoPi / sides;
+            return center + (right * MathF.Cos(angle)) + (up * MathF.Sin(angle));
+        }
+    }
+
+    /// <summary>
     /// Draws a pyramid that stands on the center of its base.
     /// </summary>
     public void Pyramid(Vector3 center, Vector3 size, Color color, float yaw = 0)
@@ -123,8 +156,9 @@ public sealed class Shapes(GraphicsDevice device) : IDisposable
         }
 
         // sets every state, because SpriteBatch changes them
-        device.BlendState = BlendState.Opaque;
-        device.DepthStencilState = DepthStencilState.Default;
+        device.BlendState = BlendState;
+        // lets the transparent shapes overlap, although they are not sorted
+        device.DepthStencilState = BlendState == BlendState.Opaque ? DepthStencilState.Default : DepthStencilState.DepthRead;
         device.RasterizerState = RasterizerState.CullNone;
         foreach (var pass in _effect.CurrentTechnique.Passes)
         {

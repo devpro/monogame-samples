@@ -1,0 +1,338 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics.PackedVector;
+
+namespace SampleKit.Models;
+
+public sealed record ModelNode(string Name, int Parent, NodeTransform Rest);
+
+public sealed record ModelSkin(int[] Joints, Matrix[] InverseBinds);
+
+/// <summary>
+/// The triangles of one mesh that share a material. A part without a skin follows its node.
+/// </summary>
+public sealed record ModelPart(
+    string Name, int Node, ModelSkin? Skin, ModelVertex[] Vertices, ushort[] Indices, byte[]? Image, Vector3 Color, Vector3 Emissive);
+
+/// <summary>
+/// Reads a glTF 2.0 file, without a graphics device.
+/// Covers what the models of the samples use: float attributes, indices up to 16 bits and linear animations.
+/// </summary>
+public sealed class GltfModel
+{
+    private const uint BinaryMagic = 0x46546C67;
+    private const int UnsignedByte = 5121;
+    private const int UnsignedShort = 5123;
+
+    private readonly JsonElement _root;
+    private readonly byte[][] _buffers;
+    private readonly string _folder;
+    private readonly int[] _parentFirst;
+    private readonly Dictionary<string, ModelClip> _clips = [];
+
+    private GltfModel(JsonElement root, byte[]? binary, string folder)
+    {
+        _root = root;
+        _folder = folder;
+        _buffers =
+        [
+            .. root.GetProperty("buffers").EnumerateArray().Select(buffer =>
+                buffer.TryGetProperty("uri", out var uri) ? File.ReadAllBytes(Path.Combine(folder, uri.GetString()!)) : binary!)
+        ];
+        Nodes = ReadNodes();
+        _parentFirst = [.. Enumerable.Range(0, Nodes.Count).OrderBy(CountParents)];
+        RestMatrices = ComputeMatrices([.. Nodes.Select(node => node.Rest)]);
+        Parts = [.. ReadParts()];
+    }
+
+    public IReadOnlyList<ModelNode> Nodes { get; }
+
+    public IReadOnlyList<ModelPart> Parts { get; }
+
+    public Matrix[] RestMatrices { get; }
+
+    public static GltfModel Load(string path)
+    {
+        var bytes = File.ReadAllBytes(path);
+        var folder = Path.GetDirectoryName(path)!;
+        if (BitConverter.ToUInt32(bytes) != BinaryMagic)
+        {
+            return new GltfModel(JsonDocument.Parse(bytes).RootElement, null, folder);
+        }
+
+        // reads the two chunks of a .glb file: the JSON, then the binary buffer
+        var length = BitConverter.ToInt32(bytes, 12);
+        var json = JsonDocument.Parse(Encoding.UTF8.GetString(bytes, 20, length)).RootElement;
+        return new GltfModel(json, bytes[(28 + length)..], folder);
+    }
+
+    public int FindNode(string name)
+    {
+        for (var i = 0; i < Nodes.Count; i++)
+        {
+            if (Nodes[i].Name == name)
+            {
+                return i;
+            }
+        }
+
+        throw new ArgumentException($"The model has no node {name}");
+    }
+
+    /// <summary>
+    /// Gets an animation. It is read on the first call, because a character has many and a game uses few.
+    /// </summary>
+    public ModelClip GetClip(string name)
+    {
+        if (!_clips.TryGetValue(name, out var clip))
+        {
+            clip = ReadClip(name);
+            _clips[name] = clip;
+        }
+
+        return clip;
+    }
+
+    /// <summary>
+    /// Places every node in the space of the model.
+    /// </summary>
+    public Matrix[] ComputeMatrices(NodeTransform[] pose)
+    {
+        var matrices = new Matrix[pose.Length];
+        foreach (var node in _parentFirst)
+        {
+            var parent = Nodes[node].Parent;
+            matrices[node] = parent < 0 ? pose[node].ToMatrix() : pose[node].ToMatrix() * matrices[parent];
+        }
+
+        return matrices;
+    }
+
+    private static Vector3 ReadColor(JsonElement material, string name, Vector3 fallback)
+    {
+        return material.TryGetProperty(name, out var value)
+            ? new Vector3(value[0].GetSingle(), value[1].GetSingle(), value[2].GetSingle())
+            : fallback;
+    }
+
+    private static float[] ReadNumbers(JsonElement element, string name, float[] fallback)
+    {
+        return element.TryGetProperty(name, out var value) ? [.. value.EnumerateArray().Select(number => number.GetSingle())] : fallback;
+    }
+
+    /// <summary>
+    /// Applies the KHR_texture_transform extension, which places the coordinates in the image.
+    /// </summary>
+    private static void MoveTexture(ModelVertex[] vertices, JsonElement texture)
+    {
+        if (!texture.TryGetProperty("extensions", out var extensions) || !extensions.TryGetProperty("KHR_texture_transform", out var transform))
+        {
+            return;
+        }
+
+        if (transform.TryGetProperty("rotation", out var rotation) && rotation.GetSingle() != 0)
+        {
+            throw new NotSupportedException("A texture must not be turned");
+        }
+
+        var offset = ReadNumbers(transform, "offset", [0, 0]);
+        var scale = ReadNumbers(transform, "scale", [1, 1]);
+        for (var i = 0; i < vertices.Length; i++)
+        {
+            var coordinate = vertices[i].TextureCoordinate;
+            vertices[i] = vertices[i] with
+            {
+                TextureCoordinate = new Vector2((coordinate.X * scale[0]) + offset[0], (coordinate.Y * scale[1]) + offset[1])
+            };
+        }
+    }
+
+    private int CountParents(int node)
+    {
+        var count = 0;
+        for (var parent = Nodes[node].Parent; parent >= 0; parent = Nodes[parent].Parent)
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+    private List<ModelNode> ReadNodes()
+    {
+        var elements = _root.GetProperty("nodes").EnumerateArray().ToList();
+        var parents = Enumerable.Repeat(-1, elements.Count).ToArray();
+        for (var i = 0; i < elements.Count; i++)
+        {
+            if (elements[i].TryGetProperty("children", out var children))
+            {
+                foreach (var child in children.EnumerateArray())
+                {
+                    parents[child.GetInt32()] = i;
+                }
+            }
+        }
+
+        return
+        [
+            .. elements.Select((element, i) =>
+            {
+                var translation = ReadNumbers(element, "translation", [0, 0, 0]);
+                var rotation = ReadNumbers(element, "rotation", [0, 0, 0, 1]);
+                var scale = ReadNumbers(element, "scale", [1, 1, 1]);
+                return new ModelNode(element.GetProperty("name").GetString()!, parents[i], new NodeTransform(
+                    new Vector3(translation[0], translation[1], translation[2]),
+                    new Quaternion(rotation[0], rotation[1], rotation[2], rotation[3]),
+                    new Vector3(scale[0], scale[1], scale[2])));
+            })
+        ];
+    }
+
+    private IEnumerable<ModelPart> ReadParts()
+    {
+        var elements = _root.GetProperty("nodes").EnumerateArray().ToList();
+        for (var i = 0; i < elements.Count; i++)
+        {
+            if (!elements[i].TryGetProperty("mesh", out var mesh))
+            {
+                continue;
+            }
+
+            var skin = elements[i].TryGetProperty("skin", out var skinIndex) ? ReadSkin(skinIndex.GetInt32()) : null;
+            foreach (var primitive in _root.GetProperty("meshes")[mesh.GetInt32()].GetProperty("primitives").EnumerateArray())
+            {
+                yield return ReadPart(i, skin, primitive);
+            }
+        }
+    }
+
+    private ModelPart ReadPart(int node, ModelSkin? skin, JsonElement primitive)
+    {
+        var attributes = primitive.GetProperty("attributes");
+        var positions = Read<Vector3>(attributes.GetProperty("POSITION").GetInt32());
+        var normals = Read<Vector3>(attributes.GetProperty("NORMAL").GetInt32());
+        var coordinates = attributes.TryGetProperty("TEXCOORD_0", out var coordinate)
+            ? Read<Vector2>(coordinate.GetInt32())
+            : new Vector2[positions.Length];
+        var joints = skin is null ? null : ReadJoints(attributes.GetProperty("JOINTS_0").GetInt32());
+        var weights = skin is null ? null : Read<Vector4>(attributes.GetProperty("WEIGHTS_0").GetInt32());
+
+        var vertices = new ModelVertex[positions.Length];
+        for (var i = 0; i < vertices.Length; i++)
+        {
+            // attaches a rigid part to the first joint only, so that the same effect draws both kinds
+            vertices[i] = new ModelVertex(positions[i], normals[i], coordinates[i], joints?[i] ?? default, weights?[i] ?? Vector4.UnitX);
+        }
+
+        var material = _root.GetProperty("materials")[primitive.GetProperty("material").GetInt32()];
+        var surface = material.GetProperty("pbrMetallicRoughness");
+        byte[]? image = null;
+        if (surface.TryGetProperty("baseColorTexture", out var texture))
+        {
+            image = ReadImage(texture.GetProperty("index").GetInt32());
+            MoveTexture(vertices, texture);
+        }
+
+        return new ModelPart(
+            Nodes[node].Name, node, skin, vertices, ReadIndices(primitive.GetProperty("indices").GetInt32()), image,
+            ReadColor(surface, "baseColorFactor", Vector3.One), ReadColor(material, "emissiveFactor", Vector3.Zero));
+    }
+
+    private ModelSkin ReadSkin(int index)
+    {
+        var skin = _root.GetProperty("skins")[index];
+        // needs no transposition: glTF stores columns for column vectors, which are the rows of MonoGame
+        return new ModelSkin(
+            [.. skin.GetProperty("joints").EnumerateArray().Select(joint => joint.GetInt32())],
+            Read<Matrix>(skin.GetProperty("inverseBindMatrices").GetInt32()));
+    }
+
+    private Byte4[] ReadJoints(int accessor)
+    {
+        return GetComponentType(accessor) == UnsignedByte
+            ? Read<Byte4>(accessor)
+            : throw new NotSupportedException("Joints must be stored as bytes");
+    }
+
+    private byte[] ReadImage(int texture)
+    {
+        var source = _root.GetProperty("textures")[texture].GetProperty("source").GetInt32();
+        var image = _root.GetProperty("images")[source];
+        return image.TryGetProperty("uri", out var uri)
+            ? File.ReadAllBytes(Path.Combine(_folder, uri.GetString()!))
+            : GetView(image.GetProperty("bufferView").GetInt32()).ToArray();
+    }
+
+    private ModelClip ReadClip(string name)
+    {
+        foreach (var animation in _root.GetProperty("animations").EnumerateArray())
+        {
+            if (animation.GetProperty("name").GetString() != name)
+            {
+                continue;
+            }
+
+            var samplers = animation.GetProperty("samplers");
+            return new ModelClip(name,
+            [
+                .. animation.GetProperty("channels").EnumerateArray().Select(channel =>
+                {
+                    var sampler = samplers[channel.GetProperty("sampler").GetInt32()];
+                    var target = channel.GetProperty("target");
+                    var kind = Enum.Parse<ChannelTarget>(target.GetProperty("path").GetString()!, ignoreCase: true);
+                    var output = sampler.GetProperty("output").GetInt32();
+                    return new ModelChannel(
+                        target.GetProperty("node").GetInt32(), kind, Read<float>(sampler.GetProperty("input").GetInt32()),
+                        kind == ChannelTarget.Rotation
+                            ? Read<Vector4>(output)
+                            : [.. Read<Vector3>(output).Select(value => new Vector4(value, 0))]);
+                })
+            ]);
+        }
+
+        throw new ArgumentException($"The model has no animation {name}");
+    }
+
+    private ushort[] ReadIndices(int accessor)
+    {
+        return GetComponentType(accessor) switch
+        {
+            UnsignedByte => [.. Read<byte>(accessor).Select(index => (ushort)index)],
+            UnsignedShort => Read<ushort>(accessor),
+            _ => throw new NotSupportedException("Indices must be stored on 16 bits at most")
+        };
+    }
+
+    private int GetComponentType(int accessor)
+    {
+        return _root.GetProperty("accessors")[accessor].GetProperty("componentType").GetInt32();
+    }
+
+    private T[] Read<T>(int index)
+        where T : unmanaged
+    {
+        var accessor = _root.GetProperty("accessors")[index];
+        var offset = accessor.TryGetProperty("byteOffset", out var value) ? value.GetInt32() : 0;
+        var view = accessor.GetProperty("bufferView").GetInt32();
+        var bytes = GetView(view)[offset..];
+        // reads the values one by one, because a file may mix the attributes of a vertex in one view
+        var stride = _root.GetProperty("bufferViews")[view].TryGetProperty("byteStride", out var step) ? step.GetInt32() : Unsafe.SizeOf<T>();
+        var values = new T[accessor.GetProperty("count").GetInt32()];
+        for (var i = 0; i < values.Length; i++)
+        {
+            values[i] = MemoryMarshal.Read<T>(bytes[(i * stride)..]);
+        }
+
+        return values;
+    }
+
+    private ReadOnlySpan<byte> GetView(int index)
+    {
+        var view = _root.GetProperty("bufferViews")[index];
+        var offset = view.TryGetProperty("byteOffset", out var value) ? value.GetInt32() : 0;
+        return _buffers[view.GetProperty("buffer").GetInt32()].AsSpan(offset, view.GetProperty("byteLength").GetInt32());
+    }
+}

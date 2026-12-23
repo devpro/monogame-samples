@@ -17,8 +17,12 @@ public abstract class SampleGame : Game
         {
             PreferredBackBufferWidth = 1280,
             PreferredBackBufferHeight = 720,
+            GraphicsProfile = GraphicsProfile.HiDef,
             PreferMultiSampling = true
         };
+        // asks for four samples, because the default number can be zero, which gives jagged edges
+        _graphics.PreparingDeviceSettings += (_, args) =>
+            args.GraphicsDeviceInformation.PresentationParameters.MultiSampleCount = 4;
         Window.Title = title;
         IsMouseVisible = true;
         Input = new InputReader(options);

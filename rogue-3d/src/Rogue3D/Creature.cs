@@ -5,9 +5,9 @@ namespace Rogue3D;
 public enum CreatureKind
 {
     Hero,
-    Rat,
-    Goblin,
-    Ogre
+    Minion,
+    Rogue,
+    Warrior
 }
 
 public sealed class Creature(CreatureKind kind, Point position, int health, int attack)
@@ -28,9 +28,9 @@ public sealed class Creature(CreatureKind kind, Point position, int health, int 
     {
         return kind switch
         {
-            CreatureKind.Rat => new Creature(kind, position, 4, 2),
-            CreatureKind.Goblin => new Creature(kind, position, 8, 3),
-            CreatureKind.Ogre => new Creature(kind, position, 16, 5),
+            CreatureKind.Minion => new Creature(kind, position, 4, 2),
+            CreatureKind.Rogue => new Creature(kind, position, 8, 3),
+            CreatureKind.Warrior => new Creature(kind, position, 16, 5),
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
     }

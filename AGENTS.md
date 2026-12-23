@@ -9,7 +9,7 @@ Path                | Role
 `car-race`          | Arcade race against three cars
 `space-shooter`     | Shooter with waves of enemies
 `tiny-civilization` | Turn-based strategy against one rival
-`shared`            | `SampleKit`: window, input, 3D shapes, text and screenshots, for every sample except `dungeon-slime`
+`shared`            | `SampleKit`: window, input, 3D shapes, animated models, text and screenshots, for every sample except `dungeon-slime`
 
 ## Working rules
 
@@ -81,7 +81,11 @@ Applies to Markdown, code comments, commit messages, command output, input descr
 - The rules of a game live in classes that never use `GraphicsDevice`, `Keyboard` or the clock, so that a test runs them without a window.
   The `*Game` class only reads the input, steps the rules and draws.
 - Random numbers come from a `Random` that the caller gives, so that a seed replays the same game.
-- The samples on `SampleKit` have no asset file: they draw with `Shapes` and `Hud`, and need no content pipeline.
+- The samples on `SampleKit` need no content pipeline: they draw with `Shapes` and `Hud`,
+  or with glTF models that `SampleKit.Models` reads at runtime.
+- A model goes in `<sample>/src/<Project>/Assets`, unchanged, next to the licence of its pack.
+  Only CC0 packs are used, and only the models that a sample draws are added.
+  The pack and its author are named in the `README.md` of the sample.
 - A package version is set in `Directory.Packages.props` only, never in a project file.
 - The samples run on Windows and Linux, with the `DesktopGL` platform of MonoGame.
 
