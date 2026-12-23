@@ -6,6 +6,12 @@ namespace SampleKit;
 
 public abstract class SampleGame : Game
 {
+    private const int WindowWidth = 1280;
+    private const int WindowHeight = 720;
+
+    // slows the game down under 30 frames per second, because a long step would let things pass through each other
+    private const float LongestStep = 1 / 30f;
+
     private readonly SampleOptions _options;
     private readonly GraphicsDeviceManager _graphics;
     private int _updates;
@@ -15,14 +21,19 @@ public abstract class SampleGame : Game
         _options = options;
         _graphics = new GraphicsDeviceManager(this)
         {
-            PreferredBackBufferWidth = 1280,
-            PreferredBackBufferHeight = 720,
+            PreferredBackBufferWidth = WindowWidth,
+            PreferredBackBufferHeight = WindowHeight,
+            // keeps the resolution and the refresh rate of the desktop in full screen
+            HardwareModeSwitch = false,
+            SynchronizeWithVerticalRetrace = true,
             GraphicsProfile = GraphicsProfile.HiDef,
             PreferMultiSampling = true
         };
         // asks for four samples, because the default number can be zero, which gives jagged edges
         _graphics.PreparingDeviceSettings += (_, args) =>
             args.GraphicsDeviceInformation.PresentationParameters.MultiSampleCount = 4;
+        // draws at the pace of the screen, but keeps a fixed step for a script, so that it gives the same picture everywhere
+        IsFixedTimeStep = options.IsScripted;
         Window.Title = title;
         IsMouseVisible = true;
         Input = new InputReader(options);
@@ -39,9 +50,12 @@ public abstract class SampleGame : Game
 
     protected Color Background { get; set; } = Color.Black;
 
-    protected int ScreenWidth => GraphicsDevice.Viewport.Width;
+    /// <summary>
+    /// Gets the width of the screen in the units of the HUD.
+    /// </summary>
+    protected int ScreenWidth => GraphicsDevice.Viewport.Width / Hud.Scale;
 
-    protected int ScreenHeight => GraphicsDevice.Viewport.Height;
+    protected int ScreenHeight => GraphicsDevice.Viewport.Height / Hud.Scale;
 
     protected override void LoadContent()
     {
@@ -59,11 +73,16 @@ public abstract class SampleGame : Game
 
     protected sealed override void Update(GameTime gameTime)
     {
-        var elapsed = (float)gameTime.ElapsedGameTime.TotalSeconds;
+        var elapsed = MathF.Min((float)gameTime.ElapsedGameTime.TotalSeconds, LongestStep);
         Input.Update(elapsed);
         if (Input.IsDown(Keys.Escape))
         {
             Exit();
+        }
+
+        if (Input.IsPressed(Keys.F11))
+        {
+            ToggleFullScreen();
         }
 
         // stops at the requested frame, because a slow draw is followed by several updates
@@ -111,6 +130,16 @@ public abstract class SampleGame : Game
         }
 
         base.Dispose(disposing);
+    }
+
+    private void ToggleFullScreen()
+    {
+        var isFullScreen = !_graphics.IsFullScreen;
+        var display = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode;
+        _graphics.PreferredBackBufferWidth = isFullScreen ? display.Width : WindowWidth;
+        _graphics.PreferredBackBufferHeight = isFullScreen ? display.Height : WindowHeight;
+        _graphics.IsFullScreen = isFullScreen;
+        _graphics.ApplyChanges();
     }
 
     private void SaveScreenshot(string path)

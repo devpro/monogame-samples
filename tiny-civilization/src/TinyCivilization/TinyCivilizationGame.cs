@@ -107,7 +107,7 @@ public sealed class TinyCivilizationGame : SampleGame
     {
         foreach (var city in _world.Cities)
         {
-            var screen = GraphicsDevice.Viewport.Project(ToWorld(city.Position) + new Vector3(0, 0, 0.6f), _projection, _view, Matrix.Identity);
+            var screen = GraphicsDevice.Viewport.Project(ToWorld(city.Position) + new Vector3(0, 0, 0.6f), _projection, _view, Matrix.Identity) / Hud.Scale;
             var label = $"{city.Population} {city.Name}";
             Hud.Rectangle(screen.X - (Hud.Measure(label, 2) / 2f) - 5, screen.Y - 3, Hud.Measure(label, 2) + 10, 20, city.Owner.Color * 0.8f);
             Hud.CenteredText(label, screen.X, screen.Y, Color.White);

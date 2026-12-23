@@ -44,6 +44,33 @@ public class CarTest
         _car.Heading.Should().Be(0);
     }
 
+    [Theory]
+    [InlineData(30)]
+    [InlineData(144)]
+    [InlineData(240)]
+    public void Update_DrivesTheSame_AtAnyFrameRate(int frameRate)
+    {
+        var other = new Car(Color.Red, Vector2.Zero, 0);
+        for (var second = 0; second < 6; second++)
+        {
+            var controls = new Controls(second == 4 ? -1 : 1, second % 2);
+            Run(_car, controls, 60);
+            Run(other, controls, frameRate);
+        }
+
+        other.Speed.Should().BeApproximately(_car.Speed, 0.5f);
+        MathHelper.WrapAngle(other.Heading - _car.Heading).Should().BeApproximately(0, 0.05f);
+        Vector2.Distance(other.Position, _car.Position).Should().BeLessThan(3, "the car drives more than 100 m");
+
+        static void Run(Car car, Controls controls, int frameRate)
+        {
+            for (var i = 0; i < frameRate; i++)
+            {
+                car.Update(controls, true, 1f / frameRate);
+            }
+        }
+    }
+
     private void Drive(Controls controls, bool isOnRoad, float seconds)
     {
         for (var time = 0f; time < seconds; time += Elapsed)

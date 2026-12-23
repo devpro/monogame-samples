@@ -27,7 +27,7 @@ public sealed class CarSounds : IDisposable
         }
     }
 
-    public void Update(Car car, float throttle, float impact)
+    public void Update(Car car, float throttle, float impact, float elapsed)
     {
         if (_engine is null || _skid is null || _impact is null)
         {
@@ -36,8 +36,8 @@ public sealed class CarSounds : IDisposable
 
         var speed = MathHelper.Clamp(MathF.Abs(car.Speed) / Car.RoadSpeed, 0, 1);
         _engine.Pitch = MathHelper.Lerp(-0.6f, 0.7f, speed);
-        _engine.Volume = MathHelper.Lerp(_engine.Volume, throttle > 0 ? 0.45f : 0.25f, 0.1f);
-        _skid.Volume = MathHelper.Lerp(_skid.Volume, MathHelper.Clamp((car.Slide - 4) / 10, 0, 0.5f), 0.2f);
+        _engine.Volume = MathHelper.Lerp(_engine.Volume, throttle > 0 ? 0.45f : 0.25f, 1 - MathF.Exp(-6 * elapsed));
+        _skid.Volume = MathHelper.Lerp(_skid.Volume, MathHelper.Clamp((car.Slide - 4) / 10, 0, 0.5f), 1 - MathF.Exp(-13 * elapsed));
         if (impact > 2)
         {
             _impact.Play(MathHelper.Clamp(impact / 20, 0.1f, 0.8f), 0, 0);

@@ -13,6 +13,7 @@ Arrows or WASD | Move, or attack the monster in the way
 Space          | Wait one turn
 P              | Drink a potion
 Enter          | Start again, once the game is over
+F11            | Switch to full screen and back
 Escape         | Quit
 
 ## Code

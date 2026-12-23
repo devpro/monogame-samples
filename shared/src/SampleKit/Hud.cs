@@ -10,6 +10,7 @@ public sealed class Hud : IDisposable
 {
     public const int LineHeight = 10;
 
+    private const int DesignHeight = 720;
     private const char FirstGlyph = ' ';
     private const char LastGlyph = 'Z';
     private const int GlyphWidth = 5;
@@ -51,6 +52,11 @@ public sealed class Hud : IDisposable
         _font.SetData(pixels);
     }
 
+    /// <summary>
+    /// Gets the size of a HUD unit in pixels. Stays a whole number, so that the font is sharp on a large screen.
+    /// </summary>
+    public int Scale => Math.Max(1, _spriteBatch.GraphicsDevice.Viewport.Height / DesignHeight);
+
     public static int Measure(string text, int scale)
     {
         return ((text.Length * Advance) - 1) * scale;
@@ -58,7 +64,7 @@ public sealed class Hud : IDisposable
 
     public void Begin()
     {
-        _spriteBatch.Begin(samplerState: SamplerState.PointClamp);
+        _spriteBatch.Begin(samplerState: SamplerState.PointClamp, transformMatrix: Matrix.CreateScale(Scale));
     }
 
     public void End()
@@ -94,10 +100,11 @@ public sealed class Hud : IDisposable
     public void Banner(string title, string subtitle, Color color)
     {
         var viewport = _spriteBatch.GraphicsDevice.Viewport;
-        var top = (viewport.Height / 2) - 70;
-        Rectangle(0, top, viewport.Width, 140, Color.Black * 0.7f);
-        CenteredText(title, viewport.Width / 2f, top + 30, color, 6);
-        CenteredText(subtitle, viewport.Width / 2f, top + 95, Color.White, 2);
+        var (width, height) = (viewport.Width / Scale, viewport.Height / Scale);
+        var top = (height / 2) - 70;
+        Rectangle(0, top, width, 140, Color.Black * 0.7f);
+        CenteredText(title, width / 2f, top + 30, color, 6);
+        CenteredText(subtitle, width / 2f, top + 95, Color.White, 2);
     }
 
     public void Dispose()

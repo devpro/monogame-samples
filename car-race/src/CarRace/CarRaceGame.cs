@@ -8,6 +8,8 @@ namespace CarRace;
 
 public sealed class CarRaceGame : SampleGame
 {
+    // leaves smoke and marks at a fixed pace, so that a fast screen does not get more of them
+    private const float TrailInterval = 1 / 60f;
     private const int MaxMarks = 600;
     private const float SceneryScale = 1.2f;
     private const float SceneryRadius = 9 * SceneryScale;
@@ -24,6 +26,7 @@ public sealed class CarRaceGame : SampleGame
     private CarSounds? _sounds;
     private Race _race;
     private Vector3 _camera;
+    private float _trailTime;
 
     public CarRaceGame(SampleOptions options)
         : base("Car race", options)
@@ -68,7 +71,7 @@ public sealed class CarRaceGame : SampleGame
         var throttle = (Input.IsDown(Keys.Up, Keys.W) ? 1 : 0) - (Input.IsDown(Keys.Down, Keys.S, Keys.Space) ? 1 : 0);
         var steering = (Input.IsDown(Keys.Right, Keys.D) ? 1 : 0) - (Input.IsDown(Keys.Left, Keys.A) ? 1 : 0);
         _race.Update(new Controls(throttle, steering), elapsed);
-        _sounds?.Update(_race.Player.Car, throttle, _race.PlayerImpact);
+        _sounds?.Update(_race.Player.Car, throttle, _race.PlayerImpact, elapsed);
         UpdateEffects(elapsed);
         _camera = Vector3.Lerp(_camera, GetCameraTarget(), 1 - MathF.Exp(-9 * elapsed));
     }
@@ -198,7 +201,7 @@ public sealed class CarRaceGame : SampleGame
     }
 
     /// <summary>
-    /// Turns the wheels, and leaves smoke and marks behind the cars that slide.
+    /// Turns the wheels, moves the smoke, and leaves new smoke and marks behind the cars that slide.
     /// </summary>
     private void UpdateEffects(float elapsed)
     {
@@ -215,6 +218,21 @@ public sealed class CarRaceGame : SampleGame
         foreach (var car in _race.Racers.Select(racer => racer.Car))
         {
             _wheelTurns[car] = _wheelTurns.GetValueOrDefault(car) + (car.Speed * elapsed / WheelRadius);
+        }
+
+        _trailTime += elapsed;
+        // accepts a step that is short by a rounding error
+        if (_trailTime > TrailInterval * 0.99f)
+        {
+            LeaveTrails(_trailTime);
+            _trailTime = 0;
+        }
+    }
+
+    private void LeaveTrails(float elapsed)
+    {
+        foreach (var car in _race.Racers.Select(racer => racer.Car))
+        {
             var isOnRoad = _race.Track.GetDistance(car.Position) < Track.HalfWidth;
             if (car.Slide < 5 && (isOnRoad || car.Velocity.Length() < 6))
             {

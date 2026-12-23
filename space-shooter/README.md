@@ -12,6 +12,7 @@ Key            | Action
 Arrows or WASD | Move
 Space          | Fire
 Enter          | Start again, once the ship is lost
+F11            | Switch to full screen and back
 Escape         | Quit
 
 ## Code

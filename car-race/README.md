@@ -14,6 +14,7 @@ Up or W           | Accelerate
 Down, S or Space  | Brake, then reverse
 Left, right, A, D | Steer
 Enter             | Race again, once the race is over
+F11               | Switch to full screen and back
 Escape            | Quit
 
 ## Code
