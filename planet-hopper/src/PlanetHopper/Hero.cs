@@ -5,7 +5,8 @@ namespace PlanetHopper;
 /// <summary>
 /// The orders for one step. The move is a direction on the ground, not longer than 1.
 /// </summary>
-public readonly record struct Orders(Vector2 Move, bool IsJumpPressed, bool IsJumpHeld, bool IsSpinPressed = false);
+public readonly record struct Orders(
+    Vector2 Move, bool IsJumpPressed, bool IsJumpHeld, bool IsSpinPressed = false, bool IsBubblePressed = false);
 
 /// <summary>
 /// Moves the hero: runs, jumps twice, glides and spins.
@@ -33,6 +34,7 @@ public sealed class Hero(Vector3 position)
     private float _wishTime = float.MaxValue;
     private bool _hasSecondJump = true;
     private bool _isRising;
+    private float _pushTime;
 
     /// <summary>
     /// Gets the middle of the feet.
@@ -71,13 +73,35 @@ public sealed class Hero(Vector3 position)
         (Position, _velocity, IsGrounded, IsGliding, _hasSecondJump) = (position, Vector3.Zero, true, false, true);
     }
 
+    /// <summary>
+    /// Throws the hero, who cannot steer for a short time.
+    /// </summary>
+    public void Push(Vector3 velocity)
+    {
+        (_velocity, _pushTime, _isRising, IsGrounded) = (velocity, 0.25f, false, false);
+    }
+
+    /// <summary>
+    /// Sends the hero up from a creature, and gives the second jump back.
+    /// </summary>
+    public void Bounce()
+    {
+        _velocity.Y = 10;
+        (_hasSecondJump, _isRising, IsGrounded) = (true, false, false);
+    }
+
     public void Update(Orders orders, IReadOnlyList<BoundingBox> solids, float elapsed)
     {
         (HasJumped, LandingSpeed) = (false, 0);
         SpinLeft = orders.IsSpinPressed && !IsSpinning ? SpinTime : MathF.Max(0, SpinLeft - elapsed);
         _airTime = IsGrounded ? 0 : _airTime + elapsed;
         _wishTime = orders.IsJumpPressed ? 0 : MathF.Min(_wishTime + elapsed, 1);
-        Run(orders.Move, elapsed);
+        _pushTime -= elapsed;
+        if (_pushTime <= 0)
+        {
+            Run(orders.Move, elapsed);
+        }
+
         Jump(orders);
 
         // averages the speed over the step, so that a jump is as high at any frame rate

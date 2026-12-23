@@ -10,6 +10,16 @@ public enum AdventureEventKind
     CrateBroken,
     Coin,
     Fall,
+    Bubble,
+    Trapped,
+    Pop,
+    Hit,
+    CreatureDefeated,
+    Spore,
+    SporeGone,
+    Hurt,
+    Healed,
+    Fainted,
     Won
 }
 
@@ -30,16 +40,19 @@ public sealed class Coin(Vector3 position, Vector3 velocity, bool isLoose)
 }
 
 /// <summary>
-/// The rules of the course: the hero, the crates, the coins and the way to the ship.
+/// The rules of the course: the hero and its health, the crates, the coins and the way to the ship.
 /// </summary>
 public sealed class Adventure
 {
     public const float CrateSize = 1;
+    public const int MaxHealth = 4;
 
     private const float SpinReach = 1.9f;
     private const float PullReach = 3;
     private const float TakeReach = 0.8f;
     private const int CoinsInCrate = 5;
+    private const int CoinsInCreature = 4;
+    private const int CoinsToHeal = 10;
 
     private readonly Random _random;
     private readonly List<Vector3> _crates;
@@ -55,13 +68,23 @@ public sealed class Adventure
         _safePlace = Course.Start;
         _crates = [.. Course.Crates];
         _coins = [.. Course.Coins.Select(position => new Coin(position, Vector3.Zero, false))];
-        TotalCoins = _coins.Count + (_crates.Count * CoinsInCrate);
+        TotalCoins = _coins.Count + (_crates.Count * CoinsInCrate) + (Course.Creatures.Count * CoinsInCreature);
+        Wildlife = new Wildlife(Course.Creatures.Select(item => new Creature(item.Kind, item.Home)), Report);
         FindSolids();
     }
 
     public Course Course { get; } = new();
 
     public Hero Hero { get; }
+
+    public Wildlife Wildlife { get; }
+
+    public int Health { get; private set; } = MaxHealth;
+
+    /// <summary>
+    /// Gets the time during which nothing hurts the hero.
+    /// </summary>
+    public float ShieldTime { get; private set; }
 
     public IReadOnlyList<Vector3> Crates => _crates;
 
@@ -123,6 +146,12 @@ public sealed class Adventure
 
         TouchGround();
         BreakCrates();
+        ShieldTime = MathF.Max(0, ShieldTime - elapsed);
+        if (Wildlife.Update(Hero, orders.IsBubblePressed, _solids, elapsed) is { } source)
+        {
+            Hurt(source);
+        }
+
         MoveCoins(elapsed);
         if (!IsWon && Vector3.Distance(Hero.Position, Course.Goal) < 2.8f && Hero.IsGrounded)
         {
@@ -136,14 +165,40 @@ public sealed class Adventure
     /// </summary>
     public float? FindGround(Vector3 position)
     {
-        var tops = _solids.Where(solid => position.X >= solid.Min.X && position.X <= solid.Max.X
-            && position.Z >= solid.Min.Z && position.Z <= solid.Max.Z && solid.Max.Y <= position.Y + 0.1f).Select(solid => solid.Max.Y).ToList();
-        return tops.Count == 0 ? null : tops.Max();
+        return Wildlife.FindGround(_solids, position);
     }
 
     private void Report(AdventureEventKind kind, Vector3 position)
     {
         _events.Add(new AdventureEvent(kind, position));
+        if (kind == AdventureEventKind.CreatureDefeated)
+        {
+            DropCoins(position, CoinsInCreature);
+        }
+    }
+
+    private void Hurt(Vector3 source)
+    {
+        if (ShieldTime > 0 || IsWon)
+        {
+            return;
+        }
+
+        Health--;
+        ShieldTime = 1.6f;
+        Report(AdventureEventKind.Hurt, Hero.Position);
+        if (Health > 0)
+        {
+            var away = new Vector2(Hero.Position.X - source.X, Hero.Position.Z - source.Z);
+            away = away.LengthSquared() > 0.0001f ? Vector2.Normalize(away) : Vector2.UnitY;
+            Hero.Push(new Vector3(away.X * 5, 5, away.Y * 5));
+            return;
+        }
+
+        // costs only time, as a fall
+        (Health, ShieldTime) = (MaxHealth, 2.5f);
+        Hero.Place(_safePlace);
+        Report(AdventureEventKind.Fainted, _safePlace);
     }
 
     private void FindSolids()
@@ -152,7 +207,9 @@ public sealed class Adventure
         _solids.AddRange(Course.Solids);
         _solids.AddRange(Course.Platforms.Select(platform => platform.Bounds));
         _solids.AddRange(_crates.Select(crate =>
-            new BoundingBox(crate - new Vector3(CrateSize / 2, 0, CrateSize / 2), crate + new Vector3(CrateSize / 2, CrateSize, CrateSize / 2))));
+            new BoundingBox(
+                crate - new Vector3(CrateSize / 2, 0, CrateSize / 2),
+                crate + new Vector3(CrateSize / 2, CrateSize, CrateSize / 2))));
     }
 
     private void TouchGround()
@@ -195,12 +252,17 @@ public sealed class Adventure
             _crates.Remove(crate);
             var center = crate + new Vector3(0, CrateSize / 2, 0);
             Report(AdventureEventKind.CrateBroken, center);
-            for (var i = 0; i < CoinsInCrate; i++)
-            {
-                var angle = (i + _random.NextSingle()) * MathHelper.TwoPi / CoinsInCrate;
-                var velocity = new Vector3(MathF.Cos(angle) * 3.5f, 5 + (_random.NextSingle() * 2), MathF.Sin(angle) * 3.5f);
-                _coins.Add(new Coin(center, velocity, true));
-            }
+            DropCoins(center, CoinsInCrate);
+        }
+    }
+
+    private void DropCoins(Vector3 center, int count)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            var angle = (i + _random.NextSingle()) * MathHelper.TwoPi / count;
+            var velocity = new Vector3(MathF.Cos(angle) * 3.5f, 5 + (_random.NextSingle() * 2), MathF.Sin(angle) * 3.5f);
+            _coins.Add(new Coin(center, velocity, true));
         }
     }
 
@@ -234,6 +296,11 @@ public sealed class Adventure
                 _coins.RemoveAt(i);
                 CoinCount++;
                 Report(AdventureEventKind.Coin, coin.Position);
+                if (CoinCount % CoinsToHeal == 0 && Health < MaxHealth)
+                {
+                    Health++;
+                    Report(AdventureEventKind.Healed, Hero.Position);
+                }
             }
         }
     }

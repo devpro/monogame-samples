@@ -120,7 +120,8 @@ public class HeroTest
             }
 
             hero.IsGliding.Should().BeTrue();
-            Vector2.Dot(new Vector2(hero.Velocity.X, hero.Velocity.Z), wanted).Should().BeGreaterThan(Hero.Speed * 0.9f, $"the hero follows {key}");
+            var speed = new Vector2(hero.Velocity.X, hero.Velocity.Z);
+            Vector2.Dot(speed, wanted).Should().BeGreaterThan(Hero.Speed * 0.9f, $"the hero follows {key}");
         }
     }
 

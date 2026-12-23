@@ -99,6 +99,18 @@ public sealed class Course
 
     public IReadOnlyList<Vector3> Coins => _coins;
 
+    /// <summary>
+    /// Gets the kinds and the homes of the creatures.
+    /// </summary>
+    public IReadOnlyList<(CreatureKind Kind, Vector3 Home)> Creatures { get; } =
+    [
+        (CreatureKind.Grumble, new Vector3(4, 0, 2)),
+        (CreatureKind.Grumble, new Vector3(-2, 2, -22)), (CreatureKind.Puffcap, new Vector3(2, 4, -28)),
+        (CreatureKind.Grumble, new Vector3(2.5f, 8, -50)),
+        (CreatureKind.Grumble, new Vector3(-4, 0, -77)), (CreatureKind.Grumble, new Vector3(4, 0, -78)),
+        (CreatureKind.Puffcap, new Vector3(6, 0, -81.5f))
+    ];
+
     private void AddIsland(Vector3 origin, params string[] rows)
     {
         for (var row = 0; row < rows.Length; row++)

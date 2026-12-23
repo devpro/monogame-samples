@@ -1,11 +1,15 @@
 # Planet hopper
 
-![The hero jumps to the second island](screenshot.png)
+![A grumble in a bubble, on the second island](screenshot.png)
 
 A platform game over floating islands.
 Reach the ship on the last island, and collect the coins on the way.
 The crates hold more coins, and the red platforms fall soon after the hero lands on them.
 A fall costs only time: the hero comes back to the last island.
+
+The grumbles walk after the hero, and the puffcaps blow spores.
+A bubble lifts a creature, which pops when the hero touches it, spins next to it or bounces on it.
+The hero has four hearts, and ten coins give one back.
 
 The colors stay soft, and nothing flashes.
 
@@ -17,7 +21,8 @@ W, A, S, D         | Left stick           | Run
 Mouse              | Right stick          | Turn the camera
 Left, right        |                      | Turn the camera, without a mouse
 Space, right click | A                    | Jump, jump again in the air, then hold it to glide
-Left click, E      | X or B               | Spin, which breaks the crates
+Left click, E      | X or B               | Spin, which breaks the crates and hits the creatures
+F                  | Right trigger or RB  | Blow a bubble, toward the nearest creature ahead
 Enter              | Start                | Play again, once the ship is reached
 F11                | Right stick, pressed | Switch to full screen and back
 Escape             | Back                 | Quit
@@ -31,7 +36,10 @@ File                  | Role
 ----------------------|---------------------------------------------------------------
 `Course.cs`           | Places the islands, the platforms, the crates and the coins
 `Hero.cs`             | Moves the hero: run, jumps, glide, spin
-`Adventure.cs`        | Holds the rules: coins, crates, falls, end
+`Adventure.cs`        | Holds the rules: coins, crates, health, falls, end
+`Creature.cs`         | Describes the creatures, the bubbles and the spores
+`Wildlife.cs`         | Moves the creatures, and holds the rules of the fights
+`CreatureView.cs`     | Draws the creatures with facets
 `FollowCamera.cs`     | Follows the hero, and stays out of the walls
 `HopperSounds.cs`     | Plays the sounds
 `PlanetHopperGame.cs` | Reads the keys, the mouse and the game pad, and draws
@@ -40,6 +48,7 @@ In the tests, `Pilot.cs` plays the course to its end at several frame rates, whi
 
 ## Credits
 
+The creatures are drawn by the code of the sample.
 The models and the sounds are free to use under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/):
 
 - The hero and the space base are made by [Kay Lousberg](https://www.kaylousberg.com),

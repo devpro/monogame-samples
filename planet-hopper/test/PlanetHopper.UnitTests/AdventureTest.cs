@@ -14,7 +14,8 @@ public class AdventureTest(ITestOutputHelper output)
     {
         var (adventure, pilot, falls) = Fly(frameRate, true);
 
-        output.WriteLine($"{frameRate}: {adventure.Time:0.0}s, place {pilot.Reached}, {falls} falls, coins {adventure.CoinCount}, at {adventure.Hero.Position}");
+        output.WriteLine($"{frameRate}: {adventure.Time:0.0}s, place {pilot.Reached}, {falls} falls, "
+            + $"coins {adventure.CoinCount}, at {adventure.Hero.Position}");
         adventure.IsWon.Should().BeTrue();
         falls.Should().BeLessThan(3);
     }
@@ -78,7 +79,7 @@ public class AdventureTest(ITestOutputHelper output)
     {
         var adventure = new Adventure(new Random(1));
 
-        adventure.TotalCoins.Should().Be(adventure.Coins.Count + (adventure.Crates.Count * 5));
+        adventure.TotalCoins.Should().Be(adventure.Coins.Count + (adventure.Crates.Count * 5) + (adventure.Wildlife.Creatures.Count * 4));
     }
 
     private static (Adventure Adventure, Pilot Pilot, int Falls) Fly(int frameRate, bool canGlide)
