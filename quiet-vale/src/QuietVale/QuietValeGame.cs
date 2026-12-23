@@ -837,9 +837,10 @@ public sealed class QuietValeGame : SampleGame
                 var isLit = _tale.Has(mark.Name);
                 var strength = isLit ? 1 : 0.75f;
                 var crystal = GetCrystal(mark);
-                Beam(crystal, 1.5f, 11, ValeHud.ShrineLight * (0.66f * strength));
-                Beam(crystal, 0.5f, 8, ValeHud.ShrineLight * (0.5f * strength));
-                Glow(crystal, 1.9f, ValeHud.ShrineLight * (0.5f * strength));
+                Beam(crystal, 1.5f, 11, ValeHud.ShrineLight * (0.56f * strength));
+                // goes down too, because the light would end with a hard line across the crystal
+                Beam(crystal, 1.5f, -3, ValeHud.ShrineLight * (0.56f * strength));
+                Glow(crystal, 1.9f, ValeHud.ShrineLight * (0.4f * strength));
             }
             else if (_tale.IsThere(mark) && mark.Kind == LandmarkKind.Stone)
             {
@@ -863,6 +864,15 @@ public sealed class QuietValeGame : SampleGame
                     var height = ((_time * 0.16f) + (i * 0.618f)) % 1;
                     Glow(ToWorld(Valley.Gate) + new Vector3(((i % 7) - 3) * 0.75f, 0.3f + (height * 4), 0), 0.9f, new Color(96, 92, 140) * (0.5f * MathF.Sin(height * MathF.PI)));
                 }
+            }
+            else if (mark.Kind == LandmarkKind.Grave && _tale.Has(mark.Name))
+            {
+                Glow(place + new Vector3(0, 0.55f, 0), 0.16f, new Color(255, 226, 170));
+                Glow(place + new Vector3(0, 0.55f, 0), 1.5f, new Color(240, 180, 110) * (0.6f + (0.03f * wave)));
+            }
+            else if (_tale.IsThere(mark) && mark.Kind == LandmarkKind.Grave)
+            {
+                Glow(place + new Vector3(0, 0.8f, 0), 1.3f, new Color(226, 200, 160) * (0.4f + (0.05f * wave)));
             }
             else if (_tale.IsThere(mark) && mark.Kind == LandmarkKind.Chest)
             {
@@ -1012,6 +1022,7 @@ public sealed class QuietValeGame : SampleGame
                 LandmarkKind.Stone => "Take the stone",
                 LandmarkKind.Chest => "Open",
                 LandmarkKind.Well => "Give the last song",
+                LandmarkKind.Grave => "Light the candle",
                 _ => "Touch the gate"
             };
             _vale.DrawPrompt($"{GetName(Keys.Space)}: {text}", y, ScreenWidth, mark.Kind == LandmarkKind.Shrine ? ValeHud.ShrineLight : ValeHud.Gold);
@@ -1083,6 +1094,12 @@ public sealed class QuietValeGame : SampleGame
         if (_tale.HasNeve)
         {
             yield return _tale.Has(Tale.Tune) ? "Pim: the flute is back" : _tale.Has(Landmarks.TowerChest) ? "Pim: bring the flute" : "Pim: something lost at the watchtower";
+            if (_tale.Has(Tale.Candle))
+            {
+                yield return _tale.Has(Tale.OskThanks) ? "Osk: the candle burns"
+                    : _tale.Has(Landmarks.LisGrave) ? "Osk: tell him about the light" : "Osk: a candle for Lis, in Stillgrave";
+            }
+
             yield return _tale.Has(Tale.SharpSword) ? "Brann: the sword is sharp" : _tale.Has(Landmarks.WoodChest) ? "Brann: bring the star iron" : "Brann: star iron, in the wood";
         }
     }

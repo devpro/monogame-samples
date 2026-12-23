@@ -47,6 +47,15 @@ public class ValleyTest
     }
 
     [Fact]
+    public void GraveOfLis_IsOneOfTheTen()
+    {
+        var graves = _valley.Props.Where(prop => prop.Position.Y < Valley.RidgeY && prop.Model.Contains("grave")).ToList();
+
+        graves.Should().HaveCount(10, "the Choirmaster asks to count them");
+        graves.Min(grave => Vector2.Distance(grave.Position, Landmarks.Get(Landmarks.LisGrave).Position)).Should().BeLessThan(2);
+    }
+
+    [Fact]
     public void Gate_ClosesStillgrave()
     {
         Player.FindPath(_valley, s_start, Valley.Arena, false).Should().BeNull();

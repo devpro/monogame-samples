@@ -108,6 +108,8 @@ public sealed class Tale
     public const float ShieldWait = 22;
     public const string SharpSword = "Sharp sword";
     public const string Tune = "Tune";
+    public const string Candle = "Candle";
+    public const string OskThanks = "Osk thanks";
 
     /// <summary>
     /// Is the pace of the world while the player chooses an order. It is not zero, so that the fight still breathes.
@@ -355,6 +357,7 @@ public sealed class Tale
             LandmarkKind.Person => mark.Name != Landmarks.Neve || !HasNeve,
             LandmarkKind.Stone or LandmarkKind.Echo or LandmarkKind.Chest => !Has(mark.Name),
             LandmarkKind.Gate => !IsGateOpen,
+            LandmarkKind.Grave => Has(Candle) && !Has(mark.Name),
             LandmarkKind.Well => Chapter == Chapter.TheWayHome,
             _ => true
         };
@@ -551,7 +554,7 @@ public sealed class Tale
                 Add(TaleEventKind.BossDown, null, Valley.Arena);
                 break;
             case TalkEnd.GiveSong:
-                Talk = Story.GetEnd(Has(Tune));
+                Talk = Story.GetEnd(Has(Tune), Has(Landmarks.LisGrave));
                 break;
             case TalkEnd.Finish:
                 Chapter = Chapter.TheEnd;
@@ -562,6 +565,20 @@ public sealed class Tale
                 _flags.Add(SharpSword);
                 Learn(30);
                 Add(TaleEventKind.ChestOpened, null, Hero.Position, 0, "Sharp sword: +7 attack");
+                break;
+            case TalkEnd.TakeCandle:
+                _flags.Add(Candle);
+                Add(TaleEventKind.ChestOpened, null, Hero.Position, 0, "A candle for Lis");
+                break;
+            case TalkEnd.LightCandle:
+                _flags.Add(Landmarks.LisGrave);
+                Learn(30);
+                Add(TaleEventKind.EchoHeard, null, Landmarks.Get(Landmarks.LisGrave).Position);
+                break;
+            case TalkEnd.ThankRowan:
+                _flags.Add(OskThanks);
+                Learn(30);
+                Add(TaleEventKind.ChestOpened, null, Hero.Position, 0, "Osk will sleep tonight");
                 break;
             case TalkEnd.LearnTune:
                 _flags.Add(Tune);
@@ -599,6 +616,9 @@ public sealed class Tale
             case LandmarkKind.Gate:
                 Talk = Story.ClosedGate;
                 break;
+            case LandmarkKind.Grave:
+                Talk = Story.LightCandle;
+                break;
             case LandmarkKind.Shrine:
                 Rest(mark);
                 break;
@@ -619,6 +639,14 @@ public sealed class Tale
         Potions = PotionSize;
         Breath = MaxBreath;
         FillWithFoes();
+        if (HasNeve && Story.GetRest(shrine.Name, Chapter) is var (key, talk) && _flags.Add(key))
+        {
+            Partner = Neve.Position;
+            Hero.Turn(Neve.Position);
+            Neve.Turn(Hero.Position);
+            Talk = talk;
+        }
+
         Add(TaleEventKind.Rest, Hero, shrine.Position, 0, shrine.Name);
     }
 
@@ -709,10 +737,18 @@ public sealed class Tale
             }
         }
 
-        _calmTime = IsFighting || !HasNeve || Chapter >= Chapter.TheChoirmaster ? 0 : _calmTime + elapsed;
-        if (_calmTime > 25 && _banter.Count == 0)
+        // keeps the walk to the last fight silent, and gives the way home its own words
+        var isWalk = HasNeve && !IsFighting && _banter.Count == 0 && Chapter is not (Chapter.TheChoirmaster or Chapter.TheEnd);
+        _calmTime = isWalk ? _calmTime + elapsed : 0;
+        var isHome = Chapter == Chapter.TheWayHome;
+        if (_calmTime > (isHome ? 4 : 12))
         {
-            Say(PlayTime > 420 ? "Walk 2" : PlayTime > 150 ? "Walk 1" : "");
+            _calmTime = 0;
+            var keys = isHome ? Story.HomeWalks : Story.Walks;
+            if (keys.FirstOrDefault(key => !Has($"Said {key}")) is { } next)
+            {
+                Say(next);
+            }
         }
 
         if (Chapter == Chapter.TheChoirmaster && Boss is { State: FighterState.Asleep } && Vector2.Distance(Hero.Position, Valley.Arena) < 9)
@@ -1069,7 +1105,7 @@ public sealed class Tale
             }
 
             Partner = boss.Position;
-            Talk = Story.Farewell;
+            Talk = Story.GetFarewell(Echoes == 5);
         }
 
         boss.Health = Math.Max(1, boss.Health);

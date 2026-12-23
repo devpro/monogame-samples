@@ -7,7 +7,7 @@ namespace QuietVale.UnitTests;
 public class TaleTest(ITestOutputHelper output)
 {
     private static readonly string[] s_detours =
-        [Landmarks.Pim, Landmarks.TowerChest, Landmarks.WoodChest, Landmarks.PondChest, Landmarks.Pim, Landmarks.Brann, "Echo 1", "Echo 2", "Echo 3", "Echo 4"];
+        [Landmarks.Pim, Landmarks.TowerChest, Landmarks.WoodChest, Landmarks.PondChest, Landmarks.Pim, Landmarks.Brann, Landmarks.Osk, "Echo 1", "Echo 2", "Echo 3", "Echo 4"];
 
     [Theory]
     [InlineData(0.8f, false)]
@@ -133,6 +133,74 @@ public class TaleTest(ITestOutputHelper output)
         tale.Step(new Orders(new Vector2(0, -1)), Player.Elapsed);
 
         tale.Foes.Append(tale.Hero).Append(tale.Neve).Should().OnlyContain(fighter => !fighter.IsMoving);
+    }
+
+    [Fact]
+    public void Candle_GoesFromOsk_ToTheGrave_AndBack()
+    {
+        var tale = new Tale(new Random(1), new TaleData { Chapter = Chapter.TheWayHome, Stones = new() { [StoneKind.Ember] = 0 } });
+        var grave = Landmarks.Get(Landmarks.LisGrave);
+        tale.IsThere(grave).Should().BeFalse("nobody has spoken of Lis yet");
+
+        Visit(tale, Landmarks.Osk);
+        tale.IsThere(grave).Should().BeTrue();
+
+        Visit(tale, Landmarks.LisGrave);
+        tale.IsThere(grave).Should().BeFalse();
+        tale.Has(Landmarks.LisGrave).Should().BeTrue();
+
+        Visit(tale, Landmarks.Osk);
+        tale.Has(Tale.OskThanks).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Rest_BeforeTheGate_BringsATalk_Once()
+    {
+        var tale = new Tale(new Random(1), new TaleData { Chapter = Chapter.TheGate, Stones = new() { [StoneKind.Ember] = 0 } });
+
+        Visit(tale, "Shrine of the graves").Should().BeGreaterThan(3);
+        Visit(tale, "Shrine of the graves").Should().Be(0, "a second rest is only a rest");
+    }
+
+    [Fact]
+    public void Echoes_ChangeTheFarewell_WhenAllAreHeard()
+    {
+        Story.GetFarewell(true).Lines.Count.Should().BeGreaterThan(Story.GetFarewell(false).Lines.Count);
+        Story.GetFarewell(true).End.Should().Be(TalkEnd.FreeSongs);
+    }
+
+    [Fact]
+    public void Walk_BringsNewWords()
+    {
+        var tale = new Tale(new Random(1), new TaleData { Chapter = Chapter.TheSongs, Stones = new() { [StoneKind.Ember] = 0 } });
+        var words = new HashSet<string>();
+        for (var i = 0; i < 3 * 60 * 60; i++)
+        {
+            tale.Step(new Orders(), Player.Elapsed);
+            if (tale.Subtitle is { } line)
+            {
+                words.Add(line.Text);
+            }
+        }
+
+        words.Count.Should().BeGreaterThan(9);
+    }
+
+    /// <summary>
+    /// Uses a place, reads all that is said, and counts the lines.
+    /// </summary>
+    private static int Visit(Tale tale, string name)
+    {
+        tale.Hero.Position = Landmarks.Get(name).Position + new Vector2(0, 1.5f);
+        tale.Step(new Orders(), Player.Elapsed);
+        tale.Step(new Orders(IsUsing: true), Player.Elapsed);
+        var lines = 0;
+        for (; tale.Talk is not null; lines++)
+        {
+            tale.Continue();
+        }
+
+        return lines;
     }
 
     [Fact]

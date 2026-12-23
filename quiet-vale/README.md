@@ -13,7 +13,8 @@ Together they look for the songs of the wood and of the pond, in any order, then
 - The gold mark of the compass shows the way, and the pause shows the map.
 - A shrine, under a pillar of green light, heals and saves, but the enemies come back.
   A fall brings Rowan back to the last shrine, and nothing is lost.
-- Two people of the village need help, and five echoes tell what happened.
+- Three people of the valley need help, and five echoes tell what happened.
+- A rest at a shrine is also a time to talk.
 - Each stone adds a voice to the music, and the last fight has its own piece.
 
 ## Fights

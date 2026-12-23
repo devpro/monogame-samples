@@ -159,6 +159,14 @@ public sealed class ValeHud : IDisposable
             }
         }
 
+        foreach (var grave in Landmarks.List.Where(mark => mark.Kind == LandmarkKind.Grave && tale.IsThere(mark) && Vector2.Distance(mark.Position, tale.Hero.Position) < 45))
+        {
+            if (GetX(GetAngle(grave.Position)) is { } x)
+            {
+                DrawCandle(x, 30);
+            }
+        }
+
         var (goal, targets) = tale.GetGoal();
         var lastX = float.MinValue;
         foreach (var target in targets.OrderBy(target => Vector2.Distance(target, tale.Hero.Position)))
@@ -319,6 +327,12 @@ public sealed class ValeHud : IDisposable
             DrawCrystal(left + place.X, top + place.Y);
         }
 
+        foreach (var grave in Landmarks.List.Where(mark => mark.Kind == LandmarkKind.Grave && tale.IsThere(mark)))
+        {
+            var place = ToMap(grave.Position);
+            DrawCandle(left + place.X, top + place.Y);
+        }
+
         foreach (var target in tale.GetGoal().Targets)
         {
             var place = ToMap(target);
@@ -332,6 +346,14 @@ public sealed class ValeHud : IDisposable
         var nose = hero + (new Vector2(MathF.Sin(-yaw), -MathF.Cos(-yaw)) * 9);
         _hud.Rectangle(left + hero.X - 4, top + hero.Y - 4, 8, 8, Color.White);
         _hud.Rectangle(left + nose.X - 2, top + nose.Y - 2, 4, 4, Color.White);
+    }
+
+    private void DrawCandle(float x, float y)
+    {
+        (x, y) = (MathF.Round(x), MathF.Round(y));
+        _hud.Rectangle(x - 4, y - 10, 8, 19, new Color(12, 14, 28));
+        _hud.Rectangle(x - 3, y - 2, 6, 10, s_paper);
+        _hud.Rectangle(x - 1, y - 9, 2, 6, Gold);
     }
 
     private void DrawCrystal(float x, float y)

@@ -10,6 +10,7 @@ public enum LandmarkKind
     Chest,
     Echo,
     Gate,
+    Grave,
     Well
 }
 
@@ -29,6 +30,7 @@ public static class Landmarks
     public const string WoodChest = "Wood chest";
     public const string PondChest = "Pond chest";
     public const string GraveChest = "Grave chest";
+    public const string LisGrave = "Grave of Lis";
     public const string FrostStone = "Frost";
     public const string DawnStone = "Dawn";
 
@@ -53,6 +55,7 @@ public static class Landmarks
         new(LandmarkKind.Echo, "Echo 4", new Vector2(-44, -52), 2.2f),
         new(LandmarkKind.Echo, "Echo 5", new Vector2(30, -96), 2.2f),
         new(LandmarkKind.Gate, "Gate", Valley.Gate + new Vector2(0, 2.4f), 3.2f),
+        new(LandmarkKind.Grave, LisGrave, new Vector2(-7.5f, -94.4f)),
         new(LandmarkKind.Well, "Well", Valley.Well, 4)
     ];
 
