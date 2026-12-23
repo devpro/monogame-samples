@@ -7,6 +7,7 @@ Path                | Role
 `dungeon-slime`     | Follows the official 2D tutorial, with its own `GameEngine` and content
 `rogue-3d`          | Turn-based dungeon crawler
 `car-race`          | Arcade race against three cars
+`dungeon-shooter`   | First-person shooter against skeletons, on three generated floors
 `space-shooter`     | Shooter with waves of enemies
 `tiny-civilization` | Turn-based strategy against one rival
 `shared`            | `SampleKit`: window, input, 3D shapes, animated models, text and screenshots, for every sample except `dungeon-slime`

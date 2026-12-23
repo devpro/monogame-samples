@@ -75,6 +75,31 @@ public class InputReaderTest
         _input.IsDown(Keys.Space).Should().BeFalse("a button must not stay down when the pad is lost");
     }
 
+    [Fact]
+    public void Mouse_TurnsWithoutEnd_WhenItIsHeld()
+    {
+        var position = new Point(100, 100);
+        var input = new InputReader(
+            new SampleOptions(), () => default,
+            () => new MouseState(position.X, position.Y, 0, default, default, default, default, default),
+            () => GamePadState.Default, point => position = point);
+
+        input.Update(Elapsed);
+        input.HoldMouse(new Point(640, 360));
+        for (var i = 0; i < 50; i++)
+        {
+            position += new Point(30, -4);
+            input.Update(Elapsed);
+            input.MouseMove.Should().Be(new Vector2(30, -4));
+            input.HoldMouse(new Point(640, 360));
+        }
+
+        input.HoldMouse(null);
+        position += new Point(30, 0);
+        input.Update(Elapsed);
+        input.MouseMove.Should().Be(Vector2.Zero, "the mouse is free");
+    }
+
     private static GamePadState CreateGamePad(params Buttons[] buttons)
     {
         return new GamePadState(Vector2.Zero, Vector2.Zero, 0, 0, buttons);

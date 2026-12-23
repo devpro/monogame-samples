@@ -7,7 +7,8 @@ namespace SampleKit;
 /// Reads the keyboard, the mouse and the first game pad. The buttons of the game pad act as keys, so that a game reads both at once.
 /// </summary>
 public sealed class InputReader(
-    SampleOptions options, Func<KeyboardState> readKeyboard, Func<MouseState> readMouse, Func<GamePadState> readGamePad)
+    SampleOptions options, Func<KeyboardState> readKeyboard, Func<MouseState> readMouse, Func<GamePadState> readGamePad,
+    Action<Point>? moveMouse = null)
 {
     private const float RepeatDelay = 0.25f;
     private const float RepeatInterval = 0.12f;
@@ -28,6 +29,7 @@ public sealed class InputReader(
     };
 
     private GamePadState _gamePad;
+    private Point? _mouseOrigin;
     private KeyboardState _keyboard;
     private KeyboardState _previousKeyboard;
     private MouseState _mouse;
@@ -36,7 +38,7 @@ public sealed class InputReader(
     private int _frame;
 
     public InputReader(SampleOptions options)
-        : this(options, KeyPositions.Read, Mouse.GetState, FindGamePad)
+        : this(options, KeyPositions.Read, Mouse.GetState, FindGamePad, position => Mouse.SetPosition(position.X, position.Y))
     {
     }
 
@@ -46,6 +48,23 @@ public sealed class InputReader(
     /// Gets the left stick, from -1 to 1 on each axis. A positive Y is up.
     /// </summary>
     public Vector2 Stick => _gamePad.ThumbSticks.Left;
+
+    /// <summary>
+    /// Gets the right stick, from -1 to 1 on each axis. A positive Y is up.
+    /// </summary>
+    public Vector2 RightStick => _gamePad.ThumbSticks.Right;
+
+    /// <summary>
+    /// Gets the move of the mouse in pixels, while it is held at a point.
+    /// </summary>
+    public Vector2 MouseMove { get; private set; }
+
+    public bool IsMouseDown => _mouse.LeftButton == ButtonState.Pressed;
+
+    /// <summary>
+    /// Gets the turn of the wheel since the last step. It is positive away from the user.
+    /// </summary>
+    public int WheelMove => _mouse.ScrollWheelValue - _previousMouse.ScrollWheelValue;
 
     public float LeftTrigger => _gamePad.Triggers.Left;
 
@@ -74,6 +93,24 @@ public sealed class InputReader(
         Map(Buttons.LeftThumbstickRight, Keys.Right);
     }
 
+    /// <summary>
+    /// Brings the mouse back to a point after each step, so that it can turn without end. Lets it free without a point.
+    /// </summary>
+    public void HoldMouse(Point? center)
+    {
+        if (options.IsScripted || center is not { } point)
+        {
+            _mouseOrigin = null;
+            return;
+        }
+
+        moveMouse?.Invoke(point);
+        // reads the point again, because a scaled screen can round it and the view would drift
+        var position = readMouse().Position;
+        var isRounded = Math.Abs(position.X - point.X) <= 2 && Math.Abs(position.Y - point.Y) <= 2;
+        _mouseOrigin = isRounded ? position : point;
+    }
+
     public void Update(float elapsed)
     {
         _elapsed = elapsed;
@@ -88,6 +125,7 @@ public sealed class InputReader(
             _gamePad = readGamePad();
             _keyboard = AddButtons(readKeyboard());
             _mouse = readMouse();
+            MouseMove = _mouseOrigin is { } origin ? (_mouse.Position - origin).ToVector2() : Vector2.Zero;
         }
 
         foreach (var key in _heldTimes.Keys.Where(key => !_keyboard.IsKeyDown(key)).ToList())

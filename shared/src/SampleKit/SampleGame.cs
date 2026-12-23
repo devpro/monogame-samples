@@ -53,6 +53,11 @@ public abstract class SampleGame : Game
 
     protected Hud Hud { get; private set; } = null!;
 
+    /// <summary>
+    /// Gets or sets if the mouse turns the view, in which case it is hidden and kept in the window.
+    /// </summary>
+    protected bool HoldsMouse { get; set; }
+
     protected Color Background { get; set; } = Color.Black;
 
     /// <summary>
@@ -97,6 +102,10 @@ public abstract class SampleGame : Game
             _updates++;
         }
 
+        // frees the mouse when another window is used
+        var isHeld = HoldsMouse && IsActive;
+        IsMouseVisible = !isHeld;
+        Input.HoldMouse(isHeld ? new Point(Window.ClientBounds.Width / 2, Window.ClientBounds.Height / 2) : null);
         base.Update(gameTime);
     }
 
