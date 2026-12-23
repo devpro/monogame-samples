@@ -102,6 +102,7 @@ public sealed class Rogue3DGame : SampleGame
         _level?.Draw(view, projection, _light);
         DrawItems();
         CloseStairs();
+        DrawLadder();
         GraphicsDevice.BlendState = BlendState.AlphaBlend;
         var actors = _actors.Values.Where(actor => actor.Presence > 0.02f).ToList();
         foreach (var actor in actors)
@@ -416,6 +417,21 @@ public sealed class Rogue3DGame : SampleGame
         }
     }
 
+    private void DrawLadder()
+    {
+        if (_world.Ladder is not { } tile || !_world.IsExplored(tile))
+        {
+            return;
+        }
+
+        var position = ToWorld(tile);
+        SetLight(tile, position, _light.GetStrength(tile));
+        var model = GetModel("medieval/ladder.gltf");
+        // stands behind the hero and leans away from the camera, so that it never hides a fight
+        var place = Matrix.CreateScale(2.8f) * Matrix.CreateRotationX(-0.2f) * Matrix.CreateTranslation(position + new Vector3(0, 0, -0.2f));
+        _renderer.Draw(model, model.RestMatrices, place);
+    }
+
     /// <summary>
     /// Lays a plain floor over the stairs, which open when the boss is beaten.
     /// </summary>
@@ -520,6 +536,7 @@ public sealed class Rogue3DGame : SampleGame
                 }
 
                 var color = _world.Dungeon[tile] == Tile.Stairs && _world.Boss is null ? new Color(120, 190, 200)
+                    : tile == _world.Ladder ? new Color(170, 130, 190)
                     : !_world.Items.TryGetValue(tile, out var item) ? new Color(92, 86, 100)
                     : item == Item.Potion ? new Color(90, 170, 120) : new Color(200, 165, 80);
                 Hud.Rectangle(left + (x * size), top + (y * size), size, size, color);

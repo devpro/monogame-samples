@@ -24,7 +24,9 @@ Level | Place             | Danger
 
 A slash or a spin breaks the bolts of the king.
 
-The small map shows the known rooms, the stairs in blue, the potions in green and the treasures in gold.
+A ladder goes back to the level above, which stays as the hero left it.
+
+The small map shows the known rooms, the stairs in blue, the ladder in purple, the potions in green and the treasures in gold.
 
 ## Controls
 
@@ -65,6 +67,7 @@ The models are made by [Kay Lousberg](https://www.kaylousberg.com), and are free
 
 - [KayKit Dungeon Remastered](https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0)
 - [KayKit Adventurers](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0)
+- [KayKit Medieval Hexagon Pack](https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0)
 - [KayKit Skeletons](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0)
 
 The sounds are made by [Kenney](https://kenney.nl), in [Starter Kit FPS](https://github.com/KenneyNL/Starter-Kit-FPS)

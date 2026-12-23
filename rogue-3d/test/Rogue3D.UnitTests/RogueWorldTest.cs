@@ -384,6 +384,46 @@ public class RogueWorldTest(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Ladder_GoesBackToALevel_AsItWasLeft()
+    {
+        var first = _world.Dungeon;
+        _world.Ladder.Should().BeNull();
+        WalkToTheStairs();
+        _world.Depth.Should().Be(2);
+        _world.ClearLevel();
+        var second = _world.Dungeon;
+
+        Play(default, 1);
+        _world.Depth.Should().Be(2, "the hero must leave the ladder before it works");
+        StepAsideAndBack();
+
+        _world.Depth.Should().Be(1);
+        _world.Dungeon.Should().BeSameAs(first);
+        _world.Monsters.Should().BeEmpty("the first level was cleared");
+        _world.Hero.Tile.Should().Be(first.End);
+        _world.IsExplored(first.Start).Should().BeTrue();
+        Play(default, 1);
+        _world.Depth.Should().Be(1);
+
+        StepAsideAndBack();
+
+        _world.Depth.Should().Be(2);
+        _world.Dungeon.Should().BeSameAs(second);
+        _world.Hero.Tile.Should().Be(second.Start);
+
+        void StepAsideAndBack()
+        {
+            var depth = _world.Depth;
+            var home = _world.Hero.Position;
+            Play(new Orders(Vector2.UnitX), 0.4f);
+            for (var i = 0; i < 120 && _world.Depth == depth; i++)
+            {
+                Play(new Orders((home - _world.Hero.Position) * 5), 0.01f);
+            }
+        }
+    }
+
+    [Fact]
     public void Stairs_LeadToTheAmulet()
     {
         for (var depth = 1; depth <= RogueWorld.LastDepth; depth++)

@@ -84,6 +84,8 @@ public sealed class RogueWorld
     private const float PerfectTime = 0.25f;
     private const float PerfectDelay = 0.6f;
     private const float ParryTime = 1;
+    // waits a little on the ladder, so that a fight around it does not send the hero up
+    private const float ClimbTime = 0.35f;
     private const float WaterSpeed = 0.65f;
     private const float LeapTime = 0.45f;
     private const float LeapSpeed = 11;
@@ -94,6 +96,7 @@ public sealed class RogueWorld
     private readonly Dictionary<Point, Item> _items = [];
     private readonly List<Bolt> _bolts = [];
     private readonly List<string> _messages = [];
+    private readonly Dictionary<int, SavedLevel> _levels = [];
     private readonly List<WorldEvent> _events = [];
     private int[,] _distances = new int[0, 0];
     private Point _lookTile;
@@ -105,6 +108,7 @@ public sealed class RogueWorld
     private float _shieldDownTime = PerfectDelay;
     private bool _isPerfectReady;
     private bool _isGuardBroken;
+    private float _climbTime;
     private bool[,] _visible = new bool[Dungeon.Width, Dungeon.Height];
     private bool[,] _explored = new bool[Dungeon.Width, Dungeon.Height];
 
@@ -130,6 +134,16 @@ public sealed class RogueWorld
     /// Gets the boss that keeps the way out closed, if there is one.
     /// </summary>
     public Creature? Boss => _monsters.Find(monster => monster.IsBoss);
+
+    /// <summary>
+    /// Gets the foot of the ladder to the level above, which the first level does not have.
+    /// </summary>
+    public Point? Ladder => Depth > 1 ? Dungeon.Start : null;
+
+    /// <summary>
+    /// Tells if the hero still stands where the last level left him. The way back opens after a step to the side.
+    /// </summary>
+    public bool IsArriving { get; private set; } = true;
 
     public Place Place => Place.Get(Depth);
 
@@ -210,9 +224,8 @@ public sealed class RogueWorld
         _safeTime -= elapsed;
         ActHero(orders, elapsed);
         PickUp();
-        if (Boss is null && Dungeon[Hero.Tile] == Tile.Stairs && Vector2.Distance(Hero.Position, Hero.Tile.ToVector2()) < 0.4f)
+        if (UseStairs(elapsed))
         {
-            Descend();
             return;
         }
 
@@ -604,6 +617,27 @@ public sealed class RogueWorld
         }
     }
 
+    private bool UseStairs(float elapsed)
+    {
+        var tile = Hero.Tile;
+        IsArriving &= tile == Dungeon.Start || tile == Dungeon.End;
+        var isCentered = !IsArriving && Vector2.Distance(Hero.Position, tile.ToVector2()) < 0.4f;
+        _climbTime = isCentered && tile == Ladder ? _climbTime + elapsed : 0;
+        if (_climbTime > ClimbTime)
+        {
+            Enter(Depth - 1);
+            return true;
+        }
+
+        if (isCentered && Boss is null && Dungeon[tile] == Tile.Stairs)
+        {
+            Descend();
+            return true;
+        }
+
+        return false;
+    }
+
     private void Descend()
     {
         if (Depth == LastDepth)
@@ -612,15 +646,40 @@ public sealed class RogueWorld
             return;
         }
 
-        Depth++;
-        Dungeon = GenerateLevel();
-        Hero.Position = Dungeon.Start.ToVector2();
-        _visible = new bool[Dungeon.Width, Dungeon.Height];
-        _explored = new bool[Dungeon.Width, Dungeon.Height];
+        Enter(Depth + 1);
+    }
+
+    /// <summary>
+    /// Goes to another level, and finds it as the hero left it.
+    /// </summary>
+    private void Enter(int depth)
+    {
+        _levels[Depth] = new SavedLevel(Dungeon, [.. _monsters], new Dictionary<Point, Item>(_items), _explored);
+        var isUp = depth < Depth;
+        Depth = depth;
         ClearLevel();
-        Populate();
+        _visible = new bool[Dungeon.Width, Dungeon.Height];
+        if (_levels.TryGetValue(depth, out var level))
+        {
+            (Dungeon, _explored) = (level.Dungeon, level.Explored);
+            _monsters.AddRange(level.Monsters);
+            foreach (var (tile, item) in level.Items)
+            {
+                _items[tile] = item;
+            }
+        }
+        else
+        {
+            Dungeon = GenerateLevel();
+            _explored = new bool[Dungeon.Width, Dungeon.Height];
+            Populate();
+        }
+
+        Hero.Position = (isUp ? Dungeon.End : Dungeon.Start).ToVector2();
+        IsArriving = true;
+        _climbTime = 0;
         Look();
-        Log($"The hero enters {Place.Name}");
+        Log($"The hero {(isUp ? "climbs back to" : "enters")} {Place.Name}");
     }
 
     private Dungeon GenerateLevel()
@@ -1047,3 +1106,8 @@ public sealed class RogueWorld
         }
     }
 }
+
+/// <summary>
+/// A level that the hero left, to find it again.
+/// </summary>
+internal sealed record SavedLevel(Dungeon Dungeon, IReadOnlyList<Creature> Monsters, IReadOnlyDictionary<Point, Item> Items, bool[,] Explored);

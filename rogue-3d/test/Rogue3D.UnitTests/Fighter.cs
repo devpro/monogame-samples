@@ -89,7 +89,8 @@ public sealed class Fighter(RogueWorld world, bool isCareful = true, bool hasShi
         var tile = world.Hero.Tile;
         var next = Directions.All.Select(direction => tile + direction).Where(place => _dungeon[place] != Tile.Wall)
             .OrderBy(place => world.Items.ContainsKey(place) ? -1 : _distances[place.X, place.Y]).FirstOrDefault(tile);
-        next = _distances[tile.X, tile.Y] == 0 ? tile : next;
+        // steps off the stairs first after a climb, because they only open then
+        next = _distances[tile.X, tile.Y] == 0 && !world.IsArriving ? tile : next;
         var offset = next.ToVector2() - world.Hero.Position;
         return offset.Length() > 0.01f ? Vector2.Normalize(offset) : default;
     }
