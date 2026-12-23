@@ -23,6 +23,11 @@ public enum AdventureEventKind
     Drone,
     Bought,
     LevelUp,
+    MinionDefeated,
+    BossAwake,
+    Stomp,
+    BossHit,
+    BossCalmed,
     Won
 }
 
@@ -54,6 +59,7 @@ public sealed class Adventure
     private const float TakeReach = 0.8f;
     private const int CoinsInCrate = 5;
     private const int CoinsInCreature = 4;
+    private const int CoinsInBoss = 20;
     private const int CoinsToHeal = 10;
 
     // gives the reach for each level of the magnet, where zero is no magnet
@@ -75,8 +81,9 @@ public sealed class Adventure
         _safePlace = Course.Start;
         _crates = [.. Course.Crates];
         _coins = [.. Course.Coins.Select(position => new Coin(position, Vector3.Zero, false))];
-        TotalCoins = _coins.Count + (_crates.Count * CoinsInCrate) + (Course.Creatures.Count * CoinsInCreature);
+        TotalCoins = _coins.Count + (_crates.Count * CoinsInCrate) + (Course.Creatures.Count * CoinsInCreature) + CoinsInBoss;
         Wildlife = new Wildlife(Course.Creatures.Select(item => new Creature(item.Kind, item.Home)), Report, Backpack);
+        Boss = new Boss(Course.BossHome, Wildlife, Report);
         FindSolids();
     }
 
@@ -85,6 +92,13 @@ public sealed class Adventure
     public Hero Hero { get; }
 
     public Wildlife Wildlife { get; }
+
+    public Boss Boss { get; }
+
+    /// <summary>
+    /// Tells if the hero is at the ship, which leaves only when the boss is calm.
+    /// </summary>
+    public bool IsAtShip => Hero.IsGrounded && Vector3.Distance(Hero.Position, Course.Goal) < 2.8f;
 
     public Backpack Backpack { get; }
 
@@ -181,8 +195,13 @@ public sealed class Adventure
             Hurt(source);
         }
 
+        if (Boss.Update(Hero, _solids, elapsed) is { } place)
+        {
+            Hurt(place);
+        }
+
         MoveCoins(elapsed);
-        if (!IsWon && Vector3.Distance(Hero.Position, Course.Goal) < 2.8f && Hero.IsGrounded)
+        if (!IsWon && IsAtShip && Boss.State == BossState.Calm)
         {
             IsWon = true;
             Report(AdventureEventKind.Won, Hero.Position);
@@ -203,6 +222,10 @@ public sealed class Adventure
         if (kind == AdventureEventKind.CreatureDefeated)
         {
             DropCoins(position, CoinsInCreature);
+        }
+        else if (kind == AdventureEventKind.BossCalmed)
+        {
+            DropCoins(position, CoinsInBoss);
         }
     }
 

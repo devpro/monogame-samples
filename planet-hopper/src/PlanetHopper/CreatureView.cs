@@ -85,6 +85,75 @@ public sealed class CreatureView(Shapes shapes)
         shapes.Box(blades, new Vector3(0.12f, 0.03f, 1), new Color(104, 132, 146));
     }
 
+    /// <summary>
+    /// Draws the Grandmoss. Its garden has one flower for each hit that is left, and blooms again when it is calm.
+    /// </summary>
+    public void DrawBoss(Boss boss, float time)
+    {
+        var isClosed = boss.State is BossState.Asleep or BossState.Calm;
+        var stride = boss.State == BossState.Walking ? MathF.Sin(time * 4) : 0;
+        // rises slowly and falls at once, which tells when to jump
+        var lift = boss.State == BossState.Rearing ? MathF.Pow(boss.Time / Boss.RearTime, 2) * 0.9f : 0;
+        var tilt = boss.State switch
+        {
+            BossState.Shaking => MathF.Sin(boss.Time * 14) * 0.08f,
+            BossState.Hurt => MathF.Sin(boss.Time * 6) * 0.12f * MathF.Exp(-boss.Time),
+            _ => stride * 0.05f
+        };
+        var breath = 1 + (MathF.Sin(time * (isClosed ? 1.2f : 2.4f)) * 0.015f);
+        var world = Matrix.CreateRotationY(boss.Heading) * Matrix.CreateTranslation(boss.Position);
+        var body = Matrix.CreateScale(1, breath, 1) * Matrix.CreateRotationZ(tilt) * Matrix.CreateTranslation(0, lift, 0) * world;
+
+        var foot = new Color(56, 72, 92);
+        Ball(world, new Vector3(-1.1f, 0.4f + (lift * 0.7f) + (MathF.Max(0, stride) * 0.35f), -0.5f), new Vector3(0.75f, 0.45f, 0.95f), foot, 2);
+        Ball(world, new Vector3(1.1f, 0.4f + (lift * 0.7f) + (MathF.Max(0, -stride) * 0.35f), -0.5f), new Vector3(0.75f, 0.45f, 0.95f), foot, 2);
+        Ball(body, new Vector3(0, 2.1f, 0), new Vector3(2.2f, 1.75f, 2.05f), new Color(80, 104, 126), 2);
+        Ball(body, new Vector3(0, 3, 0.2f), new Vector3(1.95f, 1.15f, 1.8f), new Color(84, 130, 98), 2);
+        // hangs a beard of moss under the eyes
+        Ball(body, new Vector3(0, 1.45f, -1.65f), new Vector3(0.95f, 0.6f, 0.5f), new Color(104, 146, 104));
+
+        for (var i = 0; i < 9; i++)
+        {
+            var angle = i * 2.4f;
+            var distance = 0.55f + (i * 0.11f);
+            var place = new Vector3(MathF.Cos(angle) * distance, 4.1f - (distance * distance * 0.35f), 0.2f + (MathF.Sin(angle) * distance));
+            Leaf(Matrix.CreateScale(2) * Matrix.CreateTranslation(place) * body, Vector3.Zero, (MathF.Sin(time + i) * 0.15f) + (i % 2 == 0 ? 0.4f : -0.4f),
+                i % 3 == 0 ? new Color(128, 162, 96) : new Color(96, 146, 100));
+        }
+
+        var flowers = boss.State == BossState.Calm ? Boss.MaxHealth : boss.Health;
+        for (var i = 0; i < flowers; i++)
+        {
+            var angle = (i * MathHelper.TwoPi / Boss.MaxHealth) + 0.5f;
+            DrawFlower(body, new Vector3(MathF.Cos(angle) * 0.7f, 4, 0.2f + (MathF.Sin(angle) * 0.7f)), time + i);
+        }
+
+        if (isClosed)
+        {
+            for (var side = -1; side <= 1; side += 2)
+            {
+                Ball(body, new Vector3(side * 0.72f, 2.35f, -1.86f), new Vector3(0.36f, 0.06f, 0.12f), s_pupil);
+            }
+        }
+        else
+        {
+            Eyes(body, 0.72f, 2.4f, -1.8f, 0.4f, boss.State != BossState.Hurt);
+        }
+    }
+
+    private void DrawFlower(Matrix body, Vector3 foot, float time)
+    {
+        var world = Matrix.CreateRotationZ(MathF.Sin(time * 1.5f) * 0.12f) * Matrix.CreateTranslation(foot) * body;
+        shapes.Box(Matrix.CreateTranslation(0, 0.25f, 0) * world, new Vector3(0.07f, 0.6f, 0.07f), new Color(104, 146, 96));
+        for (var i = 0; i < 5; i++)
+        {
+            var angle = i * MathHelper.TwoPi / 5;
+            Ball(world, new Vector3(MathF.Cos(angle) * 0.25f, 0.6f, MathF.Sin(angle) * 0.25f), new Vector3(0.2f, 0.08f, 0.2f), new Color(202, 122, 142));
+        }
+
+        Ball(world, new Vector3(0, 0.65f, 0), new Vector3(0.15f, 0.12f, 0.15f), new Color(222, 190, 110));
+    }
+
     private void DrawGrumble(Creature creature, Matrix world, float time)
     {
         var pace = creature.State == CreatureState.Angry ? 11 : 5;
@@ -138,11 +207,14 @@ public sealed class CreatureView(Shapes shapes)
         shapes.Triangle(a, Vector3.Transform(middle + new Vector3(0, 0.03f, -0.13f), world), b, new Color(color.ToVector3() * 0.8f));
     }
 
-    private void Ball(Matrix world, Vector3 center, Vector3 radius, Color color)
+    /// <summary>
+    /// Draws a ball. The detail multiplies the facets, because a big ball would look like a box.
+    /// </summary>
+    private void Ball(Matrix world, Vector3 center, Vector3 radius, Color color, int detail = 1)
     {
-        for (var ring = 0; ring < Rings; ring++)
+        for (var ring = 0; ring < Rings * detail; ring++)
         {
-            for (var side = 0; side < Sides; side++)
+            for (var side = 0; side < Sides * detail; side++)
             {
                 var (a, b) = (GetPoint(ring, side), GetPoint(ring, side + 1));
                 var (c, d) = (GetPoint(ring + 1, side + 1), GetPoint(ring + 1, side));
@@ -158,9 +230,9 @@ public sealed class CreatureView(Shapes shapes)
             return Vector3.Transform(center + (point * radius), world);
         }
 
-        static Vector3 GetPoint(int ring, int side)
+        Vector3 GetPoint(int ring, int side)
         {
-            var (tilt, turn) = (ring * MathHelper.Pi / Rings, side * MathHelper.TwoPi / Sides);
+            var (tilt, turn) = (ring * MathHelper.Pi / (Rings * detail), side * MathHelper.TwoPi / (Sides * detail));
             return new Vector3(MathF.Sin(tilt) * MathF.Cos(turn), MathF.Cos(tilt), MathF.Sin(tilt) * MathF.Sin(turn));
         }
     }

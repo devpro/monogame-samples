@@ -78,6 +78,21 @@ public sealed class HopperSounds : IDisposable
             case AdventureEventKind.Spore:
                 Play("jump", 0.2f, -0.8f);
                 break;
+            case AdventureEventKind.MinionDefeated:
+                Play("break", 0.3f, 0.5f);
+                break;
+            case AdventureEventKind.BossAwake:
+                Play("fall", 0.4f, -0.8f);
+                break;
+            case AdventureEventKind.Stomp:
+                Play("land", 0.8f, -0.9f);
+                break;
+            case AdventureEventKind.BossHit:
+                Play("break", 0.5f, -0.3f);
+                break;
+            case AdventureEventKind.BossCalmed:
+                Play("coin", 0.5f, -0.4f);
+                break;
             case AdventureEventKind.Drone:
                 Play("jump", 0.22f, 0.3f);
                 break;

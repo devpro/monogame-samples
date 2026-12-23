@@ -33,6 +33,11 @@ public sealed class Creature(CreatureKind kind, Vector3 home)
     public Vector3 Home { get; } = home;
 
     /// <summary>
+    /// Gets whether the boss has dropped it. Such a creature holds no coin, because the boss drops them without end.
+    /// </summary>
+    public bool IsMinion { get; init; }
+
+    /// <summary>
     /// Gets or sets the middle of the feet.
     /// </summary>
     public Vector3 Position { get; set; } = home;

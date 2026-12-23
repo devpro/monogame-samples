@@ -75,7 +75,7 @@ public sealed class Course
         _platforms.Add(new FallingPlatform(new Vector3(5, 6.6f, -38)));
         _platforms.Add(new FallingPlatform(new Vector3(1, 7.2f, -42.2f)));
         AddIsland(new Vector3(-4, 8, -52), "000", "000");
-        AddIsland(new Vector3(-8, 0, -88), "00100", "00000", "00000", ".000.");
+        AddIsland(new Vector3(-12, 0, -96), "0001000", "0000000", "0000000", "0000000", "0000000", "..000..");
         Decorate();
         PlaceCoins();
     }
@@ -84,7 +84,12 @@ public sealed class Course
 
     public Vector3 Start { get; } = new(0, 0, 11);
 
-    public Vector3 Goal { get; } = new(0, 1.25f, -83.6f);
+    public Vector3 Goal { get; } = new(0, 1.25f, -91.6f);
+
+    /// <summary>
+    /// Gets the place where the boss sleeps, between the edge and the ship.
+    /// </summary>
+    public Vector3 BossHome { get; } = new(0, 0, -83);
 
     /// <summary>
     /// Gets the foot of the stall, whose counter looks at +Z.
@@ -112,8 +117,8 @@ public sealed class Course
         (CreatureKind.Grumble, new Vector3(4, 0, 2)),
         (CreatureKind.Grumble, new Vector3(-3, 2, -24)), (CreatureKind.Puffcap, new Vector3(2, 4, -28)),
         (CreatureKind.Grumble, new Vector3(2.5f, 8, -50)),
-        (CreatureKind.Grumble, new Vector3(-4, 0, -77)), (CreatureKind.Grumble, new Vector3(4, 0, -78)),
-        (CreatureKind.Puffcap, new Vector3(6, 0, -81.5f))
+        (CreatureKind.Grumble, new Vector3(-8, 0, -92)), (CreatureKind.Grumble, new Vector3(8, 0, -92)),
+        (CreatureKind.Puffcap, new Vector3(-5, 0, -96))
     ];
 
     private void AddIsland(Vector3 origin, params string[] rows)
@@ -170,20 +175,20 @@ public sealed class Course
         AddProp("space/drill_structure", new Vector3(-2, 2, -28.4f), 1.3f, 1.1f, 2.6f);
         AddProp("space/spacetruck", new Vector3(6, 2, -20.3f), 3, 0.9f, 1.4f, 0.5f);
         AddProp("space/windturbine_low", new Vector3(-4.6f, 8, -52.6f), 2.2f, 0.9f, 1.4f);
-        AddProp("space/landingpad_large", new Vector3(0, 0, -83), 2.5f, 3.1f, 1.25f);
+        AddProp("space/landingpad_large", new Vector3(0, 0, -91), 2.5f, 3.1f, 1.25f);
         AddProp("space/lander_A", Goal, 2.2f, 1.2f, 2.6f);
-        AddProp("space/windturbine_tall", new Vector3(-8.6f, 0, -88.6f), 2.6f, 0.6f, 4);
-        AddProp("space/basemodule_B", new Vector3(8, 0, -88), 1.7f, 1.7f, 1.7f);
+        AddProp("space/windturbine_tall", new Vector3(-12.6f, 0, -96.6f), 2.6f, 0.6f, 4);
+        AddProp("space/basemodule_B", new Vector3(9, 0, -96), 1.7f, 1.7f, 1.7f);
         _pieces.Add(new Piece("space/lights", new Vector3(3.4f, 8, -52.8f), 1.6f));
         _pieces.Add(new Piece("space/lights", new Vector3(-3.4f, 8, -46.9f), 1.6f));
         _pieces.Add(new Piece("space/lights", new Vector3(-5, 0, -75), 1.6f));
         _pieces.Add(new Piece("space/lights", new Vector3(5, 0, -75), 1.6f));
-        _pieces.Add(new Piece("space/rock_B", new Vector3(7, 0, -80), 1.8f));
+        _pieces.Add(new Piece("space/rock_B", new Vector3(12.6f, 0, -89), 1.8f));
 
         _crates.AddRange([
             new Vector3(5, 0, 7), new Vector3(6.2f, 0, 7.4f), new Vector3(5.6f, 0, 8.6f), new Vector3(-5.6f, 2, 4),
             new Vector3(-6.4f, 2, -20.4f), new Vector3(-5, 2, -20.6f), new Vector3(9.2f, 6, -24.8f),
-            new Vector3(3.8f, 8, -48), new Vector3(-7, 0, -80), new Vector3(-6, 0, -79), new Vector3(6, 0, -84.5f)]);
+            new Vector3(3.8f, 8, -48), new Vector3(-12, 0, -92), new Vector3(-11, 0, -91), new Vector3(12, 0, -92.5f)]);
     }
 
     private void PlaceCoins()

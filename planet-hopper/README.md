@@ -1,6 +1,6 @@
 # Planet hopper
 
-![The stall of the second island](screenshot.png)
+![The Grandmoss, in front of the ship](screenshot.png)
 
 A platform game over floating islands.
 Reach the ship on the last island, and collect the coins on the way.
@@ -14,7 +14,11 @@ The hero has four hearts, and ten coins give one back.
 The stall of the second island sells a magnet, a beetle drone and one more heart.
 The magnet pulls the coins from far away, and the creatures look at the drone instead of the hero.
 A gadget grows when it is used: the bubbles become three, and the drone ends in a burst of bubbles.
-The hero keeps the gadgets for the next flight, until the game is closed.
+The coins, the hearts and the gadgets are saved for the next game.
+
+The Grandmoss, an old and huge grumble, sleeps in front of the ship.
+Its stomps send a wave to jump over, and it shakes small grumbles from its back.
+A bounce on a bubble, then a second jump, reaches the flowers on its back: the ship leaves when they are all gone.
 
 The colors stay soft, and nothing flashes.
 
@@ -37,6 +41,13 @@ Escape             | Back                 | Quit
 Many keyboards cannot send the space bar with several directions: the right click then makes the glide easier to steer.
 The keys are read by their position: on an AZERTY keyboard, run with Z, Q, S, D.
 
+## Saved game
+
+The backpack is a JSON file, and the game starts anew without it:
+
+- Windows: `%LOCALAPPDATA%\monogame-samples\planet-hopper.json`
+- Linux: `~/.local/share/monogame-samples/planet-hopper.json`
+
 ## Code
 
 File                  | Role
@@ -47,12 +58,15 @@ File                  | Role
 `Backpack.cs`         | Holds the purse, the hearts, the gadgets and the prices
 `Creature.cs`         | Describes the creatures, the bubbles, the spores and the drone
 `Wildlife.cs`         | Moves the creatures, and holds the rules of the fights
+`Boss.cs`             | Moves the Grandmoss and its waves, and holds the rules of its fight
+`SaveFile.cs`         | Keeps the backpack on the disk
 `CreatureView.cs`     | Draws the creatures, the stall and the drone with facets
 `FollowCamera.cs`     | Follows the hero, and stays out of the walls
 `HopperSounds.cs`     | Plays the sounds
 `PlanetHopperGame.cs` | Reads the keys, the mouse and the game pad, and draws
 
-In the tests, `Pilot.cs` plays the course to its end at several frame rates, which proves that every jump is possible.
+In the tests, `Pilot.cs` plays the course to its end at several frame rates, and `BossPilot.cs` calms the Grandmoss.
+This proves that every jump is possible, and that the fight can be won.
 
 ## Credits
 

@@ -22,6 +22,7 @@ public sealed class PlanetHopperGame : SampleGame
 
     private static readonly OfferKind[] s_offers = Enum.GetValues<OfferKind>();
 
+    private readonly SaveFile? _save;
     private readonly bool _isSilent;
     private readonly Dictionary<string, GltfModel> _models = [];
     private readonly List<Particle> _particles = [];
@@ -38,6 +39,7 @@ public sealed class PlanetHopperGame : SampleGame
     private bool _isShopping;
     private bool _wasStickUsed;
     private float _growTime;
+    private float _hintTime;
     private float _time;
     private float _landTime;
 
@@ -54,7 +56,9 @@ public sealed class PlanetHopperGame : SampleGame
         Input.Map(Buttons.RightShoulder, Keys.F);
         Input.Map(Buttons.LeftTrigger, Keys.R);
         Input.Map(Buttons.LeftShoulder, Keys.R);
-        _adventure = new Adventure(Random);
+        // leaves the file of the player alone in a scripted run, which must always show the same game
+        _save = options.IsScripted ? null : SaveFile.CreateDefault();
+        _adventure = new Adventure(Random, _save?.Load());
         _camera = new FollowCamera(_adventure.Hero.Position);
         PlaceSky();
     }
@@ -71,6 +75,7 @@ public sealed class PlanetHopperGame : SampleGame
 
     protected override void UnloadContent()
     {
+        _save?.Save(_adventure.Backpack);
         _sounds?.Dispose();
         _renderer.Dispose();
         base.UnloadContent();
@@ -81,6 +86,7 @@ public sealed class PlanetHopperGame : SampleGame
         _time += elapsed;
         _landTime -= elapsed;
         _growTime -= elapsed;
+        _hintTime -= elapsed;
         if (_adventure.IsWon && Input.IsPressed(Keys.Enter))
         {
             // keeps the gadgets, so that the next flight is richer
@@ -109,11 +115,17 @@ public sealed class PlanetHopperGame : SampleGame
         foreach (var item in _adventure.TakeEvents())
         {
             _sounds?.Play(item.Kind);
+            // does not wait for the end, because the window can be closed by the system
+            if (item.Kind is AdventureEventKind.Bought or AdventureEventKind.LevelUp or AdventureEventKind.BossCalmed or AdventureEventKind.Won)
+            {
+                _save?.Save(_adventure.Backpack);
+            }
+
             Show(item);
         }
 
         _camera.Update(
-            _adventure.Hero, new Vector2(-stick.X - mouse.X - keys, (stick.Y * 0.7f) - mouse.Y), _adventure.Solids, elapsed);
+            _adventure.Hero, new Vector2(-stick.X - mouse.X - keys, (stick.Y * 0.7f) - mouse.Y), _adventure.Solids, elapsed, _adventure.Boss.Bounds);
         Animate(elapsed);
         UpdateParticles(elapsed);
         _sounds?.Update(_adventure.Hero, elapsed);
@@ -164,6 +176,7 @@ public sealed class PlanetHopperGame : SampleGame
             _creatures.Draw(creature, _time + creature.Home.X);
         }
 
+        _creatures.DrawBoss(_adventure.Boss, _time);
         _creatures.DrawStall(_adventure.Course.Stall, _time);
         if (_adventure.Wildlife.Drone is { } drone)
         {
@@ -180,6 +193,11 @@ public sealed class PlanetHopperGame : SampleGame
         Hud.Text($"Found {_adventure.CoinCount}/{_adventure.TotalCoins}   Time {(int)_adventure.Time / 60}:{_adventure.Time % 60:00}", 20, 62, Color.White);
         DrawHearts();
         DrawGadgets();
+        if (_adventure.Boss.IsAwake)
+        {
+            DrawBossFlowers();
+        }
+
         var drone = _adventure.Backpack.Drone.Level == 0 ? "" : Input.HasGamePad ? "LT: drone   " : "R: drone   ";
         Hud.Text((Input.HasGamePad ? "RT: bubble   X: spin   " : "F: bubble   Left click: spin   ") + drone + "Touch a bubble to pop it",
             20, ScreenHeight - 52, new Color(210, 205, 220));
@@ -201,6 +219,15 @@ public sealed class PlanetHopperGame : SampleGame
         else if (_adventure.IsAtStall)
         {
             Hud.CenteredText($"{(Input.HasGamePad ? "X" : "E")}: look at the goods", ScreenWidth / 2f, 150, Color.White, 3);
+        }
+        else if (_hintTime > 0)
+        {
+            Hud.CenteredText(
+                "Bounce on a bubble, jump again, and land on its flowers", ScreenWidth / 2f, 110, Color.White * MathF.Min(1, _hintTime));
+        }
+        else if (_adventure.IsAtShip)
+        {
+            Hud.CenteredText("The ship cannot leave before the Grandmoss is calm", ScreenWidth / 2f, 110, Color.White);
         }
         else if (_growTime > 0)
         {
@@ -360,6 +387,19 @@ public sealed class PlanetHopperGame : SampleGame
             case AdventureEventKind.CreatureDefeated:
                 Burst(item.Position, 14, 3, 0.3f, new Color(95, 125, 110));
                 break;
+            case AdventureEventKind.BossAwake:
+                _hintTime = 6;
+                break;
+            case AdventureEventKind.Stomp:
+                Burst(item.Position + new Vector3(0, 0.3f, 0), 16, 4.5f, 0.5f, new Color(120, 100, 95));
+                break;
+            case AdventureEventKind.BossHit:
+            case AdventureEventKind.BossCalmed:
+                Burst(item.Position, 20, 3.5f, 0.3f, new Color(165, 100, 118));
+                break;
+            case AdventureEventKind.MinionDefeated:
+                Burst(item.Position, 14, 3, 0.3f, new Color(95, 125, 110));
+                break;
             case AdventureEventKind.LevelUp:
                 _growTime = 2.5f;
                 Burst(item.Position, 10, 2, 0.2f, new Color(110, 160, 150));
@@ -503,6 +543,12 @@ public sealed class PlanetHopperGame : SampleGame
             }
         }
 
+        Shapes.Disc(_adventure.Boss.Position + new Vector3(0, 0.04f, 0), 3, Color.Black * 0.5f, Color.Transparent);
+        foreach (var wave in _adventure.Boss.Waves)
+        {
+            DrawWave(wave);
+        }
+
         foreach (var bubble in _adventure.Wildlife.Bubbles)
         {
             DrawBubble(bubble.Position, 0.4f, camera);
@@ -529,6 +575,45 @@ public sealed class PlanetHopperGame : SampleGame
 
         Shapes.End();
         Shapes.BlendState = BlendState.Opaque;
+    }
+
+    private void DrawWave(Wave wave)
+    {
+        const int parts = 64;
+        var strength = 0.55f * (1 - (wave.Radius / (Wave.Reach + 1)));
+        var color = new Color(196, 178, 140) * strength;
+        for (var i = 0; i < parts; i++)
+        {
+            var (from, to) = (i * MathHelper.TwoPi / parts, (i + 1) * MathHelper.TwoPi / parts);
+            // stops at the edge of the island
+            if (_adventure.FindGround(GetPoint(from, wave.Radius, 0.05f)) is not { } ground || ground < wave.Center.Y - 0.1f)
+            {
+                continue;
+            }
+
+            var (inner, outer) = (wave.Radius - Wave.HalfWidth, wave.Radius + Wave.HalfWidth);
+            Shapes.Quad(GetPoint(from, inner, 0.06f), GetPoint(from, wave.Radius, 0.4f), GetPoint(to, wave.Radius, 0.4f), GetPoint(to, inner, 0.06f), color);
+            Shapes.Quad(GetPoint(from, outer, 0.06f), GetPoint(from, wave.Radius, 0.4f), GetPoint(to, wave.Radius, 0.4f), GetPoint(to, outer, 0.06f), color * 0.7f);
+        }
+
+        Vector3 GetPoint(float angle, float radius, float height)
+        {
+            return wave.Center + new Vector3(MathF.Cos(angle) * radius, height, MathF.Sin(angle) * radius);
+        }
+    }
+
+    private void DrawBossFlowers()
+    {
+        const int size = 26;
+        var center = ScreenWidth / 2f;
+        Hud.CenteredText("Grandmoss", center, 20, Color.White, 3);
+        for (var i = 0; i < Boss.MaxHealth; i++)
+        {
+            var x = center + ((i - ((Boss.MaxHealth - 1) / 2f)) * 40) - (size / 2f);
+            var isLeft = i < _adventure.Boss.Health;
+            Hud.Rectangle(x, 54, size, size, isLeft ? new Color(202, 122, 142) : new Color(24, 18, 34));
+            Hud.Rectangle(x + 8, 62, size - 16, size - 16, isLeft ? new Color(222, 190, 110) : new Color(40, 32, 52));
+        }
     }
 
     private void DrawBubble(Vector3 center, float radius, Matrix camera)

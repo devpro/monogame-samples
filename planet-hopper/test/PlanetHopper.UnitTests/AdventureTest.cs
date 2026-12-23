@@ -15,7 +15,7 @@ public class AdventureTest(ITestOutputHelper output)
         var (adventure, pilot, falls) = Fly(frameRate, true);
 
         output.WriteLine($"{frameRate}: {adventure.Time:0.0}s, place {pilot.Reached}, {falls} falls, "
-            + $"coins {adventure.CoinCount}, at {adventure.Hero.Position}");
+            + $"coins {adventure.CoinCount}, boss {adventure.Boss.Health}, health {adventure.Health}, at {adventure.Hero.Position}");
         adventure.IsWon.Should().BeTrue();
         falls.Should().BeLessThan(3);
     }
@@ -82,7 +82,7 @@ public class AdventureTest(ITestOutputHelper output)
     {
         var adventure = new Adventure(new Random(1));
 
-        adventure.TotalCoins.Should().Be(adventure.Coins.Count + (adventure.Crates.Count * 5) + (adventure.Wildlife.Creatures.Count * 4));
+        adventure.TotalCoins.Should().Be(adventure.Coins.Count + (adventure.Crates.Count * 5) + (adventure.Wildlife.Creatures.Count * 4) + 20);
     }
 
     private static (Adventure Adventure, Pilot Pilot, int Falls) Fly(int frameRate, bool canGlide)
@@ -90,7 +90,7 @@ public class AdventureTest(ITestOutputHelper output)
         var adventure = new Adventure(new Random(1));
         var pilot = new Pilot(adventure, canGlide);
         var falls = 0;
-        for (var i = 0; i < 90 * frameRate && !adventure.IsWon; i++)
+        for (var i = 0; i < 300 * frameRate && !adventure.IsWon; i++)
         {
             adventure.Update(pilot.Play(), 1f / frameRate);
             falls += adventure.TakeEvents().Count(item => item.Kind == AdventureEventKind.Fall);

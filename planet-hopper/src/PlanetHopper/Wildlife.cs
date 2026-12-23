@@ -82,6 +82,40 @@ public sealed class Wildlife
         return MoveSpores(hero, solids, elapsed) ?? hurt;
     }
 
+    public void AddMinion(Vector3 position, Vector3 velocity)
+    {
+        var minion = new Creature(CreatureKind.Grumble, position) { IsMinion = true, Velocity = velocity };
+        minion.Enter(CreatureState.Thrown);
+        _creatures.Add(minion);
+    }
+
+    public void RemoveMinions()
+    {
+        foreach (var minion in _creatures.Where(creature => creature.IsMinion).ToList())
+        {
+            Defeat(minion);
+        }
+    }
+
+    /// <summary>
+    /// Gives the place of the drone when it is near enough to be looked at, and counts this as a use.
+    /// </summary>
+    public Vector3? FindLure(Vector3 position, float range)
+    {
+        if (Drone is not { } drone || Vector2.Distance(Flat(position), Flat(drone.Position)) > range || MathF.Abs(position.Y - drone.Position.Y) > 3)
+        {
+            return null;
+        }
+
+        if (!drone.IsNoticed)
+        {
+            drone.IsNoticed = true;
+            Use(_backpack.Drone, drone.Position);
+        }
+
+        return drone.Position;
+    }
+
     /// <summary>
     /// Finds the height of the ground under a point. There is none over the void or inside a wall.
     /// </summary>
@@ -128,15 +162,9 @@ public sealed class Wildlife
     /// </summary>
     private Vector3? FindTarget(Creature creature, Hero hero, float range)
     {
-        if (Drone is { } drone && Sees(creature, drone.Position, range))
+        if (FindLure(creature.Position, range) is { } lure)
         {
-            if (!drone.IsNoticed)
-            {
-                drone.IsNoticed = true;
-                Use(_backpack.Drone, drone.Position);
-            }
-
-            return drone.Position;
+            return lure;
         }
 
         return Sees(creature, hero.Position, range) ? hero.Position + new Vector3(0, 0.7f, 0) : null;
@@ -364,7 +392,8 @@ public sealed class Wildlife
             {
                 _report(AdventureEventKind.Pop, creature.Center);
                 Defeat(creature);
-                if (isFromAbove)
+                // helps a hero that touches the side of the bubble in the air, because its top is hard to aim at
+                if (isTouching && !hero.IsGrounded)
                 {
                     hero.Bounce();
                 }
@@ -410,7 +439,7 @@ public sealed class Wildlife
     private void Defeat(Creature creature)
     {
         _creatures.Remove(creature);
-        _report(AdventureEventKind.CreatureDefeated, creature.Center);
+        _report(creature.IsMinion ? AdventureEventKind.MinionDefeated : AdventureEventKind.CreatureDefeated, creature.Center);
     }
 
     private void MoveBubbles(IReadOnlyList<BoundingBox> solids, float elapsed)

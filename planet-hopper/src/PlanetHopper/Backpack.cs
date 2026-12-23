@@ -8,13 +8,18 @@ public enum OfferKind
 }
 
 /// <summary>
+/// What the disk keeps of a backpack. A gadget without a use count is not bought.
+/// </summary>
+public sealed record BackpackData(int Purse, bool HasHeart, int BubbleUses, int? MagnetUses, int? DroneUses);
+
+/// <summary>
 /// A gadget, which grows when it is used. The level is zero until the hero has it.
 /// </summary>
 public sealed class Gadget(int level, int usesForSecondLevel, int usesForThirdLevel)
 {
     public const int MaxLevel = 3;
 
-    private int _uses;
+    public int Uses { get; private set; }
 
     public int Level { get; private set; } = level;
 
@@ -23,8 +28,8 @@ public sealed class Gadget(int level, int usesForSecondLevel, int usesForThirdLe
     /// </summary>
     public float Progress => Level switch
     {
-        1 => _uses / (float)usesForSecondLevel,
-        2 => (_uses - usesForSecondLevel) / (float)(usesForThirdLevel - usesForSecondLevel),
+        1 => Uses / (float)usesForSecondLevel,
+        2 => (Uses - usesForSecondLevel) / (float)(usesForThirdLevel - usesForSecondLevel),
         MaxLevel => 1,
         _ => 0
     };
@@ -32,6 +37,19 @@ public sealed class Gadget(int level, int usesForSecondLevel, int usesForThirdLe
     public void Unlock()
     {
         Level = Math.Max(Level, 1);
+    }
+
+    /// <summary>
+    /// Gives back a number of uses, with the level that they are worth.
+    /// </summary>
+    public void Restore(int uses)
+    {
+        Unlock();
+        // stops at the last level, because a damaged file can hold any number
+        for (var i = 0; i < Math.Min(uses, usesForThirdLevel); i++)
+        {
+            Use();
+        }
     }
 
     /// <summary>
@@ -44,8 +62,8 @@ public sealed class Gadget(int level, int usesForSecondLevel, int usesForThirdLe
             return false;
         }
 
-        _uses++;
-        var hasGrown = _uses >= (Level == 1 ? usesForSecondLevel : usesForThirdLevel);
+        Uses++;
+        var hasGrown = Uses >= (Level == 1 ? usesForSecondLevel : usesForThirdLevel);
         Level += hasGrown ? 1 : 0;
         return hasGrown;
     }
@@ -57,6 +75,26 @@ public sealed class Gadget(int level, int usesForSecondLevel, int usesForThirdLe
 public sealed class Backpack
 {
     public const int StartHealth = 4;
+
+    public Backpack()
+    {
+    }
+
+    public Backpack(BackpackData data)
+    {
+        Purse = Math.Max(0, data.Purse);
+        MaxHealth += data.HasHeart ? 1 : 0;
+        Bubble.Restore(data.BubbleUses);
+        if (data.MagnetUses is { } magnetUses)
+        {
+            Magnet.Restore(magnetUses);
+        }
+
+        if (data.DroneUses is { } droneUses)
+        {
+            Drone.Restore(droneUses);
+        }
+    }
 
     public int Purse { get; set; }
 
@@ -76,6 +114,12 @@ public sealed class Backpack
             OfferKind.Drone => 25,
             _ => 20
         };
+    }
+
+    public BackpackData GetData()
+    {
+        return new BackpackData(
+            Purse, IsSold(OfferKind.Heart), Bubble.Uses, Magnet.Level > 0 ? Magnet.Uses : null, Drone.Level > 0 ? Drone.Uses : null);
     }
 
     public bool IsSold(OfferKind kind)

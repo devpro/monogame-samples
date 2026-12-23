@@ -83,11 +83,20 @@ public sealed class Hero(Vector3 position)
     }
 
     /// <summary>
+    /// Moves the hero aside, as far as the walls let it.
+    /// </summary>
+    public void Shift(Vector3 move, IReadOnlyList<BoundingBox> solids)
+    {
+        MoveAside(new Vector3(move.X, 0, 0), solids);
+        MoveAside(new Vector3(0, 0, move.Z), solids);
+    }
+
+    /// <summary>
     /// Sends the hero up from a creature, and gives the second jump back.
     /// </summary>
     public void Bounce()
     {
-        _velocity.Y = 10;
+        _velocity.Y = 11;
         (_hasSecondJump, _isRising, IsGrounded) = (true, false, false);
     }
 

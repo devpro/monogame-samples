@@ -14,6 +14,8 @@ public sealed class FollowCamera
     private const float FreeTime = 1.2f;
 
     private Vector3 _focus;
+    private float _pitch = RestPitch;
+    private float _lift;
     private float _distance = Distance;
     private float _sinceTurn = FreeTime;
 
@@ -27,7 +29,10 @@ public sealed class FollowCamera
     /// </summary>
     public float Yaw { get; private set; }
 
-    public float Pitch { get; private set; } = RestPitch;
+    /// <summary>
+    /// Gets the angle of the view to the ground, with the help that passes over a giant.
+    /// </summary>
+    public float Pitch => _pitch + _lift;
 
     public Vector3 Focus => _focus;
 
@@ -47,10 +52,10 @@ public sealed class FollowCamera
         return (forward * move.Y) + (new Vector2(-forward.Y, forward.X) * move.X);
     }
 
-    public void Update(Hero hero, Vector2 turn, IReadOnlyList<BoundingBox> solids, float elapsed)
+    public void Update(Hero hero, Vector2 turn, IReadOnlyList<BoundingBox> solids, float elapsed, BoundingBox? giant = null)
     {
         Yaw = MathHelper.WrapAngle(Yaw + turn.X);
-        Pitch = MathHelper.Clamp(Pitch - turn.Y, MinPitch, MaxPitch);
+        _pitch = MathHelper.Clamp(_pitch - turn.Y, MinPitch, MaxPitch);
         _sinceTurn = turn.LengthSquared() > 0.0000001f ? 0 : _sinceTurn + elapsed;
 
         var speed = new Vector2(hero.Velocity.X, hero.Velocity.Z).Length() / Hero.Speed;
@@ -59,7 +64,7 @@ public sealed class FollowCamera
             // does not turn when the hero runs to the camera, because the view would spin
             var side = MathF.Sin(MathHelper.WrapAngle(hero.Heading - Yaw));
             Yaw = MathHelper.WrapAngle(Yaw + (side * speed * 0.9f * elapsed));
-            Pitch = MathHelper.Lerp(Pitch, RestPitch, 1 - MathF.Exp(-0.8f * elapsed));
+            _pitch = MathHelper.Lerp(_pitch, RestPitch, 1 - MathF.Exp(-0.8f * elapsed));
         }
 
         // follows a jump softly, because a view that goes up and down each time is tiring
@@ -71,6 +76,10 @@ public sealed class FollowCamera
             MathHelper.Lerp(_focus.Y, target.Y, 1 - MathF.Exp(-rise * elapsed)),
             MathHelper.Lerp(_focus.Z, target.Z, 1 - MathF.Exp(-14 * elapsed)));
 
+        // looks from above when a giant hides the hero, because a camera between them would be too near
+        var isHidden = giant is { } body && new Ray(_focus, -GetForward(_pitch)).Intersects(body) < Distance;
+        _lift = MathHelper.Lerp(_lift, isHidden ? MaxPitch - _pitch : 0, 1 - MathF.Exp(-4 * elapsed));
+
         // comes nearer at once when something is in the way, and goes back slowly
         var free = MeasureView(solids);
         _distance = free < _distance ? free : MathHelper.Lerp(_distance, free, 1 - MathF.Exp(-3 * elapsed));
@@ -78,7 +87,12 @@ public sealed class FollowCamera
 
     private Vector3 GetForward()
     {
-        return new Vector3(-MathF.Sin(Yaw) * MathF.Cos(Pitch), -MathF.Sin(Pitch), -MathF.Cos(Yaw) * MathF.Cos(Pitch));
+        return GetForward(Pitch);
+    }
+
+    private Vector3 GetForward(float pitch)
+    {
+        return new Vector3(-MathF.Sin(Yaw) * MathF.Cos(pitch), -MathF.Sin(pitch), -MathF.Cos(Yaw) * MathF.Cos(pitch));
     }
 
     private float MeasureView(IReadOnlyList<BoundingBox> solids)
