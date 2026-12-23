@@ -36,7 +36,7 @@ public sealed class InputReader(
     private int _frame;
 
     public InputReader(SampleOptions options)
-        : this(options, Keyboard.GetState, Mouse.GetState, FindGamePad)
+        : this(options, KeyPositions.Read, Mouse.GetState, FindGamePad)
     {
     }
 

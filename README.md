@@ -25,4 +25,6 @@ dotnet run --project space-shooter/src/SpaceShooter
 dotnet run --project tiny-civilization/src/TinyCivilization
 ```
 
+The letters and the digits are read by their position: WASD is ZQSD on an AZERTY keyboard.
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) to change them.
