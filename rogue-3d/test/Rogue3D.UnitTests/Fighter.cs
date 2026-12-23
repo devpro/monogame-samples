@@ -4,9 +4,9 @@ namespace Rogue3D.UnitTests;
 
 /// <summary>
 /// Plays like a careful player: hits what is near, leaves a blow that comes, and goes to the stairs.
-/// A careless one never leaves a blow.
+/// A careless one never leaves a blow, and one with a shield blocks before it leaves.
 /// </summary>
-public sealed class Fighter(RogueWorld world, bool isCareful = true)
+public sealed class Fighter(RogueWorld world, bool isCareful = true, bool hasShield = false)
 {
     private Dungeon? _dungeon;
     private int[,] _distances = new int[0, 0];
@@ -25,6 +25,11 @@ public sealed class Fighter(RogueWorld world, bool isCareful = true)
 
         if (isCareful && FindEscape(near) is { } escape)
         {
+            if (hasShield && world.Guard > 0.5f)
+            {
+                return new Orders(default, IsPotionPressed: isWeak, IsBlockHeld: true);
+            }
+
             return new Orders(escape, IsDashPressed: true, IsPotionPressed: isWeak);
         }
 
@@ -32,6 +37,11 @@ public sealed class Fighter(RogueWorld world, bool isCareful = true)
         var threat = near.Find(monster => monster.State == CreatureState.Preparing && monster.Progress > 0.5f && GetDistance(monster) < GetReach(monster));
         if (threat is not null && isCareful)
         {
+            if (hasShield && world.Guard > 0.5f)
+            {
+                return new Orders(default, IsPotionPressed: isWeak, IsBlockHeld: true);
+            }
+
             var away = Vector2.Normalize(hero.Position - threat.Position + new Vector2(0.01f, 0));
             return new Orders(away, IsDashPressed: true, IsPotionPressed: isWeak);
         }

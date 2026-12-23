@@ -50,6 +50,8 @@ public sealed class RogueSounds : IDisposable
             WorldEventKind.Blow when item.Actor.IsBoss => ("enemy_attack", 0.35f, -0.7f),
             WorldEventKind.Blow => ("enemy_attack", 0.25f, item.Actor.Kind == CreatureKind.Warrior ? -0.6f : 0),
             WorldEventKind.Cast => ("jump", 0.35f, -0.9f),
+            WorldEventKind.Block => ("land", 0.5f, 0.5f),
+            WorldEventKind.PerfectBlock => ("weapon_change", 0.5f, 0.6f),
             WorldEventKind.BoltBroken => ("enemy_hurt", 0.25f, 0.6f),
             WorldEventKind.BossAwake => ("enemy_attack", 0.45f, -0.9f),
             WorldEventKind.BossDeath => ("enemy_destroy", 0.55f, -0.8f),

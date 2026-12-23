@@ -129,6 +129,84 @@ public class RogueWorldTest(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Shield_StopsBlows_UntilItsGuardIsEmpty()
+    {
+        var warrior = Place(CreatureKind.Warrior, 1);
+        var time = 0f;
+        for (; time < 30 && _world.Hero.Health == _world.Hero.MaxHealth; time += 0.05f)
+        {
+            Play(new Orders(default, IsBlockHeld: true), 0.05f);
+        }
+
+        var kinds = _world.TakeEvents().Select(item => item.Kind).ToList();
+        kinds.Count(kind => kind == WorldEventKind.Block).Should().BeInRange(3, 5);
+        time.Should().BeLessThan(20, "a shield held for ever does not win");
+        warrior.Health.Should().Be(warrior.MaxHealth);
+    }
+
+    [Fact]
+    public void Shield_RaisedAtTheLastMoment_StunsTheAttacker()
+    {
+        var warrior = Place(CreatureKind.Warrior, 1);
+        Play(default, 0.1f);
+        while (warrior.State != CreatureState.Preparing || warrior.Progress < 0.85f)
+        {
+            Play(default, 0.01f);
+        }
+
+        Play(new Orders(default, IsBlockHeld: true), 0.3f);
+
+        warrior.State.Should().Be(CreatureState.Stunned);
+        _world.Guard.Should().Be(1);
+        _world.Hero.Health.Should().Be(_world.Hero.MaxHealth);
+    }
+
+    [Fact]
+    public void Shield_DoesNotStopABlowFromBehind()
+    {
+        Place(CreatureKind.Warrior, 1);
+        Place(CreatureKind.Warrior, -1);
+
+        for (var i = 0; i < 40; i++)
+        {
+            Play(new Orders(default, IsBlockHeld: true), 0.05f);
+        }
+
+        _world.Hero.Health.Should().BeLessThan(_world.Hero.MaxHealth);
+    }
+
+    [Fact]
+    public void HeldSlash_LetsTheShieldPass_AndADashLeavesIt()
+    {
+        Play(new Orders(default, IsSlashHeld: true, IsBlockHeld: true), 0.05f);
+        _world.Hero.State.Should().Be(CreatureState.Blocking);
+
+        Play(new Orders(Vector2.UnitX, IsDashPressed: true, IsBlockHeld: true), 0.05f);
+
+        _world.Hero.State.Should().Be(CreatureState.Dashing);
+    }
+
+    [Fact]
+    public void Dungeon_CanBeWon_WithTheShield()
+    {
+        var wins = 0;
+        for (var seed = 0; seed < 10; seed++)
+        {
+            var world = new RogueWorld(new Random(seed));
+            var fighter = new Fighter(world, hasShield: true);
+            for (var i = 0; i < 900 * 60 && world.Status == GameStatus.Playing; i++)
+            {
+                world.Update(fighter.Play(), 1 / 60f);
+            }
+
+            wins += world.Status == GameStatus.Won ? 1 : 0;
+        }
+
+        output.WriteLine($"{wins} wins of 10 with the shield");
+        wins.Should().BeGreaterThanOrEqualTo(6);
+    }
+
+    [Fact]
     public void Slash_StopsTheAttackOfALightMonster()
     {
         var rogue = Place(CreatureKind.Rogue, 1);
@@ -344,13 +422,13 @@ public class RogueWorldTest(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Presses the keys in the first step only, and holds the direction.
+    /// Presses the keys in the first step only, and holds the direction and the shield.
     /// </summary>
     private void Play(Orders orders, float time)
     {
         for (var i = 0; i < time * 60; i++)
         {
-            _world.Update(i == 0 ? orders : new Orders(orders.Move), 1 / 60f);
+            _world.Update(i == 0 ? orders : new Orders(orders.Move, IsBlockHeld: orders.IsBlockHeld), 1 / 60f);
         }
     }
 }

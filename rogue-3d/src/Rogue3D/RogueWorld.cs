@@ -31,7 +31,9 @@ public enum WorldEventKind
     BossAwake,
     BossDeath,
     Cast,
-    BoltBroken
+    BoltBroken,
+    Block,
+    PerfectBlock
 }
 
 /// <summary>
@@ -44,7 +46,7 @@ public readonly record struct WorldEvent(WorldEventKind Kind, Creature Actor, Cr
 /// </summary>
 public readonly record struct Orders(
     Vector2 Move, bool IsSlashPressed = false, bool IsSpinPressed = false, bool IsDashPressed = false, bool IsPotionPressed = false,
-    bool IsSlashHeld = false);
+    bool IsSlashHeld = false, bool IsBlockHeld = false);
 
 /// <summary>
 /// Holds the rules of the fights. The hero and the monsters act at the same time.
@@ -73,6 +75,15 @@ public sealed class RogueWorld
     private const float WishTime = 0.2f;
     private const float SafeTime = 0.7f;
     private const float AlertTime = 5;
+    private const float BlockSpeed = 0.4f;
+    private const float BlockCost = 0.3f;
+    private const float BossBlockCost = 0.45f;
+    private const float GuardGain = 0.3f;
+    // is the part of the guard that a broken shield needs before it is raised again
+    private const float GuardMinimum = 0.9f;
+    private const float PerfectTime = 0.25f;
+    private const float PerfectDelay = 0.6f;
+    private const float ParryTime = 1;
     private const float WaterSpeed = 0.65f;
     private const float LeapTime = 0.45f;
     private const float LeapSpeed = 11;
@@ -91,6 +102,9 @@ public sealed class RogueWorld
     private float _spinDelay;
     private float _dashDelay;
     private float _safeTime;
+    private float _shieldDownTime = PerfectDelay;
+    private bool _isPerfectReady;
+    private bool _isGuardBroken;
     private bool[,] _visible = new bool[Dungeon.Width, Dungeon.Height];
     private bool[,] _explored = new bool[Dungeon.Width, Dungeon.Height];
 
@@ -141,6 +155,11 @@ public sealed class RogueWorld
     /// Gets how ready the spin is, from 0 to 1.
     /// </summary>
     public float SpinCharge => 1 - MathHelper.Clamp(_spinDelay / SpinDelay, 0, 1);
+
+    /// <summary>
+    /// Gets how many blows the shield can still stop, from 0 to 1.
+    /// </summary>
+    public float Guard { get; private set; } = 1;
 
     public bool IsVisible(Point position)
     {
@@ -240,6 +259,7 @@ public sealed class RogueWorld
             Hero.Enter(CreatureState.Ready, 0);
         }
 
+        UpdateGuard(orders, elapsed);
         var move = orders.Move.Length() > 1 ? Vector2.Normalize(orders.Move) : orders.Move;
         // turns only between two moves, so that a blow goes where it was aimed
         if (Hero.State == CreatureState.Ready && move.Length() > 0.1f)
@@ -248,9 +268,15 @@ public sealed class RogueWorld
         }
 
         // lets a dash stop a blow, because a player who sees an attack must be able to leave
-        if (_wishTime > 0 && (Hero.State == CreatureState.Ready || (_wish == CreatureState.Dashing && Hero.State != CreatureState.Dashing)))
+        if (_wishTime > 0 && (Hero.State is CreatureState.Ready or CreatureState.Blocking || (_wish == CreatureState.Dashing && Hero.State != CreatureState.Dashing)))
         {
             Start(_wish, move);
+        }
+        else if (orders.IsBlockHeld && !_isGuardBroken && CanRaiseShield())
+        {
+            // needs a real press for a perfect block, because quick presses would stop every blow for free
+            _isPerfectReady = _shieldDownTime > PerfectDelay;
+            Hero.Enter(CreatureState.Blocking, float.PositiveInfinity);
         }
         else if (orders.IsSlashHeld && Hero.State == CreatureState.Ready)
         {
@@ -258,8 +284,14 @@ public sealed class RogueWorld
             Start(CreatureState.Slashing, move);
         }
 
+        if (Hero.State == CreatureState.Blocking)
+        {
+            FaceDanger(move);
+        }
+
         var speed = Hero.State switch
         {
+            CreatureState.Blocking => move * HeroSpeed * BlockSpeed,
             CreatureState.Dashing => Hero.Facing * DashSpeed,
             CreatureState.Slashing => move * HeroSpeed * 0.45f,
             CreatureState.Spinning => move * HeroSpeed * 0.8f,
@@ -269,6 +301,51 @@ public sealed class RogueWorld
         Slide(Hero, (speed + Hero.Push) * elapsed);
         Hero.Push *= MathF.Exp(-9 * elapsed);
         StrikeAround();
+    }
+
+    private void UpdateGuard(Orders orders, float elapsed)
+    {
+        if (Hero.State == CreatureState.Blocking && (!orders.IsBlockHeld || _isGuardBroken))
+        {
+            Hero.Enter(CreatureState.Ready, 0);
+        }
+
+        if (Hero.State == CreatureState.Blocking)
+        {
+            _shieldDownTime = 0;
+            return;
+        }
+
+        _shieldDownTime += elapsed;
+        Guard = MathF.Min(1, Guard + (GuardGain * elapsed));
+        _isGuardBroken &= Guard < GuardMinimum;
+    }
+
+    /// <summary>
+    /// Tells if the shield can come up, also at the end of a blow that already struck.
+    /// </summary>
+    private bool CanRaiseShield()
+    {
+        return Hero.State == CreatureState.Ready || (Hero.State is CreatureState.Slashing or CreatureState.Spinning && Hero.HasStruck);
+    }
+
+    /// <summary>
+    /// Turns the shield to the nearest danger, because the player steps back while the hero looks ahead.
+    /// </summary>
+    private void FaceDanger(Vector2 move)
+    {
+        var danger = _monsters.Where(monster => Vector2.Distance(monster.Position, Hero.Position) < (monster.IsBoss ? 9 : 3.5f)
+                && Dungeon.HasLineOfSight(Hero.Tile, monster.Tile))
+            .OrderBy(monster => monster.State == CreatureState.Preparing ? 0 : 1)
+            .ThenBy(monster => Vector2.Distance(monster.Position, Hero.Position)).FirstOrDefault();
+        if (danger is not null)
+        {
+            Hero.Facing = GetDirection(Hero, danger);
+        }
+        else if (move.Length() > 0.1f)
+        {
+            Hero.Facing = Vector2.Normalize(move);
+        }
     }
 
     private void ReadWish(Orders orders, float elapsed)
@@ -577,8 +654,9 @@ public sealed class RogueWorld
         switch (monster.State)
         {
             case CreatureState.Preparing when isOver:
-                Blow(monster);
                 monster.Enter(CreatureState.Recovering, monster.Style.RecoverTime);
+                // comes last, because a perfect block stuns the monster
+                Blow(monster);
                 break;
             case CreatureState.Recovering or CreatureState.Stunned when isOver:
                 monster.Enter(CreatureState.Ready, 0);
@@ -605,6 +683,11 @@ public sealed class RogueWorld
             return;
         }
 
+        if (Block(attacker, direction))
+        {
+            return;
+        }
+
         // gives the hero time to leave, so that a group cannot kill in one moment
         _safeTime = SafeTime;
         Hero.Health -= RollDamage(attacker);
@@ -614,6 +697,39 @@ public sealed class RogueWorld
         {
             Log($"{attacker.Name} kills the hero");
         }
+    }
+
+    /// <summary>
+    /// Stops a blow from the front with the shield. A shield raised at the last moment costs nothing and stuns the attacker.
+    /// </summary>
+    private bool Block(Creature attacker, Vector2 direction)
+    {
+        if (Hero.State != CreatureState.Blocking || Vector2.Dot(Hero.Facing, -direction) < 0.1f)
+        {
+            return false;
+        }
+
+        var isPerfect = _isPerfectReady && Hero.StateTime < PerfectTime;
+        Report(isPerfect ? WorldEventKind.PerfectBlock : WorldEventKind.Block, Hero, attacker);
+        if (isPerfect)
+        {
+            if (!attacker.IsBoss)
+            {
+                attacker.Enter(CreatureState.Stunned, ParryTime);
+            }
+
+            return true;
+        }
+
+        Hero.Push = direction * 1.5f;
+        Guard -= attacker.IsBoss ? BossBlockCost : BlockCost;
+        if (Guard <= 0)
+        {
+            (Guard, _isGuardBroken) = (0, true);
+            Log("The shield is down for a moment");
+        }
+
+        return true;
     }
 
     private void ActBoss(Creature boss, float elapsed)

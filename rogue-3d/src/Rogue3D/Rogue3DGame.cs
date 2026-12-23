@@ -35,6 +35,7 @@ public sealed class Rogue3DGame : SampleGame
         Input.Map(Buttons.X, Keys.E);
         Input.Map(Buttons.B, Keys.LeftShift);
         Input.Map(Buttons.Y, Keys.F);
+        Input.Map(Buttons.LeftShoulder, Keys.LeftControl);
         Background = new Color(8, 8, 14);
         _world = new RogueWorld(Random);
         _torches = new Torches(_world.Dungeon, _world.Place);
@@ -140,7 +141,8 @@ public sealed class Rogue3DGame : SampleGame
         var hero = _world.Hero;
         Hud.Bar(20, 20, 260, 22, hero.Health / (float)hero.MaxHealth, Color.Firebrick);
         Hud.Text($"HP {Math.Max(0, hero.Health)}/{hero.MaxHealth}", 28, 24, Color.White);
-        Hud.Bar(20, 48, 260, 6, _world.SpinCharge, _world.SpinCharge < 1 ? new Color(80, 100, 120) : new Color(130, 170, 190));
+        Hud.Bar(154, 48, 126, 6, _world.Guard, new Color(184, 164, 120));
+        Hud.Bar(20, 48, 126, 6, _world.SpinCharge, _world.SpinCharge < 1 ? new Color(80, 100, 120) : new Color(130, 170, 190));
         Hud.Bar(20, 58, 260, 6, _world.Experience / (float)_world.NextLevelExperience, Color.MediumPurple);
         Hud.Text($"Level {_world.Level}   Attack {hero.Attack}", 20, 72, Color.White);
         Hud.Text($"Potions {_world.Potions}   Gold {_world.Gold}", 20, 96, Color.Gold);
@@ -154,8 +156,8 @@ public sealed class Rogue3DGame : SampleGame
         }
 
         Hud.Text(Input.HasGamePad
-            ? "Left stick: move   A: slash   X: spin   B: dash   Y: potion   Back: quit"
-            : "Space, left click: slash   E, right click: spin   Shift: dash   F: potion   Esc: quit", 20, ScreenHeight - 28, Color.SlateGray);
+            ? "Left stick: move   A: slash   LB: block   X: spin   B: dash   Y: potion   Back: quit"
+            : "Space, left click: slash   Ctrl: block   E, right click: spin   Shift: dash   F: potion   Esc: quit", 20, ScreenHeight - 28, Color.SlateGray);
         if (_world.Status == GameStatus.Playing)
         {
             DrawArrival();
@@ -207,7 +209,8 @@ public sealed class Rogue3DGame : SampleGame
             Input.IsPressed(Keys.E) || Input.IsRightClicked,
             Input.IsPressed(Keys.LeftShift, Keys.RightShift),
             Input.IsPressed(Keys.F),
-            Input.IsDown(Keys.Space) || Input.IsMouseDown);
+            Input.IsDown(Keys.Space) || Input.IsMouseDown,
+            Input.IsDown(Keys.LeftControl, Keys.RightControl));
     }
 
     private void Show(WorldEvent item)
@@ -224,6 +227,13 @@ public sealed class Rogue3DGame : SampleGame
                 break;
             case WorldEventKind.Dash:
                 actor.Dash();
+                break;
+            case WorldEventKind.Block:
+                actor.Block();
+                break;
+            case WorldEventKind.PerfectBlock:
+                actor.Block();
+                GetActor(item.Target!).Suffer();
                 break;
             case WorldEventKind.Prepare:
                 actor.Prepare();

@@ -19,6 +19,7 @@ public sealed class Actor
     private readonly int _head;
     private float _deathTime;
     private bool _isActing;
+    private bool _isBlocking;
 
     public Actor(Creature creature, GltfModel model, GltfModel? weapon, float scale)
     {
@@ -69,6 +70,11 @@ public sealed class Actor
         Act("Dodge_Forward", 1.6f);
     }
 
+    public void Block()
+    {
+        Act("Block_Hit", 1.5f);
+    }
+
     /// <summary>
     /// Raises the weapon at a speed that makes the blow land when the rules say so.
     /// </summary>
@@ -114,8 +120,15 @@ public sealed class Actor
     {
         Presence = MathHelper.Lerp(Presence, isVisible ? 1 : 0, 1 - MathF.Exp((isVisible ? -10 : -3) * elapsed));
         _deathTime += IsDead ? elapsed : 0;
-        _isActing &= !_animator.IsFinished;
-        if (!_isActing && !IsDead)
+        var isBlocking = Creature.State == CreatureState.Blocking;
+        // cuts the end of a slash, because the shield is already up in the rules
+        _isActing &= !_animator.IsFinished && (_isBlocking || !isBlocking);
+        _isBlocking = isBlocking;
+        if (!_isActing && !IsDead && isBlocking)
+        {
+            _animator.Play("Blocking", true);
+        }
+        else if (!_isActing && !IsDead)
         {
             _animator.Play(Creature.IsMoving ? "Running_A" : "Idle", true, Creature.IsMoving ? 1.25f : 1);
         }

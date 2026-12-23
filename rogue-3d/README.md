@@ -9,6 +9,8 @@ A skeleton raises its weapon before it strikes.
 A slash hits the skeletons ahead and stops their attack, except for the warriors.
 A spin hits every skeleton around, even a warrior, then needs a moment.
 A dash goes through a blow without harm.
+The shield stops the blows and the bolts from the front, until its guard is empty.
+A shield raised just before a blow costs nothing, and stuns the skeleton.
 
 Each level is another place, and three of them have a boss that keeps the way out closed:
 
@@ -31,6 +33,7 @@ Key               | Xbox game pad        | Action
 Arrows or WASD    | Left stick           | Move
 Space, left click | A                    | Slash, again and again while it is held
 E, right click    | X                    | Spin
+Ctrl              | Left shoulder        | Block while it is held
 Shift             | B                    | Dash
 F                 | Y                    | Drink a potion
 Enter             | Start                | Start again, once the game is over

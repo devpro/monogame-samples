@@ -20,6 +20,7 @@ public enum CreatureState
     Slashing,
     Spinning,
     Dashing,
+    Blocking,
     Recovering,
     Stunned
 }
