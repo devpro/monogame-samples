@@ -11,6 +11,10 @@
     <Project Path="car-race/src/CarRace/CarRace.csproj" />
     <Project Path="car-race/test/CarRace.UnitTests/CarRace.UnitTests.csproj" />
   </Folder>
+  <Folder Name="/comet-karts/">
+    <Project Path="comet-karts/src/CometKarts/CometKarts.csproj" />
+    <Project Path="comet-karts/test/CometKarts.UnitTests/CometKarts.UnitTests.csproj" />
+  </Folder>
   <Folder Name="/dungeon-shooter/">
     <Project Path="dungeon-shooter/src/DungeonShooter/DungeonShooter.csproj" />
     <Project Path="dungeon-shooter/test/DungeonShooter.UnitTests/DungeonShooter.UnitTests.csproj" />

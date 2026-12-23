@@ -7,6 +7,7 @@ Path                | Role
 `dungeon-slime`     | Follows the official 2D tutorial, with its own `GameEngine` and content
 `rogue-3d`          | Action dungeon crawler
 `car-race`          | Arcade race against three cars
+`comet-karts`       | Kart race with items, in three worlds
 `dungeon-shooter`   | First-person shooter against skeletons, on three generated floors
 `planet-hopper`     | Third-person platform game over floating islands
 `space-shooter`     | Shooter with waves of enemies
