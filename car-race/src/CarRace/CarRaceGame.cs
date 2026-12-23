@@ -32,6 +32,8 @@ public sealed class CarRaceGame : SampleGame
         : base("Car race", options)
     {
         Background = new Color(150, 200, 235);
+        Input.Map(Buttons.A, Keys.Up);
+        Input.Map(Buttons.B, Keys.Down);
         _isSilent = options.IsScripted;
         _race = new Race(Random);
         PlaceScenery();
@@ -68,8 +70,8 @@ public sealed class CarRaceGame : SampleGame
             _camera = GetCameraTarget();
         }
 
-        var throttle = (Input.IsDown(Keys.Up, Keys.W) ? 1 : 0) - (Input.IsDown(Keys.Down, Keys.S, Keys.Space) ? 1 : 0);
-        var steering = (Input.IsDown(Keys.Right, Keys.D) ? 1 : 0) - (Input.IsDown(Keys.Left, Keys.A) ? 1 : 0);
+        var throttle = Input.RightTrigger - Input.LeftTrigger + (Input.IsDown(Keys.Up, Keys.W) ? 1 : 0) - (Input.IsDown(Keys.Down, Keys.S, Keys.Space) ? 1 : 0);
+        var steering = Input.Stick.X + (Input.IsDown(Keys.Right, Keys.D) ? 1 : 0) - (Input.IsDown(Keys.Left, Keys.A) ? 1 : 0);
         _race.Update(new Controls(throttle, steering), elapsed);
         _sounds?.Update(_race.Player.Car, throttle, _race.PlayerImpact, elapsed);
         UpdateEffects(elapsed);
@@ -141,12 +143,14 @@ public sealed class CarRaceGame : SampleGame
 
         var speed = $"{Math.Abs(player.Car.Speed) * 4:0} km/h";
         Hud.Text(speed, ScreenWidth - Hud.Measure(speed, 4) - 24, ScreenHeight - 56, Color.White, 4);
-        Hud.Text("Up: accelerate   Down: brake   Left, right: steer   Esc: quit", 20, ScreenHeight - 28, Color.White);
+        Hud.Text(Input.HasGamePad
+            ? "Right trigger: accelerate   Left trigger: brake   Left stick: steer   Back: quit"
+            : "Up: accelerate   Down: brake   Left, right: steer   Esc: quit", 20, ScreenHeight - 28, Color.White);
         DrawMap();
 
         if (_race.IsFinished)
         {
-            Hud.Banner($"Position {_race.PlayerRank}", $"Best lap {FormatTime(player.BestLap ?? 0)}. Press Enter to race again", Color.Gold);
+            Hud.Banner($"Position {_race.PlayerRank}", $"Best lap {FormatTime(player.BestLap ?? 0)}. Press {StartName} to race again", Color.Gold);
         }
         else if (_race.Countdown > 0)
         {

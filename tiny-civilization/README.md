@@ -16,17 +16,17 @@ The winner takes every enemy city, or has the best score after 100 turns.
 
 ## Controls
 
-Key            | Action
----------------|---------------------------------------------
-Arrows or WASD | Move the unit
-F              | Found a city
-Tab or Space   | Select the next unit
-C              | Select the next city
-1 or 2         | Train a warrior or a settler in the city
-Left click     | Select a unit or a city
-Enter          | End the turn
-F11            | Switch to full screen and back
-Escape         | Quit
+Key            | Xbox game pad        | Action
+---------------|----------------------|-----------------------------------------
+Arrows or WASD | Left stick           | Move the unit
+F              | X                    | Found a city
+Tab or Space   | A                    | Select the next unit
+C              | Y                    | Select the next city
+1 or 2         | LB or RB             | Train a warrior or a settler in the city
+Left click     |                      | Select a unit or a city
+Enter          | Start                | End the turn
+F11            | Right stick, pressed | Switch to full screen and back
+Escape         | Back                 | Quit
 
 ## Code
 

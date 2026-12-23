@@ -21,6 +21,7 @@
   </Folder>
   <Folder Name="/shared/">
     <Project Path="shared/src/SampleKit/SampleKit.csproj" />
+    <Project Path="shared/test/SampleKit.UnitTests/SampleKit.UnitTests.csproj" />
   </Folder>
   <Folder Name="/space-shooter/">
     <Project Path="space-shooter/src/SpaceShooter/SpaceShooter.csproj" />

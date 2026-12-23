@@ -17,6 +17,8 @@ public sealed class SpaceShooterGame : SampleGame
     public SpaceShooterGame(SampleOptions options)
         : base("Space shooter", options)
     {
+        Input.Map(Buttons.A, Keys.Space);
+        Input.Map(Buttons.RightTrigger, Keys.Space);
         Background = new Color(4, 5, 16);
         _battle = new Battle(Random);
         _stars = [.. Enumerable.Range(0, StarCount).Select(_ => CreateStar(-200 + (Random.NextSingle() * 210)))];
@@ -33,7 +35,7 @@ public sealed class SpaceShooterGame : SampleGame
         var move = new Vector2(
             (Input.IsDown(Keys.Right, Keys.D) ? 1 : 0) - (Input.IsDown(Keys.Left, Keys.A) ? 1 : 0),
             (Input.IsDown(Keys.Up, Keys.W) ? 1 : 0) - (Input.IsDown(Keys.Down, Keys.S) ? 1 : 0));
-        _battle.Update(move, Input.IsDown(Keys.Space), elapsed);
+        _battle.Update(move + Input.Stick, Input.IsDown(Keys.Space), elapsed);
         _bestScore = Math.Max(_bestScore, _battle.Score);
 
         foreach (var explosion in _battle.TakeExplosions())
@@ -123,10 +125,12 @@ public sealed class SpaceShooterGame : SampleGame
             Hud.Rectangle(20 + (i * 34), 98, 28, 6, i < _battle.Weapon ? Color.Gold : Color.DarkSlateGray);
         }
 
-        Hud.Text("Arrows: move   Space: fire   Green: repair   Gold: weapon   Esc: quit", 20, ScreenHeight - 28, Color.SlateGray);
+        Hud.Text(Input.HasGamePad
+            ? "Left stick: move   A: fire   Green: repair   Gold: weapon   Back: quit"
+            : "Arrows: move   Space: fire   Green: repair   Gold: weapon   Esc: quit", 20, ScreenHeight - 28, Color.SlateGray);
         if (_battle.IsOver)
         {
-            Hud.Banner("The ship is lost", $"Score {_battle.Score}, wave {_battle.Wave}. Press Enter to try again", Color.OrangeRed);
+            Hud.Banner("The ship is lost", $"Score {_battle.Score}, wave {_battle.Wave}. Press {StartName} to try again", Color.OrangeRed);
         }
     }
 

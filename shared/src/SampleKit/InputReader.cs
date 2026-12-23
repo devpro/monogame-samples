@@ -3,12 +3,31 @@ using Microsoft.Xna.Framework.Input;
 
 namespace SampleKit;
 
-public sealed class InputReader(SampleOptions options)
+/// <summary>
+/// Reads the keyboard, the mouse and the first game pad. The buttons of the game pad act as keys, so that a game reads both at once.
+/// </summary>
+public sealed class InputReader(
+    SampleOptions options, Func<KeyboardState> readKeyboard, Func<MouseState> readMouse, Func<GamePadState> readGamePad)
 {
     private const float RepeatDelay = 0.25f;
     private const float RepeatInterval = 0.12f;
 
+    // is high enough to ignore a stick that is pushed a little to the side
+    private const float StickThreshold = 0.5f;
+
     private readonly Dictionary<Keys, float> _heldTimes = [];
+    private readonly Dictionary<Buttons, Keys> _buttons = new()
+    {
+        [Buttons.Start] = Keys.Enter,
+        [Buttons.Back] = Keys.Escape,
+        [Buttons.RightStick] = Keys.F11,
+        [Buttons.DPadUp] = Keys.Up,
+        [Buttons.DPadDown] = Keys.Down,
+        [Buttons.DPadLeft] = Keys.Left,
+        [Buttons.DPadRight] = Keys.Right
+    };
+
+    private GamePadState _gamePad;
     private KeyboardState _keyboard;
     private KeyboardState _previousKeyboard;
     private MouseState _mouse;
@@ -16,9 +35,44 @@ public sealed class InputReader(SampleOptions options)
     private float _elapsed;
     private int _frame;
 
+    public InputReader(SampleOptions options)
+        : this(options, Keyboard.GetState, Mouse.GetState, FindGamePad)
+    {
+    }
+
+    public bool HasGamePad => _gamePad.IsConnected;
+
+    /// <summary>
+    /// Gets the left stick, from -1 to 1 on each axis. A positive Y is up.
+    /// </summary>
+    public Vector2 Stick => _gamePad.ThumbSticks.Left;
+
+    public float LeftTrigger => _gamePad.Triggers.Left;
+
+    public float RightTrigger => _gamePad.Triggers.Right;
+
     public Point MousePosition => _mouse.Position;
 
     public bool IsClicked => _mouse.LeftButton == ButtonState.Pressed && _previousMouse.LeftButton == ButtonState.Released;
+
+    /// <summary>
+    /// Makes a button of the game pad act as a key.
+    /// </summary>
+    public void Map(Buttons button, Keys key)
+    {
+        _buttons[button] = key;
+    }
+
+    /// <summary>
+    /// Makes the left stick act as the arrows, for a game that moves by whole tiles.
+    /// </summary>
+    public void MapStickToArrows()
+    {
+        Map(Buttons.LeftThumbstickUp, Keys.Up);
+        Map(Buttons.LeftThumbstickDown, Keys.Down);
+        Map(Buttons.LeftThumbstickLeft, Keys.Left);
+        Map(Buttons.LeftThumbstickRight, Keys.Right);
+    }
 
     public void Update(float elapsed)
     {
@@ -31,8 +85,9 @@ public sealed class InputReader(SampleOptions options)
         }
         else
         {
-            _keyboard = Keyboard.GetState();
-            _mouse = Mouse.GetState();
+            _gamePad = readGamePad();
+            _keyboard = AddButtons(readKeyboard());
+            _mouse = readMouse();
         }
 
         foreach (var key in _heldTimes.Keys.Where(key => !_keyboard.IsKeyDown(key)).ToList())
@@ -99,6 +154,46 @@ public sealed class InputReader(SampleOptions options)
     private static int CountRepeats(float time)
     {
         return time < RepeatDelay ? 0 : 1 + (int)((time - RepeatDelay) / RepeatInterval);
+    }
+
+    /// <summary>
+    /// Finds the first game pad that is connected, because one that is plugged in again may get another number.
+    /// </summary>
+    private static GamePadState FindGamePad()
+    {
+        for (var i = 0; i < GamePad.MaximumGamePadCount; i++)
+        {
+            var state = GamePad.GetState(i);
+            if (state.IsConnected)
+            {
+                return state;
+            }
+        }
+
+        return GamePadState.Default;
+    }
+
+    private KeyboardState AddButtons(KeyboardState keyboard)
+    {
+        if (!_gamePad.IsConnected)
+        {
+            return keyboard;
+        }
+
+        var keys = _buttons.Where(entry => IsButtonDown(entry.Key)).Select(entry => entry.Value);
+        return new KeyboardState([.. keyboard.GetPressedKeys(), .. keys]);
+    }
+
+    private bool IsButtonDown(Buttons button)
+    {
+        return button switch
+        {
+            Buttons.LeftThumbstickUp => Stick.Y > StickThreshold,
+            Buttons.LeftThumbstickDown => Stick.Y < -StickThreshold,
+            Buttons.LeftThumbstickLeft => Stick.X < -StickThreshold,
+            Buttons.LeftThumbstickRight => Stick.X > StickThreshold,
+            _ => _gamePad.IsButtonDown(button)
+        };
     }
 
     private KeyboardState ReadScript()

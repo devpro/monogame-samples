@@ -7,13 +7,13 @@ A green bonus repairs the shield, and a gold one adds a gun.
 
 ## Controls
 
-Key            | Action
----------------|------------------------------------
-Arrows or WASD | Move
-Space          | Fire
-Enter          | Start again, once the ship is lost
-F11            | Switch to full screen and back
-Escape         | Quit
+Key            | Xbox game pad        | Action
+---------------|----------------------|-----------------------------------
+Arrows or WASD | Left stick           | Move
+Space          | A or right trigger   | Fire
+Enter          | Start                | Start again, once the ship is lost
+F11            | Right stick, pressed | Switch to full screen and back
+Escape         | Back                 | Quit
 
 ## Code
 

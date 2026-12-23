@@ -26,6 +26,9 @@ public sealed class Rogue3DGame : SampleGame
     public Rogue3DGame(SampleOptions options)
         : base("Rogue 3D", options)
     {
+        Input.MapStickToArrows();
+        Input.Map(Buttons.A, Keys.Space);
+        Input.Map(Buttons.X, Keys.P);
         Background = new Color(8, 8, 14);
         _world = new RogueWorld(Random);
         _torches = new Torches(_world.Dungeon);
@@ -122,14 +125,16 @@ public sealed class Rogue3DGame : SampleGame
             Hud.Text(_world.Messages[i], 20, ScreenHeight - 150 + (i * 22), isLast ? Color.White : Color.Gray);
         }
 
-        Hud.Text("Arrows: move and attack   Space: wait   P: potion   Esc: quit", 20, ScreenHeight - 28, Color.SlateGray);
+        Hud.Text(Input.HasGamePad
+            ? "Left stick: move and attack   A: wait   X: potion   Back: quit"
+            : "Arrows: move and attack   Space: wait   P: potion   Esc: quit", 20, ScreenHeight - 28, Color.SlateGray);
         if (_world.Status == GameStatus.Dead)
         {
-            Hud.Banner("The hero is dead", $"Depth {_world.Depth}, {_world.Gold} gold. Press Enter to try again", Color.Firebrick);
+            Hud.Banner("The hero is dead", $"Depth {_world.Depth}, {_world.Gold} gold. Press {StartName} to try again", Color.Firebrick);
         }
         else if (_world.Status == GameStatus.Won)
         {
-            Hud.Banner("The amulet is found", $"{_world.Gold} gold. Press Enter to play again", Color.Gold);
+            Hud.Banner("The amulet is found", $"{_world.Gold} gold. Press {StartName} to play again", Color.Gold);
         }
     }
 

@@ -8,14 +8,14 @@ The grass slows the car down, and a lap counts only when the whole track is driv
 
 ## Controls
 
-Key               | Action
-------------------|----------------------------------
-Up or W           | Accelerate
-Down, S or Space  | Brake, then reverse
-Left, right, A, D | Steer
-Enter             | Race again, once the race is over
-F11               | Switch to full screen and back
-Escape            | Quit
+Key               | Xbox game pad        | Action
+------------------|----------------------|----------------------------------
+Up or W           | Right trigger or A   | Accelerate
+Down, S or Space  | Left trigger or B    | Brake, then reverse
+Left, right, A, D | Left stick           | Steer
+Enter             | Start                | Race again, once the race is over
+F11               | Right stick, pressed | Switch to full screen and back
+Escape            | Back                 | Quit
 
 ## Code
 

@@ -7,14 +7,14 @@ Death is final, and every game has new levels.
 
 ## Controls
 
-Key            | Action
----------------|-----------------------------------------
-Arrows or WASD | Move, or attack the monster in the way
-Space          | Wait one turn
-P              | Drink a potion
-Enter          | Start again, once the game is over
-F11            | Switch to full screen and back
-Escape         | Quit
+Key            | Xbox game pad        | Action
+---------------|----------------------|---------------------------------------
+Arrows or WASD | Left stick           | Move, or attack the monster in the way
+Space          | A                    | Wait one turn
+P              | X                    | Drink a potion
+Enter          | Start                | Start again, once the game is over
+F11            | Right stick, pressed | Switch to full screen and back
+Escape         | Back                 | Quit
 
 ## Code
 

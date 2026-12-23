@@ -42,6 +42,11 @@ public abstract class SampleGame : Game
 
     protected InputReader Input { get; }
 
+    /// <summary>
+    /// Gets the name of the key or button that starts a new game.
+    /// </summary>
+    protected string StartName => Input.HasGamePad ? "Start" : "Enter";
+
     protected Random Random { get; }
 
     protected Shapes Shapes { get; private set; } = null!;

@@ -19,6 +19,12 @@ public sealed class TinyCivilizationGame : SampleGame
     public TinyCivilizationGame(SampleOptions options)
         : base("Tiny civilization", options)
     {
+        Input.MapStickToArrows();
+        Input.Map(Buttons.A, Keys.Tab);
+        Input.Map(Buttons.X, Keys.F);
+        Input.Map(Buttons.Y, Keys.C);
+        Input.Map(Buttons.LeftShoulder, Keys.D1);
+        Input.Map(Buttons.RightShoulder, Keys.D2);
         Background = new Color(18, 42, 74);
         _world = CreateWorld();
         _camera = ToWorld(_world.Map.Starts[0]);
@@ -127,10 +133,12 @@ public sealed class TinyCivilizationGame : SampleGame
             Hud.Text(_world.Messages[i], 16, 52 + (i * 20), i == _world.Messages.Count - 1 ? Color.White : Color.Silver);
         }
 
-        Hud.Text("Arrows: move   F: found city   Tab: next unit   C: next city   Enter: end turn   Esc: quit", 16, ScreenHeight - 26, Color.LightGray);
+        Hud.Text(Input.HasGamePad
+            ? "Left stick: move   X: found city   A: next unit   Y: next city   Start: end turn   Back: quit"
+            : "Arrows: move   F: found city   Tab: next unit   C: next city   Enter: end turn   Esc: quit", 16, ScreenHeight - 26, Color.LightGray);
         if (_world.Winner is { } winner)
         {
-            Hud.Banner(winner == player ? "Victory" : "Defeat", $"{player.Score} to {_world.Rival.Score}. Press Enter to play again", winner.Color);
+            Hud.Banner(winner == player ? "Victory" : "Defeat", $"{player.Score} to {_world.Rival.Score}. Press {StartName} to play again", winner.Color);
         }
     }
 
@@ -255,7 +263,10 @@ public sealed class TinyCivilizationGame : SampleGame
             Hud.Text($"{_city.Name}, population {_city.Population}", 16, top - 12, Color.Gold, 3);
             Hud.Text($"Food {_city.Food}/{_city.GrowthCost} (+{yield.Food - (_city.Population * 2)})", 16, top + 20, Color.LightGreen);
             Hud.Text($"{_city.Project} {_city.Production}/{_city.ProjectCost} (+{yield.Production})", 16, top + 42, Color.Orange);
-            var advice = _city.Owner == _world.Player ? "1: warrior   2: settler (needs population 2)" : "Enemy city";
+            var (warrior, settler) = Input.HasGamePad ? ("LB", "RB") : ("1", "2");
+            var advice = _city.Owner == _world.Player
+                ? $"{warrior}: warrior   {settler}: settler (needs population 2)"
+                : "Enemy city";
             Hud.Text(advice, 16, top + 64, Color.Silver);
         }
     }
