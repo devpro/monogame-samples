@@ -4,12 +4,10 @@ using SampleKit.Models;
 namespace Rogue3D;
 
 /// <summary>
-/// Shows one creature: moves it smoothly from tile to tile, and picks its animation.
+/// Shows one creature, and picks its animation.
 /// </summary>
 public sealed class Actor
 {
-    private const float Speed = 1 / StepPace.StepTime;
-    private const float LateDistance = 1.2f;
     private const float CorpseTime = 2.5f;
 
     private static readonly HashSet<string> s_hiddenParts =
@@ -18,14 +16,12 @@ public sealed class Actor
     private readonly Animator _animator;
     private readonly GltfModel? _weapon;
     private readonly int _hand;
-    private float _targetYaw;
     private float _deathTime;
     private bool _isActing;
 
     public Actor(Creature creature, GltfModel model, GltfModel? weapon, float scale)
     {
         Creature = creature;
-        Position = GetTarget();
         Scale = scale;
         _animator = new Animator(model, "Idle");
         _weapon = weapon;
@@ -34,20 +30,48 @@ public sealed class Actor
 
     public Creature Creature { get; }
 
-    public Vector3 Position { get; private set; }
+    public Vector3 Position => new(Creature.Position.X, 0.03f, Creature.Position.Y);
 
     public float Yaw { get; private set; }
 
     public float Scale { get; }
 
+    /// <summary>
+    /// Gets how visible the creature is, from 0 to 1. It fades, because a creature near a corner is seen and hidden at each step.
+    /// </summary>
+    public float Presence { get; private set; }
+
     public bool IsDead { get; private set; }
 
     public bool IsGone => IsDead && _deathTime > CorpseTime;
 
-    public void Strike(Creature target)
+    public void Slash()
     {
-        Face(target.Position - Creature.Position);
-        Act("1H_Melee_Attack_Slice_Diagonal", 2);
+        Act("1H_Melee_Attack_Slice_Diagonal", 2.6f);
+    }
+
+    public void Spin()
+    {
+        Act("2H_Melee_Attack_Spinning", 1.4f);
+    }
+
+    public void Dash()
+    {
+        Act("Dodge_Forward", 1.6f);
+    }
+
+    /// <summary>
+    /// Raises the weapon at a speed that makes the blow land when the rules say so.
+    /// </summary>
+    public void Prepare()
+    {
+        var (clip, strikeTime) = Creature.Kind switch
+        {
+            CreatureKind.Minion => ("Unarmed_Melee_Attack_Punch_A", 0.6f),
+            CreatureKind.Rogue => ("1H_Melee_Attack_Slice_Diagonal", 0.42f),
+            _ => ("1H_Melee_Attack_Chop", 0.5f)
+        };
+        Act(clip, strikeTime / Creature.Style.PrepareTime);
     }
 
     public void Suffer()
@@ -57,32 +81,24 @@ public sealed class Actor
             IsDead = true;
             Act("Death_A", 1.3f);
         }
-        else if (!_isActing)
+        else if (!_isActing || Creature.State == CreatureState.Stunned)
         {
             Act("Hit_A", 1.6f);
         }
     }
 
-    public void Update(float elapsed)
+    public void Update(bool isVisible, float elapsed)
     {
+        Presence = MathHelper.Lerp(Presence, isVisible ? 1 : 0, 1 - MathF.Exp((isVisible ? -10 : -3) * elapsed));
         _deathTime += IsDead ? elapsed : 0;
-        var offset = GetTarget() - Position;
-        var distance = offset.Length();
-        if (distance > 0.01f)
-        {
-            Face(new Point(Math.Sign(MathF.Round(offset.X * 2)), Math.Sign(MathF.Round(offset.Z * 2))));
-            // goes faster when it is late, so that it never cuts through a wall
-            var speed = distance > LateDistance ? Speed * distance * 1.5f : Speed;
-            Position += offset * MathF.Min(1, speed * elapsed / distance);
-        }
-
         _isActing &= !_animator.IsFinished;
         if (!_isActing && !IsDead)
         {
-            _animator.Play(distance > 0.01f ? "Running_A" : "Idle", true, distance > 0.01f ? 1.4f : 1);
+            _animator.Play(Creature.IsMoving ? "Running_A" : "Idle", true, Creature.IsMoving ? 1.25f : 1);
         }
 
-        Yaw += MathHelper.WrapAngle(_targetYaw - Yaw) * (1 - MathF.Exp(-18 * elapsed));
+        var yaw = MathF.Atan2(Creature.Facing.X, Creature.Facing.Y);
+        Yaw += MathHelper.WrapAngle(yaw - Yaw) * (1 - MathF.Exp(-18 * elapsed));
         _animator.Update(elapsed);
     }
 
@@ -100,18 +116,5 @@ public sealed class Actor
     {
         _isActing = true;
         _animator.Play(clip, false, speed);
-    }
-
-    private void Face(Point direction)
-    {
-        if (direction != Point.Zero)
-        {
-            _targetYaw = MathF.Atan2(direction.X, direction.Y);
-        }
-    }
-
-    private Vector3 GetTarget()
-    {
-        return new Vector3(Creature.Position.X, 0.03f, Creature.Position.Y);
     }
 }

@@ -4,99 +4,193 @@ using Xunit;
 
 namespace Rogue3D.UnitTests;
 
-public class RogueWorldTest
+public class RogueWorldTest(ITestOutputHelper output)
 {
-    private readonly RogueWorld _world = new(new Random(1));
+    private readonly RogueWorld _world = CreateEmptyWorld();
 
-    public RogueWorldTest()
+    [Fact]
+    public void Walls_StopTheHero()
     {
-        _world.ClearLevel();
+        Play(new Orders(-Vector2.UnitX), 5);
+
+        _world.Dungeon[_world.Hero.Tile].Should().NotBe(Tile.Wall);
+        _world.Dungeon[_world.Hero.Tile + Directions.Left].Should().Be(Tile.Wall);
+    }
+
+    [Theory]
+    [InlineData(-0.45f)]
+    [InlineData(-0.35f)]
+    [InlineData(0.35f)]
+    [InlineData(0.45f)]
+    public void Hero_SlipsIntoACorridor_WithoutAPerfectAim(float shift)
+    {
+        // finds a corridor of one tile that leaves a room to the right
+        var (dungeon, hero) = (_world.Dungeon, _world.Hero);
+        var door = dungeon.Rooms.SelectMany(room => Enumerable.Range(room.Top + 1, room.Height - 2).Select(y => new Point(room.Right, y)))
+            .First(tile => dungeon[tile] == Tile.Floor && dungeon[tile + Directions.Up] == Tile.Wall && dungeon[tile + Directions.Down] == Tile.Wall);
+        hero.Position = (door + Directions.Left).ToVector2() + new Vector2(0, shift);
+
+        // leans a little to the wrong side, as a stick does
+        Play(new Orders(new Vector2(1, MathF.Sign(shift) * 0.05f)), 0.5f);
+
+        hero.Position.X.Should().BeGreaterThan(door.X);
     }
 
     [Fact]
-    public void Move_IntoAWall_CostsNoTurn()
+    public void Slash_HitsAhead_AndNotBehind()
     {
-        while (_world.Move(Directions.Left))
+        var (ahead, behind) = (Place(CreatureKind.Warrior, 1.2f), Place(CreatureKind.Warrior, -1.2f));
+        _world.Hero.Facing = Vector2.UnitX;
+
+        Play(new Orders(default, IsSlashPressed: true), 0.2f);
+
+        ahead.Health.Should().BeLessThan(ahead.MaxHealth);
+        behind.Health.Should().Be(behind.MaxHealth);
+        _world.TakeEvents().Should().ContainSingle(item => item.Kind == WorldEventKind.Hit).Which.Target.Should().Be(ahead);
+        _world.TakeEvents().Should().BeEmpty("each event is given once");
+    }
+
+    [Fact]
+    public void HeldSlash_GoesOn_AndLetsASpinPass()
+    {
+        for (var i = 0; i < 90; i++)
         {
+            _world.Update(new Orders(default, i == 0, i == 60, IsSlashHeld: true), 1 / 60f);
         }
 
-        var monster = Creature.CreateMonster(CreatureKind.Minion, _world.Hero.Position + Directions.Right);
-        _world.Place(monster);
-        var health = _world.Hero.Health;
-
-        _world.Move(Directions.Left).Should().BeFalse();
-
-        _world.Hero.Health.Should().Be(health);
+        var kinds = _world.TakeEvents().Select(item => item.Kind).ToList();
+        kinds.Count(kind => kind == WorldEventKind.Slash).Should().BeInRange(3, 4);
+        kinds.Should().ContainSingle(kind => kind == WorldEventKind.Spin);
     }
 
     [Fact]
-    public void Move_IntoAMonster_AttacksIt()
+    public void Spin_HitsEveryoneAround_ThenNeedsTime()
     {
-        var start = _world.Hero.Position;
-        var warrior = Creature.CreateMonster(CreatureKind.Warrior, start + Directions.Right);
-        _world.Place(warrior);
+        Creature[] monsters = [Place(CreatureKind.Warrior, 1.2f), Place(CreatureKind.Warrior, -1.2f)];
 
-        _world.Move(Directions.Right).Should().BeTrue();
+        Play(new Orders(default, IsSpinPressed: true), 0.2f);
 
-        warrior.Health.Should().BeLessThan(warrior.MaxHealth);
-        _world.Hero.Position.Should().Be(start);
-        _world.Hero.Health.Should().BeLessThan(_world.Hero.MaxHealth, "the warrior strikes back");
+        monsters.Should().OnlyContain(monster => monster.Health < monster.MaxHealth && monster.State == CreatureState.Stunned);
+        _world.SpinCharge.Should().BeLessThan(0.3f);
     }
 
     [Fact]
-    public void TakeStrikes_GivesEachStrikeOnce()
+    public void Monster_ShowsItsBlow_BeforeItHurts()
     {
-        var warrior = Creature.CreateMonster(CreatureKind.Warrior, _world.Hero.Position + Directions.Right);
-        _world.Place(warrior);
+        var warrior = Place(CreatureKind.Warrior, 1);
 
-        _world.Move(Directions.Right);
+        Play(default, 0.5f);
+        warrior.State.Should().Be(CreatureState.Preparing);
+        _world.Hero.Health.Should().Be(_world.Hero.MaxHealth);
 
-        _world.TakeStrikes().Should().Equal(new Strike(_world.Hero, warrior), new Strike(warrior, _world.Hero));
-        _world.TakeStrikes().Should().BeEmpty();
+        Play(default, 0.6f);
+        _world.Hero.Health.Should().BeLessThan(_world.Hero.MaxHealth);
+    }
+
+    [Fact]
+    public void Dash_AvoidsABlow()
+    {
+        var warrior = Place(CreatureKind.Warrior, 1);
+        Play(default, 0.8f);
+
+        Play(new Orders(default, IsDashPressed: true), 0.3f);
+
+        warrior.State.Should().Be(CreatureState.Recovering);
+        _world.Hero.Health.Should().Be(_world.Hero.MaxHealth);
+    }
+
+    [Fact]
+    public void Slash_StopsTheAttackOfALightMonster()
+    {
+        var rogue = Place(CreatureKind.Rogue, 1);
+        rogue.MaxHealth = rogue.Health = 50;
+        Play(default, 0.2f);
+
+        Play(new Orders(default, IsSlashPressed: true), 0.2f);
+
+        rogue.State.Should().Be(CreatureState.Stunned);
+    }
+
+    [Fact]
+    public void Group_NeverHurtsTwiceInOneMoment()
+    {
+        Place(CreatureKind.Minion, 0.9f);
+        Place(CreatureKind.Minion, -0.9f);
+
+        Play(default, 0.8f);
+
+        _world.TakeEvents().Count(item => item.Kind == WorldEventKind.Blow).Should().Be(2);
+        _world.Hero.Health.Should().BeGreaterThanOrEqualTo(_world.Hero.MaxHealth - 3);
     }
 
     [Fact]
     public void Monster_ThatSeesTheHero_ComesCloser()
     {
-        var minion = Creature.CreateMonster(CreatureKind.Minion, _world.Hero.Position + Directions.Right + Directions.Down);
-        _world.Place(minion);
+        var minion = Place(CreatureKind.Minion, 2);
 
-        _world.Wait();
+        Play(default, 0.4f);
 
-        _world.Dungeon.MeasureDistances(_world.Hero.Position)[minion.Position.X, minion.Position.Y].Should().Be(1);
+        Vector2.Distance(minion.Position, _world.Hero.Position).Should().BeLessThan(1.5f);
     }
 
     [Fact]
-    public void Move_OntoAPotion_PicksItUp()
+    public void Potion_IsPickedUp_AndKeptAtFullHealth()
     {
-        _world.Place(_world.Hero.Position + Directions.Right, Item.Potion);
+        _world.Place(_world.Hero.Tile + Directions.Right, Item.Potion);
 
-        _world.Move(Directions.Right);
+        Play(new Orders(Vector2.UnitX), 0.3f);
+        Play(new Orders(default, IsPotionPressed: true), 0.1f);
 
-        _world.Potions.Should().Be(2);
         _world.Items.Should().BeEmpty();
+        _world.Potions.Should().Be(2);
     }
 
     [Fact]
-    public void DrinkPotion_AtFullHealth_KeepsThePotion()
+    public void Hero_WhoDoesNothing_Dies()
     {
-        _world.DrinkPotion().Should().BeFalse();
+        Place(CreatureKind.Warrior, 1);
 
-        _world.Potions.Should().Be(1);
-    }
-
-    [Fact]
-    public void Wait_NextToAWarrior_EndsInDeath()
-    {
-        _world.Place(Creature.CreateMonster(CreatureKind.Warrior, _world.Hero.Position + Directions.Right));
-
-        for (var i = 0; i < 20; i++)
-        {
-            _world.Wait();
-        }
+        Play(default, 30);
 
         _world.Status.Should().Be(GameStatus.Dead);
-        _world.Move(Directions.Left).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(30)]
+    [InlineData(60)]
+    [InlineData(144)]
+    public void Dungeon_CanBeWon_AtAnyFrameRate(int frameRate)
+    {
+        const int games = 10;
+
+        var careful = CountWins(true);
+        var careless = CountWins(false);
+
+        careful.Should().BeGreaterThanOrEqualTo(games * 8 / 10, "a player who leaves the blows wins");
+        careless.Should().BeLessThan(careful, "the monsters are dangerous");
+
+        int CountWins(bool isCareful)
+        {
+            var (wins, depths, health) = (0, 0, 0f);
+            for (var seed = 0; seed < games; seed++)
+            {
+                var world = new RogueWorld(new Random(seed));
+                var fighter = new Fighter(world, isCareful);
+                for (var i = 0; i < 900 * frameRate && world.Status == GameStatus.Playing; i++)
+                {
+                    world.Update(fighter.Play(), 1f / frameRate);
+                    world.Dungeon[world.Hero.Tile].Should().NotBe(Tile.Wall);
+                }
+
+                world.Status.Should().NotBe(GameStatus.Playing, $"seed {seed} must not block the fighter at {world.Hero.Position}, depth {world.Depth}");
+                wins += world.Status == GameStatus.Won ? 1 : 0;
+                depths += world.Depth;
+                health += world.Hero.Health / (float)world.Hero.MaxHealth;
+            }
+
+            output.WriteLine($"{frameRate}, careful {isCareful}: {wins} wins of {games}, depth {depths / (float)games:0.0}, health {health / games:0.00}");
+            return wins;
+        }
     }
 
     [Fact]
@@ -134,16 +228,39 @@ public class RogueWorldTest
         _world.Status.Should().Be(GameStatus.Won);
     }
 
+    private static RogueWorld CreateEmptyWorld()
+    {
+        var world = new RogueWorld(new Random(1));
+        world.ClearLevel();
+        return world;
+    }
+
     private void WalkToTheStairs()
     {
         var dungeon = _world.Dungeon;
-        var distances = dungeon.MeasureDistances(dungeon.End);
-        while (_world.Dungeon == dungeon && _world.Status == GameStatus.Playing)
+        var fighter = new Fighter(_world);
+        for (var i = 0; i < 6000 && _world.Dungeon == dungeon && _world.Status == GameStatus.Playing; i++)
         {
-            var position = _world.Hero.Position;
-            var direction = Directions.All.First(d => dungeon[position + d] != Tile.Wall
-                && distances[position.X + d.X, position.Y + d.Y] < distances[position.X, position.Y]);
-            _world.Move(direction);
+            _world.Update(fighter.Play(), 1 / 60f);
+        }
+    }
+
+    private Creature Place(CreatureKind kind, float distance)
+    {
+        var monster = Creature.CreateMonster(kind, _world.Hero.Tile);
+        monster.Position += new Vector2(distance, 0);
+        _world.Place(monster);
+        return monster;
+    }
+
+    /// <summary>
+    /// Presses the keys in the first step only, and holds the direction.
+    /// </summary>
+    private void Play(Orders orders, float time)
+    {
+        for (var i = 0; i < time * 60; i++)
+        {
+            _world.Update(i == 0 ? orders : new Orders(orders.Move), 1 / 60f);
         }
     }
 }

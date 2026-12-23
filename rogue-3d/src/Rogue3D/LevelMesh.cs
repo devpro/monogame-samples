@@ -77,13 +77,13 @@ public sealed class LevelMesh : IDisposable
     /// <summary>
     /// Draws the tiles that have some brightness. A texture holds it, so that it changes smoothly between two tiles.
     /// </summary>
-    public void Draw(Matrix view, Matrix projection, float[,] brightness)
+    public void Draw(Matrix view, Matrix projection, LevelLight light)
     {
         for (var x = 0; x < Dungeon.Width; x++)
         {
             for (var y = 0; y < Dungeon.Height; y++)
             {
-                _visibilityPixels[(y * Dungeon.Width) + x] = new Color(new Vector3(GetVisibility(brightness, x, y) / LightRange));
+                _visibilityPixels[(y * Dungeon.Width) + x] = new Color(new Vector3(light.GetShown(new Point(x, y)) / LightRange));
             }
         }
 
@@ -98,7 +98,7 @@ public sealed class LevelMesh : IDisposable
         foreach (var pass in _effect.CurrentTechnique.Passes)
         {
             pass.Apply();
-            foreach (var range in _ranges.Where(range => brightness[range.Tile.X, range.Tile.Y] > 0.01f))
+            foreach (var range in _ranges.Where(range => light[range.Tile] > 0.01f))
             {
                 _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, range.FirstVertex, range.FirstIndex, range.Triangles);
             }
@@ -111,15 +111,6 @@ public sealed class LevelMesh : IDisposable
         _visibility.Dispose();
         _vertexBuffer.Dispose();
         _indexBuffer.Dispose();
-    }
-
-    private static float GetVisibility(float[,] brightness, int x, int y)
-    {
-        // takes the light of the tiles around an unknown one, because its darkness would spread over the walls
-        return brightness[x, y] > 0.01f
-            ? brightness[x, y]
-            : Enumerable.Range(-1, 3).SelectMany(i => Enumerable.Range(-1, 3).Select(j => new Point(x + i, y + j)))
-                .Where(Dungeon.Contains).Max(tile => brightness[tile.X, tile.Y]);
     }
 
     private static Matrix Place(float x, float y, float z, float yaw, Vector3 scale)
