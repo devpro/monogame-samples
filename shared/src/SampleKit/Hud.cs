@@ -77,6 +77,14 @@ public sealed class Hud : IDisposable
         _spriteBatch.Draw(_pixel, new Vector2(x, y), null, color, 0, Vector2.Zero, new Vector2(width, height), SpriteEffects.None, 0);
     }
 
+    /// <summary>
+    /// Draws a picture that is already made at its size on the screen.
+    /// </summary>
+    public void Picture(Texture2D picture, float x, float y)
+    {
+        _spriteBatch.Draw(picture, new Vector2(x, y), null, Color.White, 0, Vector2.Zero, 1f / Scale, SpriteEffects.None, 0);
+    }
+
     public void Bar(float x, float y, float width, float height, float ratio, Color color)
     {
         Rectangle(x - 2, y - 2, width + 4, height + 4, Color.Black * 0.6f);

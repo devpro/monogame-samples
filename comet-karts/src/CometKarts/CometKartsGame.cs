@@ -31,6 +31,7 @@ public sealed class CometKartsGame : SampleGame
     private int _driver;
     private int _menuRow;
     private int _pauseItem;
+    private ItemIcons? _icons;
     private bool _wasStickUsed;
     private bool _wasAirborne;
     private bool _isNewRecord;
@@ -554,17 +555,18 @@ public sealed class CometKartsGame : SampleGame
 
     private void DrawItem(Racer player)
     {
-        const float width = 190;
-        var left = (ScreenWidth - width) / 2;
-        Hud.Rectangle(left, 20, width, 52, new Color(16, 18, 28) * 0.6f);
-        if (player.Item is not { } item)
+        const int size = 64;
+        const int margin = 8;
+        const int side = size + (2 * margin);
+        var left = MathF.Round((ScreenWidth - side) / 2f);
+        Hud.Rectangle(left - 3, 13, side + 6, side + 6, player.Item is { } held ? GetColor(held) * 0.7f : s_help * 0.35f);
+        Hud.Rectangle(left, 16, side, side, new Color(16, 18, 28) * 0.85f);
+        if (player.Item is { } item)
         {
-            Hud.CenteredText("No item", ScreenWidth / 2f, 38, s_help);
-            return;
+            _icons ??= new ItemIcons(GraphicsDevice);
+            Hud.Picture(_icons.Get(item, size * Hud.Scale), left + margin, 16 + margin);
+            Hud.CenteredText($"{item}", ScreenWidth / 2f, 16 + side + 9, GetColor(item));
         }
-
-        Hud.Rectangle(left, 20, 8, 52, GetColor(item));
-        Hud.CenteredText($"{item}", ScreenWidth / 2f, 34, GetColor(item), 3);
     }
 
     private void DrawMap()

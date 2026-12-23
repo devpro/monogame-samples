@@ -44,6 +44,7 @@ Jelly     | Stays on the road, and makes a kart spin. A hop passes over it
 Bubble    | Stops one blow
 Hourglass | Slows all the others for a moment
 
+The picture at the top of the screen shows the item that the player holds.
 The last karts get more help to come back, and the first ones more protection.
 
 ## Code
@@ -55,6 +56,7 @@ File                | Role
 `RacingLine.cs`     | Finds the fast path of the drivers, and their speed in each corner
 `Kart.cs`           | Moves a kart: grip, drift, boost, jumps and blows
 `Items.cs`          | Holds the boxes, the comets and the jellies
+`ItemIcons.cs`      | Paints the pictures of the items
 `KartRace.cs`       | Holds the race, the items, the automatic drivers and the ranking
 `LapCounter.cs`     | Counts the laps and refuses shortcuts
 `Records.cs`        | Keeps the best times
