@@ -9,7 +9,7 @@ Small games made with [MonoGame](https://monogame.net/), simple enough to be rea
 Sample                                           | Game                                         | Shows
 -------------------------------------------------|----------------------------------------------|----------------------------------------------
 [Rogue 3D](rogue-3d/README.md)                   | Turn-based dungeon crawler                   | Generated levels, line of sight, animated glTF models
-[Car race](car-race/README.md)                   | Three laps against three cars                | Car physics, chase camera, automatic drivers
+[Car race](car-race/README.md)                   | Three laps against three cars                | Car physics, racing line, sound, tyre smoke
 [Space shooter](space-shooter/README.md)         | Waves of enemies                             | Collisions, particles, difficulty that rises
 [Tiny civilization](tiny-civilization/README.md) | Cities, units and research against one rival | Generated map, mouse picking, computer player
 [Dungeon Slime](dungeon-slime/README.md)         | The official 2D tutorial, in progress        | Project structure, content pipeline

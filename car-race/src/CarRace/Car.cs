@@ -16,6 +16,7 @@ public sealed class Car(Color color, Vector2 position, float heading, float powe
     private const float Braking = 45;
     private const float ReverseSpeed = 10;
     private const float TurnRate = 2.1f;
+    private const float FastTurnRatio = 0.6f;
     private const float Grip = 5;
 
     public Color Color { get; } = color;
@@ -37,16 +38,29 @@ public sealed class Car(Color color, Vector2 position, float heading, float powe
 
     public float Speed => Vector2.Dot(Velocity, Forward);
 
+    /// <summary>
+    /// Gets the sideways speed, when the car slides in a corner.
+    /// </summary>
+    public float Slide => MathF.Abs(Vector2.Dot(Velocity, Right));
+
     public static float GetHeading(Vector2 direction)
     {
         return MathF.Atan2(-direction.X, -direction.Y);
+    }
+
+    /// <summary>
+    /// Gets the speed at which a full turn of the wheel just follows a curve, given as the inverse of its radius.
+    /// </summary>
+    public static float GetCornerSpeed(float curve)
+    {
+        return TurnRate / (curve + (TurnRate * (1 - FastTurnRatio) / RoadSpeed));
     }
 
     public void Update(Controls controls, bool isOnRoad, float elapsed)
     {
         Steering = MathHelper.Lerp(Steering, MathHelper.Clamp(controls.Steering, -1, 1), 1 - MathF.Exp(-10 * elapsed));
         // turns less when the car is slow, and the other way in reverse
-        var turn = MathHelper.Clamp(Speed / 12, -1, 1) * MathHelper.Lerp(1, 0.6f, MathHelper.Clamp(Speed / RoadSpeed, 0, 1));
+        var turn = MathHelper.Clamp(Speed / 12, -1, 1) * MathHelper.Lerp(1, FastTurnRatio, MathHelper.Clamp(Speed / RoadSpeed, 0, 1));
         Heading = MathHelper.WrapAngle(Heading - (Steering * turn * TurnRate * elapsed));
 
         var speed = Speed;

@@ -8,4 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\shared\src\SampleKit\SampleKit.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Include="Assets\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

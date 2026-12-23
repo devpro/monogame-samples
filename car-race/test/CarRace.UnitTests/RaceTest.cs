@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Microsoft.Xna.Framework;
 using Xunit;
 
 namespace CarRace.UnitTests;
@@ -42,6 +43,21 @@ public class RaceTest
         race.Update(new Controls(1, 0), Elapsed);
 
         race.Player.Car.Position.Should().Be(start);
+    }
+
+    [Fact]
+    public void AutomaticCars_AreFast_WhenThePlayerIsClose()
+    {
+        var race = new Race(new Random(1));
+
+        // lets the first rival lead the player by a small part of a lap only
+        for (var time = 0f; time < 120 && race.Racers[1].FinishTime is null; time += Elapsed)
+        {
+            race.Update(default, Elapsed);
+            race.Player.Car.Position = race.Racers[1].Car.Position + (Vector2.One * 5);
+        }
+
+        race.Racers[1].BestLap.Should().BeLessThan(26);
     }
 
     [Theory]

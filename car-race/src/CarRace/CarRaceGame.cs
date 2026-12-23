@@ -1,12 +1,27 @@
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using SampleKit;
+using SampleKit.Models;
 
 namespace CarRace;
 
 public sealed class CarRaceGame : SampleGame
 {
-    private readonly List<(Vector3 Position, float Size)> _trees = [];
+    private const int MaxMarks = 600;
+    private const float SceneryScale = 1.2f;
+    private const float SceneryRadius = 9 * SceneryScale;
+    private const float CarScale = 1.35f;
+    private const float WheelRadius = 0.3f * CarScale;
+
+    private readonly bool _isSilent;
+    private readonly Dictionary<string, GltfModel> _models = [];
+    private readonly List<(string Model, Matrix World)> _scenery = [];
+    private readonly List<Smoke> _smoke = [];
+    private readonly Queue<(Vector3 A, Vector3 B, Vector3 C, Vector3 D)> _marks = [];
+    private readonly Dictionary<Car, float> _wheelTurns = [];
+    private ModelRenderer _renderer = null!;
+    private CarSounds? _sounds;
     private Race _race;
     private Vector3 _camera;
 
@@ -14,9 +29,30 @@ public sealed class CarRaceGame : SampleGame
         : base("Car race", options)
     {
         Background = new Color(150, 200, 235);
+        _isSilent = options.IsScripted;
         _race = new Race(Random);
-        PlantTrees();
+        PlaceScenery();
         _camera = GetCameraTarget();
+    }
+
+    protected override void LoadContent()
+    {
+        base.LoadContent();
+        _renderer = new ModelRenderer(GraphicsDevice);
+        var folder = Path.Combine(AppContext.BaseDirectory, "Assets");
+        foreach (var path in Directory.GetFiles(folder, "*.glb"))
+        {
+            _models[Path.GetFileNameWithoutExtension(path)] = GltfModel.Load(path);
+        }
+
+        _sounds = _isSilent ? null : new CarSounds(Path.Combine(folder, "Sounds"));
+    }
+
+    protected override void UnloadContent()
+    {
+        _sounds?.Dispose();
+        _renderer.Dispose();
+        base.UnloadContent();
     }
 
     protected override void Step(float elapsed)
@@ -24,12 +60,16 @@ public sealed class CarRaceGame : SampleGame
         if (_race.IsFinished && Input.IsPressed(Keys.Enter))
         {
             _race = new Race(Random);
+            _marks.Clear();
+            _wheelTurns.Clear();
             _camera = GetCameraTarget();
         }
 
         var throttle = (Input.IsDown(Keys.Up, Keys.W) ? 1 : 0) - (Input.IsDown(Keys.Down, Keys.S, Keys.Space) ? 1 : 0);
         var steering = (Input.IsDown(Keys.Right, Keys.D) ? 1 : 0) - (Input.IsDown(Keys.Left, Keys.A) ? 1 : 0);
         _race.Update(new Controls(throttle, steering), elapsed);
+        _sounds?.Update(_race.Player.Car, throttle, _race.PlayerImpact);
+        UpdateEffects(elapsed);
         _camera = Vector3.Lerp(_camera, GetCameraTarget(), 1 - MathF.Exp(-9 * elapsed));
     }
 
@@ -37,21 +77,55 @@ public sealed class CarRaceGame : SampleGame
     {
         var car = _race.Player.Car;
         var view = Matrix.CreateLookAt(_camera, ToWorld(car.Position + (car.Forward * 6), 1.5f), Vector3.Up);
-        Shapes.Begin(view, CreateProjection(65, 0.5f, 500), Background, 120, 420);
+        var projection = CreateProjection(65, 0.5f, 500);
+        Shapes.Begin(view, projection, Background, 120, 420);
         DrawGround();
         DrawRoad();
-        foreach (var (position, size) in _trees)
+        foreach (var (a, b, c, d) in _marks)
         {
-            Shapes.Box(position + new Vector3(0, size * 0.2f, 0), new Vector3(0.6f, size * 0.6f, 0.6f), Color.SaddleBrown);
-            Shapes.Pyramid(position + new Vector3(0, size * 0.4f, 0), new Vector3(size * 0.7f, size, size * 0.7f), Color.ForestGreen);
+            Shapes.Quad(a, b, c, d, new Color(48, 48, 52));
+        }
+
+        Shapes.End();
+
+        _renderer.Begin(view, projection);
+        _renderer.SetFog(Background, 120, 420);
+        _renderer.SetLight(new Vector3(0.62f, 0.64f, 0.7f), new Vector3(0.6f, 0.56f, 0.48f), new Vector3(-0.4f, -1, -0.6f));
+        // skips the scenery out of sight, which is most of it and would take most of the time
+        var frustum = new BoundingFrustum(view * projection);
+        foreach (var (model, world) in _scenery)
+        {
+            if (!frustum.Intersects(new BoundingSphere(world.Translation, SceneryRadius)))
+            {
+                continue;
+            }
+
+            _renderer.Draw(_models[model], _models[model].RestMatrices, world);
         }
 
         foreach (var racer in _race.Racers)
         {
-            DrawCar(racer.Car);
+            DrawCar(racer);
+        }
+
+        Shapes.BlendState = BlendState.AlphaBlend;
+        Shapes.Begin(view, projection);
+        foreach (var racer in _race.Racers)
+        {
+            Shapes.Disc(ToWorld(racer.Car.Position, 0.08f), 2.6f, Color.Black * 0.55f, Color.Transparent);
+        }
+
+        var camera = Matrix.Invert(view);
+        var (right, up) = (camera.Right, camera.Up);
+        foreach (var smoke in _smoke)
+        {
+            var color = smoke.Color * (smoke.Life * 0.5f);
+            var size = 1.7f - smoke.Life;
+            Shapes.Disc(smoke.Position, right * size, up * size, color, Color.Transparent);
         }
 
         Shapes.End();
+        Shapes.BlendState = BlendState.Opaque;
     }
 
     protected override void DrawHud()
@@ -97,15 +171,76 @@ public sealed class CarRaceGame : SampleGame
         return ToWorld(car.Position - (car.Forward * 11), 5);
     }
 
-    private void PlantTrees()
+    /// <summary>
+    /// Fills the land with square pieces of scenery, except where they would touch the road.
+    /// </summary>
+    private void PlaceScenery()
     {
-        while (_trees.Count < 220)
+        const float size = 10 * SceneryScale;
+        const float clearance = Track.HalfWidth + (size * 0.75f);
+        for (var x = -17; x <= 16; x++)
         {
-            var position = new Vector2((Random.NextSingle() * 340) - 180, (Random.NextSingle() * 300) - 150);
-            if (_race.Track.GetDistance(position) > Track.HalfWidth + 6)
+            for (var z = -15; z <= 15; z++)
             {
-                _trees.Add((ToWorld(position), 5 + (Random.NextSingle() * 6)));
+                var position = new Vector2(x, z) * size;
+                if (_race.Track.GetDistance(position) < clearance)
+                {
+                    continue;
+                }
+
+                var isNear = _race.Track.GetDistance(position) < clearance + size;
+                var roll = Random.Next(10);
+                var model = isNear && roll < 2 ? "decoration-tents" : roll < 7 ? "decoration-forest" : "decoration-empty";
+                var turn = Matrix.CreateRotationY(Random.Next(4) * MathHelper.PiOver2);
+                _scenery.Add((model, Matrix.CreateScale(SceneryScale) * turn * Matrix.CreateTranslation(ToWorld(position, -0.28f))));
             }
+        }
+    }
+
+    /// <summary>
+    /// Turns the wheels, and leaves smoke and marks behind the cars that slide.
+    /// </summary>
+    private void UpdateEffects(float elapsed)
+    {
+        for (var i = _smoke.Count - 1; i >= 0; i--)
+        {
+            var smoke = _smoke[i];
+            _smoke[i] = smoke with { Position = smoke.Position + (Vector3.Up * elapsed), Life = smoke.Life - (elapsed * 1.6f) };
+            if (_smoke[i].Life <= 0)
+            {
+                _smoke.RemoveAt(i);
+            }
+        }
+
+        foreach (var car in _race.Racers.Select(racer => racer.Car))
+        {
+            _wheelTurns[car] = _wheelTurns.GetValueOrDefault(car) + (car.Speed * elapsed / WheelRadius);
+            var isOnRoad = _race.Track.GetDistance(car.Position) < Track.HalfWidth;
+            if (car.Slide < 5 && (isOnRoad || car.Velocity.Length() < 6))
+            {
+                continue;
+            }
+
+            foreach (var side in (float[])[-1, 1])
+            {
+                var wheel = car.Position - (car.Forward * 1.1f) + (car.Right * side * 0.85f);
+                if (Random.Next(3) == 0)
+                {
+                    _smoke.Add(new Smoke(ToWorld(wheel, 0.4f), 1, isOnRoad ? Color.White : new Color(150, 120, 80)));
+                }
+
+                if (isOnRoad)
+                {
+                    var before = wheel - (car.Velocity * elapsed);
+                    var half = car.Right * 0.16f;
+                    _marks.Enqueue((ToWorld(before - half, 0.03f), ToWorld(before + half, 0.03f), ToWorld(wheel + half, 0.03f), ToWorld(wheel - half, 0.03f)));
+                }
+            }
+        }
+
+        while (_marks.Count > MaxMarks)
+        {
+            _marks.Dequeue();
         }
     }
 
@@ -117,7 +252,7 @@ public sealed class CarRaceGame : SampleGame
         {
             for (var z = -500; z < 500; z += size)
             {
-                var color = (x + z) / size % 2 == 0 ? new Color(86, 150, 70) : new Color(82, 144, 67);
+                var color = (x + z) / size % 2 == 0 ? new Color(55, 142, 105) : new Color(53, 138, 102);
                 Shapes.Quad(new Vector3(x, -0.3f, z), new Vector3(x + size, -0.3f, z), new Vector3(x + size, -0.3f, z + size),
                     new Vector3(x, -0.3f, z + size), color);
             }
@@ -172,28 +307,31 @@ public sealed class CarRaceGame : SampleGame
         }
     }
 
-    private void DrawCar(Car car)
+    private void DrawCar(Racer racer)
     {
-        // leans in the corners, which shows the speed
-        var world = Matrix.CreateRotationZ(car.Steering * car.Speed * 0.0025f)
-            * Matrix.CreateRotationY(car.Heading) * Matrix.CreateTranslation(ToWorld(car.Position));
-        DrawPart(world, new Vector3(0, 0.65f, 0), new Vector3(1.8f, 0.5f, 3.8f), car.Color);
-        DrawPart(world, new Vector3(0, 1.1f, 0.3f), new Vector3(1.4f, 0.5f, 1.7f), new Color(40, 50, 65));
-        DrawPart(world, new Vector3(0, 1.4f, 0.3f), new Vector3(1.4f, 0.1f, 1.6f), car.Color);
-        DrawPart(world, new Vector3(0, 1.15f, 1.75f), new Vector3(1.8f, 0.08f, 0.4f), car.Color);
-        foreach (var side in (float[])[-1, 1])
+        var car = racer.Car;
+        var color = racer == _race.Player ? "red" : racer.Name.ToLowerInvariant();
+        var model = _models[$"vehicle-truck-{color}"];
+        var nodes = (Matrix[])model.RestMatrices.Clone();
+        for (var i = 0; i < nodes.Length; i++)
         {
-            DrawPart(world, new Vector3(side * 0.6f, 0.7f, 1.92f), new Vector3(0.4f, 0.18f, 0.05f), Color.Red);
-            DrawPart(world, new Vector3(side * 0.6f, 0.7f, -1.92f), new Vector3(0.4f, 0.18f, 0.05f), Color.LightYellow);
-            DrawPart(world, new Vector3(side * 0.9f, 0.38f, 1.2f), new Vector3(0.35f, 0.76f, 0.76f), new Color(25, 25, 25));
-            var wheel = Matrix.CreateRotationY(-car.Steering * 0.4f) * Matrix.CreateTranslation(side * 0.9f, 0.38f, -1.2f) * world;
-            Shapes.Box(wheel, new Vector3(0.35f, 0.76f, 0.76f), new Color(25, 25, 25));
+            var name = model.Nodes[i].Name;
+            if (name.StartsWith("wheel", StringComparison.Ordinal))
+            {
+                var steering = name.Contains("front") ? -car.Steering * 0.45f : 0;
+                nodes[i] = Matrix.CreateRotationX(_wheelTurns.GetValueOrDefault(car)) * Matrix.CreateRotationY(steering) * nodes[i];
+            }
+            else if (name == "body")
+            {
+                // leans in the corners, which shows the speed
+                nodes[i] = Matrix.CreateRotationZ(-car.Steering * car.Speed * 0.003f) * nodes[i];
+            }
         }
-    }
 
-    private void DrawPart(Matrix world, Vector3 offset, Vector3 size, Color color)
-    {
-        Shapes.Box(Matrix.CreateTranslation(offset) * world, size, color);
+        // turns the model around, because it looks at +Z and a car at -Z
+        var world = Matrix.CreateScale(CarScale) * Matrix.CreateRotationY(car.Heading + MathHelper.Pi)
+            * Matrix.CreateTranslation(ToWorld(car.Position));
+        _renderer.Draw(model, nodes, world);
     }
 
     private void DrawMap()
@@ -211,4 +349,6 @@ public sealed class CarRaceGame : SampleGame
             Hud.Rectangle(point.X - 4, point.Y - 4, 9, 9, racer.Car.Color);
         }
     }
+
+    private readonly record struct Smoke(Vector3 Position, float Life, Color Color);
 }
