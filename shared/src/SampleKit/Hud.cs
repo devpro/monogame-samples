@@ -1,0 +1,120 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+
+namespace SampleKit;
+
+/// <summary>
+/// Draws text and rectangles over the 3D scene, with a 5x7 pixel font that needs no asset file.
+/// </summary>
+public sealed class Hud : IDisposable
+{
+    public const int LineHeight = 10;
+
+    private const char FirstGlyph = ' ';
+    private const char LastGlyph = 'Z';
+    private const int GlyphWidth = 5;
+    private const int GlyphHeight = 8;
+    private const int Advance = GlyphWidth + 1;
+
+    // holds one byte per column, with the top pixel in the lowest bit
+    private const string Glyphs =
+        "0000000000" + "00005F0000" + "0007000700" + "147F147F14" + "242A7F2A12" + "2313086462" + "3649562050" + "0008070300"
+        + "001C224100" + "0041221C00" + "2A1C7F1C2A" + "08083E0808" + "0080703000" + "0808080808" + "0000606000" + "2010080402"
+        + "3E5149453E" + "00427F4000" + "7249494946" + "2141494D33" + "1814127F10" + "2745454539" + "3C4A494931" + "4121110907"
+        + "3649494936" + "464949291E" + "0000140000" + "0040340000" + "0008142241" + "1414141414" + "0041221408" + "0201590906"
+        + "3E415D594E" + "7C1211127C" + "7F49494936" + "3E41414122" + "7F4141413E" + "7F49494941" + "7F09090901" + "3E41415173"
+        + "7F0808087F" + "00417F4100" + "2040413F01" + "7F08142241" + "7F40404040" + "7F021C027F" + "7F0408107F" + "3E4141413E"
+        + "7F09090906" + "3E4151215E" + "7F09192946" + "2649494932" + "03017F0103" + "3F4040403F" + "1F2040201F" + "3F4038403F"
+        + "6314081463" + "0304780403" + "6159494D43";
+
+    private readonly SpriteBatch _spriteBatch;
+    private readonly Texture2D _pixel;
+    private readonly Texture2D _font;
+
+    public Hud(GraphicsDevice device)
+    {
+        _spriteBatch = new SpriteBatch(device);
+        _pixel = new Texture2D(device, 1, 1);
+        _pixel.SetData([Color.White]);
+
+        var columns = Convert.FromHexString(Glyphs);
+        var pixels = new Color[columns.Length * GlyphHeight];
+        for (var x = 0; x < columns.Length; x++)
+        {
+            for (var y = 0; y < GlyphHeight; y++)
+            {
+                pixels[(y * columns.Length) + x] = (columns[x] >> y & 1) == 1 ? Color.White : Color.Transparent;
+            }
+        }
+
+        _font = new Texture2D(device, columns.Length, GlyphHeight);
+        _font.SetData(pixels);
+    }
+
+    public static int Measure(string text, int scale)
+    {
+        return ((text.Length * Advance) - 1) * scale;
+    }
+
+    public void Begin()
+    {
+        _spriteBatch.Begin(samplerState: SamplerState.PointClamp);
+    }
+
+    public void End()
+    {
+        _spriteBatch.End();
+    }
+
+    public void Rectangle(float x, float y, float width, float height, Color color)
+    {
+        _spriteBatch.Draw(_pixel, new Vector2(x, y), null, color, 0, Vector2.Zero, new Vector2(width, height), SpriteEffects.None, 0);
+    }
+
+    public void Bar(float x, float y, float width, float height, float ratio, Color color)
+    {
+        Rectangle(x - 2, y - 2, width + 4, height + 4, Color.Black * 0.6f);
+        Rectangle(x, y, width * MathHelper.Clamp(ratio, 0, 1), height, color);
+    }
+
+    public void Text(string text, float x, float y, Color color, int scale = 2)
+    {
+        WriteText(text, x + scale, y + scale, Color.Black * 0.7f, scale);
+        WriteText(text, x, y, color, scale);
+    }
+
+    public void CenteredText(string text, float centerX, float y, Color color, int scale = 2)
+    {
+        Text(text, MathF.Round(centerX - (Measure(text, scale) / 2f)), y, color, scale);
+    }
+
+    /// <summary>
+    /// Draws a message in the middle of the screen, on a dark band.
+    /// </summary>
+    public void Banner(string title, string subtitle, Color color)
+    {
+        var viewport = _spriteBatch.GraphicsDevice.Viewport;
+        var top = (viewport.Height / 2) - 70;
+        Rectangle(0, top, viewport.Width, 140, Color.Black * 0.7f);
+        CenteredText(title, viewport.Width / 2f, top + 30, color, 6);
+        CenteredText(subtitle, viewport.Width / 2f, top + 95, Color.White, 2);
+    }
+
+    public void Dispose()
+    {
+        _spriteBatch.Dispose();
+        _pixel.Dispose();
+        _font.Dispose();
+    }
+
+    private void WriteText(string text, float x, float y, Color color, int scale)
+    {
+        foreach (var character in text.ToUpperInvariant())
+        {
+            var glyph = character is >= FirstGlyph and <= LastGlyph ? character : '?';
+            var source = new Rectangle((glyph - FirstGlyph) * GlyphWidth, 0, GlyphWidth, GlyphHeight);
+            _spriteBatch.Draw(_font, new Vector2(x, y), source, color, 0, Vector2.Zero, scale, SpriteEffects.None, 0);
+            x += Advance * scale;
+        }
+    }
+}

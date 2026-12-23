@@ -1,0 +1,6 @@
+# IstarCI configuration, read from the root of the repository.
+
+runner:
+  images:
+    # The quality job builds and tests the code with the .NET SDK, which the default image lacks.
+    "code-quality*": ghcr.io/devpro/ubuntu-dotnet:latest

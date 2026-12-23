@@ -1,6 +1,26 @@
-# monogame-samples
+# MonoGame samples
 
-MonoGame samples
+[![CI](https://github.com/devpro/monogame-samples/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/devpro/monogame-samples/actions/workflows/ci.yml)
 
-[Tutorial](https://docs.monogame.net/articles/tutorials/building_2d_games/04_creating_a_class_library/index.html?tabs=vscode
-)
+Small games made with [MonoGame](https://monogame.net/), simple enough to be read in one sitting.
+
+Sample                                           | Game                                         | Shows
+-------------------------------------------------|----------------------------------------------|----------------------------------------------
+[Rogue 3D](rogue-3d/README.md)                   | Turn-based dungeon crawler                   | Generated levels, line of sight, path finding
+[Car race](car-race/README.md)                   | Three laps against three cars                | Car physics, chase camera, automatic drivers
+[Space shooter](space-shooter/README.md)         | Waves of enemies                             | Collisions, particles, difficulty that rises
+[Tiny civilization](tiny-civilization/README.md) | Cities, units and research against one rival | Generated map, mouse picking, computer player
+[Dungeon Slime](dungeon-slime/README.md)         | The official 2D tutorial, in progress        | Project structure, content pipeline
+
+## Run a sample
+
+The [.NET 10 SDK](https://dotnet.microsoft.com/download) is the only requirement.
+
+```bash
+dotnet run --project rogue-3d/src/Rogue3D
+dotnet run --project car-race/src/CarRace
+dotnet run --project space-shooter/src/SpaceShooter
+dotnet run --project tiny-civilization/src/TinyCivilization
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) to change them.

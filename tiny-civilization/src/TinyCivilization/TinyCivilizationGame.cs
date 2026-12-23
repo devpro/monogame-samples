@@ -1,0 +1,367 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
+using SampleKit;
+
+namespace TinyCivilization;
+
+public sealed class TinyCivilizationGame : SampleGame
+{
+    private static readonly Vector3 s_cameraOffset = new(0, 10, 7.5f);
+
+    private CivilizationWorld _world;
+    private Unit? _unit;
+    private City? _city;
+    private Vector3 _camera;
+    private Matrix _view;
+    private Matrix _projection;
+    private float _time;
+
+    public TinyCivilizationGame(SampleOptions options)
+        : base("Tiny civilization", options)
+    {
+        Background = new Color(18, 42, 74);
+        _world = CreateWorld();
+        _camera = ToWorld(_world.Map.Starts[0]);
+        SelectNextUnit();
+    }
+
+    protected override void Step(float elapsed)
+    {
+        _time += elapsed;
+        if (_world.Winner is not null)
+        {
+            if (Input.IsPressed(Keys.Enter))
+            {
+                _world = CreateWorld();
+                SelectNextUnit();
+            }
+
+            return;
+        }
+
+        if (Input.IsClicked)
+        {
+            Select(PickTile(Input.MousePosition));
+        }
+        else if (Input.IsPressed(Keys.Enter))
+        {
+            _world.EndTurn();
+            SelectNextUnit();
+        }
+        else if (Input.IsPressed(Keys.Tab, Keys.Space))
+        {
+            SelectNextUnit();
+        }
+        else if (Input.IsPressed(Keys.C))
+        {
+            SelectNextCity();
+        }
+        else if (_unit is not null)
+        {
+            CommandUnit(_unit);
+        }
+
+        if (_city is not null && _city.Owner == _world.Player)
+        {
+            if (Input.IsPressed(Keys.D1, Keys.NumPad1))
+            {
+                _city.Project = UnitKind.Warrior;
+            }
+            else if (Input.IsPressed(Keys.D2, Keys.NumPad2))
+            {
+                _city.Project = UnitKind.Settler;
+            }
+        }
+
+        var focus = _unit?.Position ?? _city?.Position;
+        if (focus is { } position)
+        {
+            _camera = Vector3.Lerp(_camera, ToWorld(position), 1 - MathF.Exp(-5 * elapsed));
+        }
+    }
+
+    protected override void DrawWorld()
+    {
+        _view = Matrix.CreateLookAt(_camera + s_cameraOffset, _camera, Vector3.Up);
+        _projection = CreateProjection(50, 0.5f, 100);
+        Shapes.Begin(_view, _projection);
+        foreach (var position in Map.Positions)
+        {
+            DrawTile(position);
+        }
+
+        foreach (var city in _world.Cities)
+        {
+            DrawCity(city);
+        }
+
+        foreach (var unit in _world.Units)
+        {
+            DrawUnit(unit);
+        }
+
+        Shapes.End();
+    }
+
+    protected override void DrawHud()
+    {
+        foreach (var city in _world.Cities)
+        {
+            var screen = GraphicsDevice.Viewport.Project(ToWorld(city.Position) + new Vector3(0, 0, 0.6f), _projection, _view, Matrix.Identity);
+            var label = $"{city.Population} {city.Name}";
+            Hud.Rectangle(screen.X - (Hud.Measure(label, 2) / 2f) - 5, screen.Y - 3, Hud.Measure(label, 2) + 10, 20, city.Owner.Color * 0.8f);
+            Hud.CenteredText(label, screen.X, screen.Y, Color.White);
+        }
+
+        var player = _world.Player;
+        Hud.Rectangle(0, 0, ScreenWidth, 36, Color.Black * 0.6f);
+        Hud.Text($"Turn {_world.Turn}/{CivilizationWorld.LastTurn}", 16, 10, Color.White);
+        var research = player.Research is { } technology ? $"{technology} {player.Science}/{player.ScienceCost}" : "complete";
+        Hud.Text($"Research: {research}", 220, 10, Color.SkyBlue);
+        Hud.Text($"{player.Name} {player.Score}", 700, 10, player.Color);
+        Hud.Text($"{_world.Rival.Name} {_world.Rival.Score}", 860, 10, _world.Rival.Color);
+
+        DrawSelection();
+        for (var i = 0; i < _world.Messages.Count; i++)
+        {
+            Hud.Text(_world.Messages[i], 16, 52 + (i * 20), i == _world.Messages.Count - 1 ? Color.White : Color.Silver);
+        }
+
+        Hud.Text("Arrows: move   F: found city   Tab: next unit   C: next city   Enter: end turn   Esc: quit", 16, ScreenHeight - 26, Color.LightGray);
+        if (_world.Winner is { } winner)
+        {
+            Hud.Banner(winner == player ? "Victory" : "Defeat", $"{player.Score} to {_world.Rival.Score}. Press Enter to play again", winner.Color);
+        }
+    }
+
+    private static Vector3 ToWorld(Point position)
+    {
+        return new Vector3(position.X, 0, position.Y);
+    }
+
+    private CivilizationWorld CreateWorld()
+    {
+        return new CivilizationWorld(Map.Generate(Random), Random);
+    }
+
+    private void CommandUnit(Unit unit)
+    {
+        if (Input.IsPressed(Keys.F))
+        {
+            if (_world.Found(unit))
+            {
+                _unit = null;
+                _city = _world.FindCity(unit.Position);
+            }
+
+            return;
+        }
+
+        var step = Input.IsRepeated(Keys.Up, Keys.W) ? new Point(0, -1)
+            : Input.IsRepeated(Keys.Down, Keys.S) ? new Point(0, 1)
+            : Input.IsRepeated(Keys.Left, Keys.A) ? new Point(-1, 0)
+            : Input.IsRepeated(Keys.Right, Keys.D) ? new Point(1, 0)
+            : Point.Zero;
+        if (step == Point.Zero)
+        {
+            return;
+        }
+
+        _world.Move(unit, unit.Position + step);
+        if (unit.Health <= 0)
+        {
+            SelectNextUnit();
+        }
+    }
+
+    private void SelectNextUnit()
+    {
+        var units = _world.Player.Units;
+        var start = _unit is null ? 0 : units.IndexOf(_unit) + 1;
+        var next = Enumerable.Range(0, units.Count).Select(i => units[(start + i) % units.Count]).FirstOrDefault(unit => unit.Moves > 0);
+        if (next is null)
+        {
+            _unit = null;
+            _city ??= _world.Player.Cities.FirstOrDefault();
+            return;
+        }
+
+        _unit = next;
+        _city = null;
+    }
+
+    private void SelectNextCity()
+    {
+        var cities = _world.Player.Cities;
+        if (cities.Count > 0)
+        {
+            _city = cities[((_city is null ? -1 : cities.IndexOf(_city)) + 1) % cities.Count];
+            _unit = null;
+        }
+    }
+
+    private void Select(Point? tile)
+    {
+        if (tile is not { } position)
+        {
+            return;
+        }
+
+        var unit = _world.FindUnit(position);
+        var city = _world.FindCity(position);
+        // selects the city on a second click, when a unit stands in it
+        if (unit?.Owner == _world.Player && (unit != _unit || city is null))
+        {
+            (_unit, _city) = (unit, null);
+        }
+        else if (city is not null)
+        {
+            (_unit, _city) = (null, city);
+        }
+    }
+
+    private Point? PickTile(Point screen)
+    {
+        var viewport = GraphicsDevice.Viewport;
+        var near = viewport.Unproject(new Vector3(screen.X, screen.Y, 0), _projection, _view, Matrix.Identity);
+        var far = viewport.Unproject(new Vector3(screen.X, screen.Y, 1), _projection, _view, Matrix.Identity);
+        var direction = far - near;
+        if (direction.Y >= 0)
+        {
+            return null;
+        }
+
+        var hit = near - (direction * (near.Y / direction.Y));
+        var position = new Point((int)MathF.Round(hit.X), (int)MathF.Round(hit.Z));
+        return Map.Contains(position) ? position : null;
+    }
+
+    private void DrawSelection()
+    {
+        var top = ScreenHeight - 130;
+        if (_unit is not null)
+        {
+            Hud.Rectangle(0, top, 420, 92, Color.Black * 0.6f);
+            Hud.Text($"{_unit.Kind}", 16, top + 12, Color.Gold, 3);
+            Hud.Text($"Moves {_unit.Moves}/{Unit.MaxMoves}   Health {_unit.Health}/{Unit.MaxHealth}", 16, top + 42, Color.White);
+            var terrain = _world.Map[_unit.Position];
+            var advice = _unit.Kind == UnitKind.Settler && _world.CanFound(_unit.Position) ? "   F: found city" : string.Empty;
+            Hud.Text($"{terrain}{advice}", 16, top + 64, Color.Silver);
+        }
+        else if (_city is not null)
+        {
+            var yield = _world.GetYield(_city);
+            Hud.Rectangle(0, top - 24, 560, 116, Color.Black * 0.6f);
+            Hud.Text($"{_city.Name}, population {_city.Population}", 16, top - 12, Color.Gold, 3);
+            Hud.Text($"Food {_city.Food}/{_city.GrowthCost} (+{yield.Food - (_city.Population * 2)})", 16, top + 20, Color.LightGreen);
+            Hud.Text($"{_city.Project} {_city.Production}/{_city.ProjectCost} (+{yield.Production})", 16, top + 42, Color.Orange);
+            var advice = _city.Owner == _world.Player ? "1: warrior   2: settler (needs population 2)" : "Enemy city";
+            Hud.Text(advice, 16, top + 64, Color.Silver);
+        }
+    }
+
+    private void DrawTile(Point position)
+    {
+        var terrain = _world.Map[position];
+        var center = ToWorld(position);
+        var isEven = (position.X + position.Y) % 2 == 0;
+        if (terrain == Terrain.Ocean)
+        {
+            var wave = MathF.Sin(_time + (position.X * 0.7f) + position.Y) * 0.02f;
+            Shapes.Box(center + new Vector3(0, -0.3f + wave, 0), new Vector3(1, 0.2f, 1), isEven ? new Color(44, 104, 170) : new Color(40, 98, 162));
+            return;
+        }
+
+        var color = terrain switch
+        {
+            Terrain.Grass => new Color(104, 176, 76),
+            Terrain.Plains => new Color(204, 186, 104),
+            Terrain.Forest => new Color(84, 146, 66),
+            Terrain.Hills => new Color(168, 150, 90),
+            _ => new Color(130, 126, 124)
+        };
+        Shapes.Box(center - new Vector3(0, 0.2f, 0), new Vector3(1, 0.4f, 1), isEven ? color : Color.Lerp(color, Color.Black, 0.06f));
+        switch (terrain)
+        {
+            case Terrain.Forest:
+                foreach (var (x, z) in new[] { (-0.28f, -0.25f), (0.25f, -0.3f), (-0.3f, 0.25f), (0.32f, 0.2f) })
+                {
+                    Shapes.Pyramid(center + new Vector3(x, 0, z), new Vector3(0.3f, 0.5f, 0.3f), new Color(36, 104, 48));
+                }
+
+                break;
+            case Terrain.Hills:
+                Shapes.Pyramid(center + new Vector3(-0.2f, 0, -0.2f), new Vector3(0.6f, 0.22f, 0.55f), new Color(146, 128, 74));
+                Shapes.Pyramid(center + new Vector3(0.22f, 0, 0.18f), new Vector3(0.55f, 0.18f, 0.5f), new Color(146, 128, 74));
+                break;
+            case Terrain.Mountain:
+                Shapes.Pyramid(center, new Vector3(0.95f, 1, 0.95f), new Color(120, 114, 112));
+                // covers the top of the mountain, with the same slope
+                Shapes.Pyramid(center + new Vector3(0, 0.69f, 0), new Vector3(0.32f, 0.33f, 0.32f), Color.White);
+                break;
+        }
+    }
+
+    private void DrawCity(City city)
+    {
+        var center = ToWorld(city.Position);
+        var houses = Math.Min(city.Population + 1, 6);
+        for (var i = 0; i < houses; i++)
+        {
+            var angle = i * MathHelper.TwoPi / houses;
+            var house = center + new Vector3(MathF.Cos(angle) * 0.34f, 0, MathF.Sin(angle) * 0.34f);
+            Shapes.Box(house + new Vector3(0, 0.11f, 0), new Vector3(0.2f, 0.22f, 0.2f), Color.Beige);
+            Shapes.Pyramid(house + new Vector3(0, 0.22f, 0), new Vector3(0.26f, 0.16f, 0.26f), city.Owner.Color);
+        }
+
+        if (_city == city)
+        {
+            DrawMarker(center);
+        }
+    }
+
+    private void DrawUnit(Unit unit)
+    {
+        var center = ToWorld(unit.Position);
+        var color = unit.Owner.Color;
+        if (unit.Kind == UnitKind.Warrior)
+        {
+            Shapes.Box(center + new Vector3(0, 0.22f, 0), new Vector3(0.24f, 0.44f, 0.18f), color);
+            Shapes.Box(center + new Vector3(0, 0.54f, 0), new Vector3(0.18f, 0.18f, 0.18f), new Color(240, 200, 160));
+            Shapes.Box(center + new Vector3(0.18f, 0.42f, 0), new Vector3(0.04f, 0.84f, 0.04f), Color.SaddleBrown);
+            Shapes.Pyramid(center + new Vector3(0.18f, 0.84f, 0), new Vector3(0.09f, 0.16f, 0.09f), Color.Silver);
+            Shapes.Box(center + new Vector3(-0.16f, 0.28f, 0.06f), new Vector3(0.05f, 0.26f, 0.24f), Color.Goldenrod);
+        }
+        else
+        {
+            Shapes.Box(center + new Vector3(0, 0.18f, 0), new Vector3(0.52f, 0.14f, 0.3f), Color.SaddleBrown);
+            Shapes.Box(center + new Vector3(0, 0.36f, 0), new Vector3(0.44f, 0.24f, 0.3f), Color.AntiqueWhite);
+            Shapes.Box(center + new Vector3(0, 0.5f, 0), new Vector3(0.3f, 0.06f, 0.3f), color);
+            foreach (var side in (float[])[-1, 1])
+            {
+                Shapes.Box(center + new Vector3(side * 0.18f, 0.1f, 0), new Vector3(0.18f, 0.18f, 0.38f), new Color(70, 45, 25));
+            }
+        }
+
+        if (unit.Health < Unit.MaxHealth)
+        {
+            var width = 0.6f * unit.Health / Unit.MaxHealth;
+            Shapes.Box(center + new Vector3(0, 1.05f, 0), new Vector3(width, 0.06f, 0.06f), Color.Red);
+        }
+
+        if (_unit == unit)
+        {
+            DrawMarker(center);
+        }
+    }
+
+    private void DrawMarker(Vector3 center)
+    {
+        var size = 0.96f + (MathF.Sin(_time * 5) * 0.03f);
+        foreach (var side in (float[])[-1, 1])
+        {
+            Shapes.Box(center + new Vector3(side * size / 2, 0.03f, 0), new Vector3(0.05f, 0.05f, size), Color.White);
+            Shapes.Box(center + new Vector3(0, 0.03f, side * size / 2), new Vector3(size, 0.05f, 0.05f), Color.White);
+        }
+    }
+}
