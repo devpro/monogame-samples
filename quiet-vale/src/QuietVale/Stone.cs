@@ -5,7 +5,8 @@ public enum StoneKind
     Ember,
     Frost,
     Dawn,
-    Gale
+    Gale,
+    Chime
 }
 
 /// <summary>
@@ -39,6 +40,7 @@ public sealed class Stone(StoneKind kind, int growth = 0)
         StoneKind.Ember => "A flame that bursts and burns",
         StoneKind.Frost => "Slows and hurts all around",
         StoneKind.Gale => "Throws everybody back",
+        StoneKind.Chime => "Each blow rings twice for a while",
         _ => "Heals the wounds"
     };
 
@@ -47,6 +49,7 @@ public sealed class Stone(StoneKind kind, int growth = 0)
         StoneKind.Ember => "The sword burns",
         StoneKind.Frost => "The sword slows",
         StoneKind.Gale => "The sword reaches further",
+        StoneKind.Chime => "The third blow rings twice",
         _ => "The sword heals its bearer"
     };
 

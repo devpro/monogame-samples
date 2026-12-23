@@ -13,7 +13,19 @@ public enum Place
     GlassLake,
     LostCamp,
     BowedPines,
-    HighLamp
+    HighLamp,
+    Lowlight,
+    OldWorkings,
+    StillWater,
+    WhistlingShaft,
+    Heart
+}
+
+public enum LandKind
+{
+    Vale,
+    Road,
+    Deep
 }
 
 public sealed record Area(Place Place, string Name, Vector2 Center, float Radius);
@@ -29,6 +41,8 @@ public sealed record Prop(string Model, Vector2 Position, float Turn, float Scal
 /// </summary>
 public abstract class Land
 {
+    private static readonly float[] s_slides = [0.4f, -0.4f, 0.8f, -0.8f, 1.2f, -1.2f, 1.5f, -1.5f];
+
     public const float HalfWidth = 88;
     public const float North = -138;
     public const float South = 92;
@@ -41,6 +55,11 @@ public abstract class Land
 
     private readonly Dictionary<Point, List<Prop>> _solids = [];
     private readonly List<Prop> _props = [];
+
+    /// <summary>
+    /// Gets which land this is, for the words and the music that belong to it.
+    /// </summary>
+    public abstract LandKind Kind { get; }
 
     /// <summary>
     /// Gets the place where the hero starts.
@@ -73,13 +92,18 @@ public abstract class Land
     /// </summary>
     public virtual bool IsSnowy => false;
 
+    /// <summary>
+    /// Gets if high walls stand around the paths, so that the camera must stay between them.
+    /// </summary>
+    public virtual bool HasWalls => false;
+
     public IReadOnlyList<Prop> Props => _props;
 
     protected virtual bool HasWater => true;
 
     public static Land Create(Chapter chapter)
     {
-        return chapter >= Chapter.TheLamps ? new WhiteRoad() : new Valley();
+        return chapter >= Chapter.TheDeep ? new Galleries() : chapter >= Chapter.TheLamps ? new WhiteRoad() : new Valley();
     }
 
     public abstract float GetHeight(Vector2 point);
@@ -103,9 +127,9 @@ public abstract class Land
     public abstract float GetDanger(Vector2 place);
 
     /// <summary>
-    /// Gets the light of a place. It changes with the chapter, and with the number of lamps that burn.
+    /// Gets the light of a place. It changes with the chapter, and with the number of lamps that burn or bells that ring.
     /// </summary>
-    public abstract Look GetLook(Vector2 place, Chapter chapter, int lamps);
+    public abstract Look GetLook(Vector2 place, Chapter chapter, int count);
 
     /// <summary>
     /// Gets the distance to the middle of the nearest path.
@@ -161,15 +185,25 @@ public abstract class Land
             return to;
         }
 
-        var alongX = PushOut(from + new Vector2(step.X, 0), radius);
-        var alongY = PushOut(from + new Vector2(0, step.Y), radius);
-        return IsOpen(alongX, isGateOpen) ? alongX : IsOpen(alongY, isGateOpen) ? alongY : from;
+        // slides along the wall, whatever its slant, so that a corner never holds anybody
+        foreach (var angle in s_slides)
+        {
+            var (sin, cos) = MathF.SinCos(angle);
+            var side = new Vector2((step.X * cos) - (step.Y * sin), (step.X * sin) + (step.Y * cos)) * MathF.Max(cos, 0.3f);
+            to = PushOut(from + side, radius);
+            if (IsOpen(to, isGateOpen))
+            {
+                return to;
+            }
+        }
+
+        return from;
     }
 
     /// <summary>
     /// Tells if the ground itself can be walked, without the scenery.
     /// </summary>
-    public bool IsOpen(Vector2 point, bool isGateOpen)
+    public virtual bool IsOpen(Vector2 point, bool isGateOpen)
     {
         var ridge = MathF.Abs(point.Y - RidgeY);
         return GetBorder(point) < 0.86f && (!HasWater || Vector2.Distance(point, Lake) > LakeRadius - 1.5f)

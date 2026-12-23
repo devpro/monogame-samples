@@ -31,6 +31,8 @@ public sealed class WhiteRoad : Land
 
     public static Vector2 Summit { get; } = new(-8, -106);
 
+    public override LandKind Kind => LandKind.Road;
+
     public override Vector2 Start => new(0, 62);
 
     public override Vector2 Square => Fire;
@@ -107,7 +109,7 @@ public sealed class WhiteRoad : Land
         return place.Y < -12 || MathF.Abs(place.X) > 40 ? 1.35f : 1.15f;
     }
 
-    public override Look GetLook(Vector2 place, Chapter chapter, int lamps)
+    public override Look GetLook(Vector2 place, Chapter chapter, int count)
     {
         if (chapter == Chapter.TheThaw)
         {
@@ -115,7 +117,7 @@ public sealed class WhiteRoad : Land
         }
 
         // clears the air with each lamp, so that the player sees what the light changes
-        var look = Look.Lerp(Look.SnowStorm, Look.SnowCalm, MathHelper.Clamp(lamps / 4f, 0, 1));
+        var look = Look.Lerp(Look.SnowStorm, Look.SnowCalm, MathHelper.Clamp(count / 4f, 0, 1));
         return place.Y < RidgeY + 4 ? Look.Lerp(look, Look.Summit, 0.8f) : look;
     }
 

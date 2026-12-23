@@ -126,7 +126,7 @@ public static partial class Story
                 (Neve, "You were eight. Or nine. We never knew."),
                 (Rowan, "What does one say to somebody like that?"),
                 (Neve, "In your place, I would say thank you. Loudly. It is windy up there."))),
-            _ => null
+            _ => GetDeepRest(shrine, chapter)
         };
     }
 
@@ -145,13 +145,9 @@ public static partial class Story
                 (Hild, "The great lamps: one at the bend, one on the lake, one in the old camp to the west, and one in the hollow under the pines."),
                 (Hild, "Look out for the ones who carry a shield. Get around them, or shake them.")),
             Landmarks.Hild => MeetHild,
-            Landmarks.Wend => Tell(TalkEnd.Nothing,
-                (Wend, "The oil of the lamps comes from under the mountain, from the old galleries. So do your stones."),
-                (Wend, "At night I put my ear to the rock. Since your songs came home, something down there hums them back."),
-                (Rowan, "An echo?"),
-                (Wend, "An echo does not practice.")),
+            Landmarks.Wend => GoDown,
             Landmarks.Keeper => Tell(TalkEnd.Nothing, (Wend, "Go on. It is only a lamp. That is what I used to tell myself, too.")),
-            Landmarks.Juna when has(Tale.Bell) => Tell(TalkEnd.Nothing,
+            Landmarks.Juna when has(Tale.SledBell) => Tell(TalkEnd.Nothing,
                 ("Juna", "There was one letter without a name. It said: to whoever lights the lamps. I think that you should not open it before spring.")),
             Landmarks.Juna when has(Landmarks.CampChest) => Tell(TalkEnd.GiveLetters,
                 ("Juna", "My letters! A whole winter of them. Do you know how many people think that nobody writes to them?"),
@@ -183,7 +179,7 @@ public static partial class Story
             "Road 3" => [new(Neve, "Pim asked me to bring back some snow."), new(Rowan, "There will be plenty at home."), new(Neve, "Pim wants the good one.")],
             "Road 4" => [new(Rowan, "I left footprints. Look. All the way back to the inn."), new(Neve, "Two rows of them.")],
             "Road 5" => [new(Neve, "I said that it would not snow before the new moon."), new(Rowan, "You did say that you are wrong about the weather.")],
-            _ => []
+            _ => GetDeepBanter(key)
         };
     }
 }

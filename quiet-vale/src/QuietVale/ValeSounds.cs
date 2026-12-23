@@ -12,6 +12,7 @@ public sealed class ValeSounds : IDisposable
     private readonly Dictionary<Voice, SoundEffectInstance> _voices = [];
     private readonly SoundEffectInstance? _steps;
     private bool _isBossFight;
+    private bool _isTune;
 
     public ValeSounds(string folder)
     {
@@ -26,6 +27,11 @@ public sealed class ValeSounds : IDisposable
             Add("echo", Song.PlayChime(81, 77, 74));
             Add("rest", Song.PlayChime(62, 69, 74, 77, 81));
             Add("low", Song.PlayChime(50, 46));
+            for (var note = 0; note < Tunes.Pitches.Length; note++)
+            {
+                Add($"note{note}", Song.PlayChime(Tunes.Pitches[note]));
+            }
+
             // plays all the voices at once, because one after the other makes the player wait
             foreach (var (voice, sound) in Enum.GetValues<Voice>().AsParallel().Select(voice => (voice, Song.Play(voice))).ToList())
             {
@@ -57,8 +63,71 @@ public sealed class ValeSounds : IDisposable
     /// </summary>
     public static float GetVolume(Voice voice, Tale tale, bool isMenu)
     {
-        var isRoad = Song.GetPiece(voice) is Piece.Road or Piece.Warden;
-        return isRoad != tale.Land.IsSnowy ? 0 : isRoad ? GetRoadVolume(voice, tale, isMenu) : GetValeVolume(voice, tale, isMenu);
+        return (tale.Land.Kind, Song.GetPiece(voice)) switch
+        {
+            (LandKind.Vale, Piece.Vale or Piece.Choirmaster) => GetValeVolume(voice, tale, isMenu),
+            (LandKind.Road, Piece.Road or Piece.Warden) => GetRoadVolume(voice, tale, isMenu),
+            (LandKind.Deep, Piece.Deep or Piece.Mirror or Piece.Vale) => GetDeepVolume(voice, tale, isMenu),
+            _ => 0
+        };
+    }
+
+    private static float GetDeepVolume(Voice voice, Tale tale, bool isMenu)
+    {
+        if (isMenu)
+        {
+            return voice switch { Voice.Drip => 0.26f, Voice.Drone => 0.2f, _ => 0 };
+        }
+
+        if (tale.Chapter == Chapter.TheChorus || tale.Talk?.End == TalkEnd.FinishDeep)
+        {
+            // gives the whole song of the Vale at last, one voice after the other
+            var line = tale.Chapter == Chapter.TheChorus ? 9 : tale.LineIndex;
+            return voice switch
+            {
+                Voice.Drip => 0.18f,
+                Voice.Flute => line >= 1 ? 0.2f : 0,
+                Voice.Strings => line >= 2 ? 0.2f : 0,
+                Voice.Harp => line >= 3 ? 0.22f : 0,
+                Voice.Choir => line >= 3 ? 0.24f : 0,
+                _ => 0
+            };
+        }
+
+        var isTalk = tale.Talk is not null;
+        if (tale.Boss is { IsAngry: true })
+        {
+            return voice switch
+            {
+                Voice.MirrorBass => isTalk ? 0 : 0.28f,
+                Voice.MirrorLead => isTalk ? 0 : 0.22f,
+                Voice.MirrorAnswer => tale.IsSplit ? 0.24f : isTalk ? 0.1f : 0.1f,
+                Voice.MirrorDrums => isTalk ? 0 : 0.34f,
+                _ => 0
+            };
+        }
+
+        if (Song.IsBoss(voice))
+        {
+            return 0;
+        }
+
+        if (tale.Bell is not null || tale.Chapter == Chapter.TheVerse)
+        {
+            // leaves the room to the notes of the bell
+            return voice == Voice.Drone ? 0.1f : 0;
+        }
+
+        var isFight = tale.IsFighting && !isTalk;
+        return voice switch
+        {
+            Voice.Drip => isFight ? 0.12f : 0.24f,
+            Voice.Drone => 0.22f,
+            Voice.Hum => isFight ? 0 : 0.1f + (0.05f * tale.Bells),
+            Voice.Strings => tale.Bells >= 2 ? 0.14f : 0,
+            Voice.DeepDrums => isFight ? 0.34f : 0,
+            _ => 0
+        };
     }
 
     private static float GetRoadVolume(Voice voice, Tale tale, bool isMenu)
@@ -181,11 +250,14 @@ public sealed class ValeSounds : IDisposable
         }
 
         _isBossFight = isBossFight;
+        // makes room at once, because the first note of a bell comes soon
+        _isTune = tale.Bell is not null;
         foreach (var (voice, instance) in _voices)
         {
             var target = GetVolume(voice, tale, isMenu);
             // brings a voice in slowly, like somebody who starts to sing
-            instance.Volume = MathHelper.Lerp(instance.Volume, target, 1 - MathF.Exp((isBossFight || voice is Voice.Drums or Voice.SnowDrums ? -2.5f : -0.8f) * elapsed));
+            var isFast = isBossFight || _isTune || voice is Voice.Drums or Voice.SnowDrums or Voice.DeepDrums;
+            instance.Volume = MathHelper.Lerp(instance.Volume, target, 1 - MathF.Exp((isFast ? -2.5f : -0.8f) * elapsed));
         }
 
         if (_steps is not null)
@@ -212,6 +284,11 @@ public sealed class ValeSounds : IDisposable
             TaleEventKind.Frost => ("weapon_change", 0.4f, -0.3f),
             TaleEventKind.Gale => ("jump", 0.5f, -0.6f),
             TaleEventKind.LampLit => ("chime", 0.4f, 0),
+            TaleEventKind.Note => ($"note{item.Amount}", 0.6f, 0),
+            TaleEventKind.WrongNote => ("low", 0.3f, 0.2f),
+            TaleEventKind.BellRung => ("rest", 0.6f, 0),
+            TaleEventKind.Split => ("low", 0.6f, 0.3f),
+            TaleEventKind.Chime => ("chime", 0.4f, 0.4f),
             TaleEventKind.LampsOut => ("low", 0.6f, -0.2f),
             TaleEventKind.Crescendo => ("chime", 0.6f, -0.2f),
             TaleEventKind.Shield or TaleEventKind.Heal => ("chime", 0.32f, 0.3f),

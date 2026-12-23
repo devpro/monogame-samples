@@ -21,6 +21,13 @@ public readonly record struct Look(Vector3 Horizon, Vector3 Zenith, float FogSta
     public static Look SnowDark { get; } = Create(new(56, 62, 92), new(28, 34, 60), 14, 80, 0.5f, new(0.18f, 0.2f, 0.32f), new(0.46f, 0.5f, 0.68f));
     public static Look SnowDawn { get; } = Create(new(206, 176, 164), new(108, 126, 162), 46, 230, 0.66f, new(0.48f, 0.4f, 0.34f), new(0.92f, 0.86f, 0.86f));
 
+    public static Look Deep { get; } = Create(new(34, 38, 60), new(14, 15, 30), 16, 82, 0.66f, new(0.3f, 0.3f, 0.36f), new(0.92f, 0.94f, 1));
+    public static Look DeepWarm { get; } = Create(new(50, 42, 54), new(18, 15, 26), 16, 80, 0.66f, new(0.4f, 0.33f, 0.28f), new(1, 0.92f, 0.84f));
+    public static Look DeepWater { get; } = Create(new(26, 48, 62), new(10, 18, 32), 18, 92, 0.64f, new(0.24f, 0.33f, 0.36f), new(0.84f, 0.98f, 1));
+    public static Look DeepViolet { get; } = Create(new(44, 36, 66), new(16, 13, 32), 14, 76, 0.64f, new(0.32f, 0.27f, 0.4f), new(0.94f, 0.88f, 1));
+    public static Look DeepHeart { get; } = Create(new(28, 34, 62), new(10, 11, 28), 18, 90, 0.62f, new(0.28f, 0.3f, 0.42f), new(0.86f, 0.9f, 1));
+    public static Look DeepSong { get; } = Create(new(82, 74, 92), new(30, 28, 52), 30, 140, 0.8f, new(0.46f, 0.4f, 0.38f), new(1.1f, 1.06f, 1.04f));
+
     public static Look Lerp(Look from, Look to, float amount)
     {
         return new Look(

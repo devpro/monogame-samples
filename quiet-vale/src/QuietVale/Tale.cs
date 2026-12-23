@@ -8,6 +8,7 @@ public enum Command
     Frost,
     Dawn,
     Gale,
+    Chime,
     Crescendo,
     Potion,
     Shield
@@ -52,7 +53,12 @@ public enum TaleEventKind
     Gale,
     LampLit,
     LampsOut,
-    Traveled
+    Traveled,
+    Note,
+    WrongNote,
+    BellRung,
+    Split,
+    Chime
 }
 
 public sealed record TaleEvent(TaleEventKind Kind, Fighter? Actor, Vector2 Position, int Amount = 0, string Text = "");
@@ -116,8 +122,13 @@ public sealed class Tale
     public const string Candle = "Candle";
     public const string OskThanks = "Osk thanks";
     public const string KnowsHild = "Knows Hild";
-    public const string Bell = "Bell";
+    public const string SledBell = "Bell";
     public const int GreatLamps = 4;
+    public const string KnowsTolla = "Knows Tolla";
+    public const string TunedSword = "Tuned sword";
+    public const int GreatBells = 3;
+    public const float NoteTime = 0.8f;
+    public const float ChimeLength = 9;
 
     /// <summary>
     /// Is the pace of the world while the player chooses an order. It is not zero, so that the fight still breathes.
@@ -147,6 +158,7 @@ public sealed class Tale
     private float _subtitleTime;
     private int _calls;
     private int _nights;
+    private float _tuneTime;
     private Vector2 _glide;
     private Vector2 _dashWay;
 
@@ -215,9 +227,9 @@ public sealed class Tale
     /// <summary>
     /// Gets how long Neve waits between two shields.
     /// </summary>
-    public float ShieldPause => Has(Bell) ? 14 : ShieldWait;
+    public float ShieldPause => Has(SledBell) ? 14 : ShieldWait;
 
-    public int PotionSize => 3 + (Has(Landmarks.PondChest) ? 1 : 0);
+    public int PotionSize => 3 + (Has(Landmarks.PondChest) ? 1 : 0) + (Has(Landmarks.WaterChest) ? 1 : 0);
 
     public float Breath { get; private set; } = 60;
 
@@ -257,12 +269,12 @@ public sealed class Tale
 
     public bool HasNeve => Chapter != Chapter.TheQuiet;
 
-    public bool IsGateOpen => Chapter is (>= Chapter.TheChoirmaster and <= Chapter.TheEnd) or >= Chapter.TheWarden;
+    public bool IsGateOpen => Chapter is (>= Chapter.TheChoirmaster and <= Chapter.TheEnd) or (>= Chapter.TheWarden and <= Chapter.TheThaw) or >= Chapter.TheListener;
 
     /// <summary>
     /// Gets if the land is free, so that no enemy is left in it.
     /// </summary>
-    public bool IsCalm => Chapter is Chapter.TheWayHome or Chapter.TheEnd or Chapter.TheLastLamp or Chapter.TheThaw;
+    public bool IsCalm => Chapter is Chapter.TheWayHome or Chapter.TheEnd or Chapter.TheLastLamp or Chapter.TheThaw or Chapter.TheVerse or Chapter.TheChorus;
 
     /// <summary>
     /// Gets the number of great lamps that burn.
@@ -274,6 +286,49 @@ public sealed class Tale
     /// </summary>
     public bool IsDark => _dark.Count > 0;
 
+    /// <summary>
+    /// Gets if reflections of the Listener are left, which protects it.
+    /// </summary>
+    public bool IsSplit => _foes.Exists(foe => foe.Kind == FighterKind.Reflection && foe.IsAlive);
+
+    /// <summary>
+    /// Gets the number of great bells that ring.
+    /// </summary>
+    public int Bells => Land.Marks.Count(mark => mark.Kind == LandmarkKind.Bell && mark.Name != Landmarks.Heart && Has(mark.Name));
+
+    /// <summary>
+    /// Gets the bell that plays its tune, or waits for the answer.
+    /// </summary>
+    public Landmark? Bell { get; private set; }
+
+    public bool IsBellPlaying => Bell is { } bell && _tuneTime < Tunes.Get(bell.Name).Count * NoteTime;
+
+    /// <summary>
+    /// Gets the number of notes that the bell has played.
+    /// </summary>
+    public int HeardNotes { get; private set; }
+
+    /// <summary>
+    /// Gets the number of notes that the hero has played back.
+    /// </summary>
+    public int FoundNotes { get; private set; }
+
+    /// <summary>
+    /// Gets if a wrong note was played, after which the colors of the tune are shown.
+    /// </summary>
+    public bool HasMissed { get; private set; }
+
+    /// <summary>
+    /// Gets the note that sounds now, and how loud it is.
+    /// </summary>
+    public (int Note, float Strength)? Sound => Bell is { } bell && IsBellPlaying && _tuneTime >= 0
+        ? (Tunes.Get(bell.Name)[(int)(_tuneTime / NoteTime)], MathF.Sin(MathF.PI * (_tuneTime % NoteTime / NoteTime))) : null;
+
+    /// <summary>
+    /// Gets how long each blow still rings twice.
+    /// </summary>
+    public float ChimeTime { get; private set; }
+
     public Fighter? Boss => _foes.FirstOrDefault(foe => foe.IsBoss);
 
     public bool IsFighting => _foes.Exists(foe => foe.IsAlive && foe.IsAngry);
@@ -283,7 +338,7 @@ public sealed class Tale
     /// <summary>
     /// Gets the damage of a blow of the sword, before its stone.
     /// </summary>
-    public int Attack => 9 + (2 * Level) + (Has(SharpSword) ? 7 : 0);
+    public int Attack => 9 + (2 * Level) + (Has(SharpSword) ? 7 : 0) + (Has(TunedSword) ? 7 : 0);
 
     public bool Has(string flag)
     {
@@ -374,8 +429,24 @@ public sealed class Tale
                 return (Has("Met") ? "Break the ice of the Warden" : "Find who puts out the lamps", [Land.Arena]);
             case Chapter.TheLastLamp:
                 return ("Light the high lamp", FindMarks(LandmarkKind.Lamp));
+            case Chapter.TheThaw:
+                return ("Something hums under the mountain. Talk to Wend", [Landmarks.Get(Landmarks.Wend).Position]);
+            case Chapter.TheDeep or Chapter.TheVerse when Bell is not null:
+                return (IsBellPlaying ? "Listen, and look at the colors" : $"Touch the crystals in the same order: {FoundNotes} of {Tunes.Get(Bell.Name).Count}", [Bell.Position]);
+            case Chapter.TheDeep when !Has(KnowsTolla):
+                return ("Talk to Tolla, by the fire", [Landmarks.Get(Landmarks.Tolla).Position]);
+            case Chapter.TheDeep:
+                return ($"Make the crystal bells ring: {Bells} of {GreatBells}", FindMarks(LandmarkKind.Bell));
+            case Chapter.TheDoor:
+                return ("Open the lower door", [Landmarks.Get("Door").Position]);
+            case Chapter.TheListener when IsSplit:
+                return ("Break the reflections: they protect the Listener", [.. _foes.Where(foe => foe.Kind == FighterKind.Reflection && foe.IsAlive).Select(foe => foe.Position)]);
+            case Chapter.TheListener:
+                return (Has("Met") ? "Calm the Listener" : "Find the one who hums", [Land.Arena]);
+            case Chapter.TheVerse:
+                return ("Play the end of the song, on the heart", FindMarks(LandmarkKind.Bell));
             default:
-                return ("The White Road is open", []);
+                return ("The mountain sings", []);
         }
     }
 
@@ -400,6 +471,8 @@ public sealed class Tale
             },
             LandmarkKind.Lamp => !Has(mark.Name) && (mark.Name != Landmarks.HighLamp || Chapter == Chapter.TheLastLamp),
             LandmarkKind.Brazier => _dark.Contains(mark.Name),
+            LandmarkKind.Bell => mark != Bell && !Has(mark.Name) && (mark.Name == Landmarks.Heart ? Chapter == Chapter.TheVerse : Has(KnowsTolla)),
+            LandmarkKind.Crystal => Bell is { } bell && !IsBellPlaying && mark.Name.StartsWith(bell.Name, StringComparison.Ordinal),
             LandmarkKind.Stone or LandmarkKind.Echo or LandmarkKind.Chest => !Has(mark.Name),
             LandmarkKind.Gate => !IsGateOpen,
             LandmarkKind.Grave => Has(Candle) && !Has(mark.Name),
@@ -475,6 +548,7 @@ public sealed class Tale
         }
 
         StepBolts(time);
+        StepTune(elapsed);
         _foes.RemoveAll(foe => foe.State == FighterState.Dead && foe.StateTime > 3);
         LookAround(elapsed);
     }
@@ -501,7 +575,7 @@ public sealed class Tale
 
     private int GetMaxHealth()
     {
-        return 100 + (12 * (Level - 1)) + (Has(Landmarks.GraveChest) ? 25 : 0) + (Has(Landmarks.PineChest) ? 25 : 0);
+        return 100 + (12 * (Level - 1)) + (Has(Landmarks.GraveChest) ? 25 : 0) + (Has(Landmarks.PineChest) ? 25 : 0) + (Has(Landmarks.ShaftChest) ? 25 : 0);
     }
 
     private void Add(TaleEventKind kind, Fighter? actor, Vector2 position, int amount = 0, string text = "")
@@ -584,7 +658,7 @@ public sealed class Tale
                 Chapter = Chapter.TheSongs;
                 break;
             case TalkEnd.OpenGate:
-                Chapter = Land.IsSnowy ? Chapter.TheWarden : Chapter.TheChoirmaster;
+                Chapter = Land.Kind switch { LandKind.Deep => Chapter.TheListener, LandKind.Road => Chapter.TheWarden, _ => Chapter.TheChoirmaster };
                 Add(TaleEventKind.GateOpened, null, Land.Gate);
                 break;
             case TalkEnd.StartFight:
@@ -596,6 +670,31 @@ public sealed class Tale
                 break;
             case TalkEnd.Travel:
                 Travel(Chapter.TheLamps);
+                break;
+            case TalkEnd.Descend:
+                Travel(Chapter.TheDeep);
+                break;
+            case TalkEnd.MeetTolla:
+                _flags.Add(KnowsTolla);
+                break;
+            case TalkEnd.Split:
+                Boss?.Enter(FighterState.Recover, 1.2f);
+                SplitBoss();
+                break;
+            case TalkEnd.CalmListener:
+                Chapter = Chapter.TheVerse;
+                EndFight();
+                Shrine = Landmarks.Get("Shrine of the heart");
+                break;
+            case TalkEnd.FinishDeep:
+                Chapter = Chapter.TheChorus;
+                Shrine = Landmarks.Get("Shrine of the camp");
+                Add(TaleEventKind.Finished, null, Hero.Position);
+                break;
+            case TalkEnd.TuneSword:
+                _flags.Add(TunedSword);
+                Learn(50);
+                Add(TaleEventKind.ChestOpened, null, Hero.Position, 0, "Tuned sword: +7 attack");
                 break;
             case TalkEnd.MeetHild:
                 _flags.Add(KnowsHild);
@@ -617,7 +716,7 @@ public sealed class Tale
                 Add(TaleEventKind.Finished, null, Hero.Position);
                 break;
             case TalkEnd.GiveLetters:
-                _flags.Add(Bell);
+                _flags.Add(SledBell);
                 Learn(40);
                 Add(TaleEventKind.ChestOpened, null, Hero.Position, 0, "Bell of the sled: Neve's shield comes back sooner");
                 break;
@@ -696,8 +795,107 @@ public sealed class Tale
         Breath = MaxBreath;
         FillWithFoes();
         Partner = null;
-        Talk = Story.Arrive;
+        Bell = null;
+        ChimeTime = 0;
+        Talk = Land.Kind == LandKind.Deep ? Story.ArriveDeep : Story.Arrive;
         Add(TaleEventKind.Traveled, null, Hero.Position);
+    }
+
+    private void SplitBoss()
+    {
+        _nights++;
+        if (Boss is not { } boss)
+        {
+            return;
+        }
+
+        foreach (var side in new[] { -1, 1 })
+        {
+            var place = FindFree(boss.Position + (Turn(boss.Facing, side * MathHelper.PiOver2) * 4));
+            var reflection = new Fighter(FighterKind.Reflection, place) { IsAngry = true, Facing = boss.Facing };
+            reflection.Enter(FighterState.Recover, 1.2f);
+            _foes.Add(reflection);
+        }
+
+        Add(TaleEventKind.Split, boss, boss.Position);
+    }
+
+    private void StartTune(Landmark bell)
+    {
+        if (bell.Name != Landmarks.Heart && IsHeld(bell))
+        {
+            return;
+        }
+
+        Bell = bell;
+        HasMissed = false;
+        PlayTune(0.6f);
+    }
+
+    private void PlayTune(float delay)
+    {
+        _tuneTime = -delay;
+        HeardNotes = 0;
+        FoundNotes = 0;
+    }
+
+    private void StepTune(float elapsed)
+    {
+        if (Bell is not { } bell)
+        {
+            return;
+        }
+
+        if (Vector2.Distance(Hero.Position, bell.Position) > 18 || !Hero.IsAlive || IsFighting)
+        {
+            Bell = null;
+            return;
+        }
+
+        _tuneTime += elapsed;
+        var notes = Tunes.Get(bell.Name);
+        if (HeardNotes < notes.Count && _tuneTime >= HeardNotes * NoteTime)
+        {
+            var note = notes[HeardNotes];
+            HeardNotes++;
+            Add(TaleEventKind.Note, null, Landmarks.Get($"{bell.Name} {note}").Position, note);
+        }
+    }
+
+    private void PlayNote(Landmark crystal)
+    {
+        var bell = Bell!;
+        var notes = Tunes.Get(bell.Name);
+        Add(TaleEventKind.Note, null, crystal.Position, crystal.Note);
+        if (crystal.Note != notes[FoundNotes])
+        {
+            // plays it again at once, because a mistake is only a way to learn the tune
+            HasMissed = true;
+            Add(TaleEventKind.WrongNote, null, crystal.Position, 0, "Not this one. Listen again");
+            PlayTune(1.4f);
+            return;
+        }
+
+        FoundNotes++;
+        if (FoundNotes < notes.Count)
+        {
+            return;
+        }
+
+        Bell = null;
+        _flags.Add(bell.Name);
+        Partner = Neve.Position;
+        if (bell.Name == Landmarks.Heart)
+        {
+            Talk = Story.LastVerse;
+            Add(TaleEventKind.BellRung, null, bell.Position);
+            return;
+        }
+
+        Talk = Story.GetBell(Bells - 1);
+        Chapter = Bells == GreatBells ? Chapter.TheDoor : Chapter;
+        Learn(60);
+        Add(TaleEventKind.BellRung, null, bell.Position, 0, $"{bell.Name}: {Bells} of {GreatBells}");
     }
 
     private void PutOutLamps()
@@ -784,6 +982,8 @@ public sealed class Tale
                     Chapter.TheGate => Story.OpenGate,
                     Chapter.ThePass => Story.OpenPass,
                     Chapter.TheLamps => Story.ClosedPass,
+                    Chapter.TheDoor => Story.OpenDoor,
+                    Chapter.TheDeep => Story.ClosedDoor,
                     _ => Story.ClosedGate
                 };
                 break;
@@ -792,6 +992,12 @@ public sealed class Tale
                 break;
             case LandmarkKind.Brazier:
                 LightBrazier(mark);
+                break;
+            case LandmarkKind.Bell:
+                StartTune(mark);
+                break;
+            case LandmarkKind.Crystal:
+                PlayNote(mark);
                 break;
             case LandmarkKind.Grave:
                 Talk = Story.LightCandle;
@@ -840,7 +1046,7 @@ public sealed class Tale
         Chapter = Chapter == Chapter.TheSongs && _stones.Count == 3 ? Chapter.TheGate : Chapter;
         Breath = MaxBreath;
         Learn(40);
-        Talk = mark.Name switch { Landmarks.FrostStone => Story.TakeFrost, Landmarks.GaleStone => Story.TakeGale, _ => Story.TakeDawn };
+        Talk = mark.Name switch { Landmarks.FrostStone => Story.TakeFrost, Landmarks.GaleStone => Story.TakeGale, Landmarks.ChimeStone => Story.TakeChime, _ => Story.TakeDawn };
         Add(TaleEventKind.StoneTaken, Hero, mark.Position, 0, mark.Name);
     }
 
@@ -851,18 +1057,20 @@ public sealed class Tale
         {
             Landmarks.TowerChest => "Silver flute",
             Landmarks.WoodChest => "Star iron",
-            Landmarks.PondChest => "One more potion",
+            Landmarks.PondChest or Landmarks.WaterChest => "One more potion",
+            Landmarks.WorkingsChest => "The lunch box of Odo",
+            Landmarks.ShaftChest => "Crystal charm: +25 health",
             Landmarks.LakeChest => "Skates: faster on the ice",
             Landmarks.CampChest => "The letters of Juna",
             Landmarks.PineChest => "Fur cloak: +25 health",
             _ => "Heart charm: +25 health"
         };
-        if (mark.Name == Landmarks.PondChest)
+        if (mark.Name is Landmarks.PondChest or Landmarks.WaterChest)
         {
             Potions++;
         }
 
-        if (mark.Name is Landmarks.GraveChest or Landmarks.PineChest)
+        if (mark.Name is Landmarks.GraveChest or Landmarks.PineChest or Landmarks.ShaftChest)
         {
             Hero.MaxHealth = GetMaxHealth();
             Hero.Health += 25;
@@ -874,6 +1082,7 @@ public sealed class Tale
             Landmarks.WoodChest => "Star iron",
             Landmarks.LakeChest => "Skates",
             Landmarks.CampChest => "Letters",
+            Landmarks.WorkingsChest => "Lunch",
             _ => mark.Name
         });
         Learn(15);
@@ -925,20 +1134,22 @@ public sealed class Tale
 
         // keeps the walk to the last fight silent, and gives the way home its own words
         var isWalk = HasNeve && !IsFighting && _banter.Count == 0
-            && Chapter is not (Chapter.TheChoirmaster or Chapter.TheEnd or Chapter.TheWarden or Chapter.TheLastLamp or Chapter.TheThaw);
+            && Chapter is not (Chapter.TheChoirmaster or Chapter.TheEnd or Chapter.TheWarden or Chapter.TheLastLamp or Chapter.TheThaw
+                or Chapter.TheListener or Chapter.TheVerse or Chapter.TheChorus);
         _calmTime = isWalk ? _calmTime + elapsed : 0;
         var isHome = Chapter == Chapter.TheWayHome;
         if (_calmTime > (isHome ? 4 : 12))
         {
             _calmTime = 0;
-            var keys = isHome ? Story.HomeWalks : Land.IsSnowy ? Story.RoadWalks : Story.Walks;
+            var keys = isHome ? Story.HomeWalks : Land.Kind switch { LandKind.Deep => Story.DeepWalks, LandKind.Road => Story.RoadWalks, _ => Story.Walks };
             if (keys.FirstOrDefault(key => !Has($"Said {key}")) is { } next)
             {
                 Say(next);
             }
         }
 
-        if (Chapter is Chapter.TheChoirmaster or Chapter.TheWarden && Boss is { State: FighterState.Asleep } && Vector2.Distance(Hero.Position, Land.Arena) < 9)
+        if (Chapter is Chapter.TheChoirmaster or Chapter.TheWarden or Chapter.TheListener && Boss is { State: FighterState.Asleep }
+            && Vector2.Distance(Hero.Position, Land.Arena) < 9)
         {
             if (Has("Met"))
             {
@@ -949,7 +1160,7 @@ public sealed class Tale
                 Partner = Boss.Position;
                 Hero.Turn(Boss.Position);
                 Boss.Turn(Hero.Position);
-                Talk = Land.IsSnowy ? Story.MeetWarden : Story.MeetAldous;
+                Talk = Land.Kind switch { LandKind.Deep => Story.MeetListener, LandKind.Road => Story.MeetWarden, _ => Story.MeetAldous };
             }
         }
     }
@@ -961,7 +1172,7 @@ public sealed class Tale
             return;
         }
 
-        if (command <= Command.Gale && FindStone((StoneKind)command) is not null)
+        if (command <= Command.Chime && FindStone((StoneKind)command) is not null)
         {
             // keeps the spell ready, also when it cannot be cast yet
             _ = (StoneKind)command != Spell && _flags.Add("Did choose");
@@ -1030,6 +1241,10 @@ public sealed class Tale
                 }
 
                 break;
+            case StoneKind.Chime:
+                ChimeTime = ChimeLength * stone.Power;
+                Add(TaleEventKind.Chime, Hero, Hero.Position);
+                break;
             case StoneKind.Gale:
                 Add(TaleEventKind.Gale, Hero, Hero.Position);
                 foreach (var foe in FindFoes(Hero.Position, 8))
@@ -1092,6 +1307,7 @@ public sealed class Tale
         _comboWait -= time;
         ShieldDelay = MathF.Max(0, ShieldDelay - time);
         ShieldTime = MathF.Max(0, ShieldTime - time);
+        ChimeTime = MathF.Max(0, ChimeTime - time);
         Shield = ShieldTime > 0 ? Shield : 0;
         // gives the breath back slowly, because the blows give much more
         Breath = MathF.Min(MaxBreath, Breath + ((IsFighting ? 2 : 6) * time));
@@ -1243,6 +1459,11 @@ public sealed class Tale
         }
 
         Hurt(foe, (int)(Attack * (_combo == 2 ? 1.6f : isStopped ? 0.25f : 1) * (0.9f + (0.2f * _random.NextSingle()))));
+        if (ChimeTime > 0 || (_combo == 2 && SwordStone == StoneKind.Chime))
+        {
+            Hurt(foe, (int)(Attack * 0.6f));
+        }
+
         if (_combo == 2 && !foe.IsBoss)
         {
             Stun(foe, 0.55f);
@@ -1275,7 +1496,7 @@ public sealed class Tale
         }
 
         WakeAround(foe);
-        damage = foe.IsBoss && IsDark ? Math.Max(1, damage / 6) : damage;
+        damage = foe.IsBoss && (IsDark || IsSplit) ? Math.Max(1, damage / 6) : damage;
         foe.Health -= damage;
         Add(TaleEventKind.Hit, foe, foe.Position, damage);
         if (foe.IsBoss)
@@ -1294,6 +1515,11 @@ public sealed class Tale
         foe.IsAngry = false;
         Add(TaleEventKind.Death, foe, foe.Position);
         Learn(foe.Style.Reward);
+        if (foe.Kind == FighterKind.Reflection && !IsSplit && Boss is { } boss)
+        {
+            Stun(boss, 5);
+        }
+
         if (FindStone(SwordStone) is { } stone && stone.Learn(foe.Style.Reward))
         {
             Add(TaleEventKind.StoneGrows, Hero, Hero.Position, stone.Level, stone.Kind.ToString());
@@ -1307,7 +1533,7 @@ public sealed class Tale
             _flags.Add("Truth");
             _bolts.Clear();
             Partner = boss.Position;
-            Talk = Land.IsSnowy ? Story.WardenTruth : Story.Truth;
+            Talk = Land.Kind switch { LandKind.Deep => Story.ListenerTruth, LandKind.Road => Story.WardenTruth, _ => Story.Truth };
         }
 
         if (boss.Health <= 0 && Talk is null)
@@ -1323,7 +1549,12 @@ public sealed class Tale
             }
 
             Partner = boss.Position;
-            Talk = Land.IsSnowy ? Story.WardenFarewell : Story.GetFarewell(Echoes == 5);
+            Talk = Land.Kind switch
+            {
+                LandKind.Deep => Story.ListenerFarewell,
+                LandKind.Road => Story.WardenFarewell,
+                _ => Story.GetFarewell(Echoes == 5)
+            };
         }
 
         boss.Health = Math.Max(1, boss.Health);
@@ -1483,7 +1714,7 @@ public sealed class Tale
             if (!foe.IsBoss && Hero.IsAlive && distance < SightRange && (IsGateOpen || Hero.Position.Y > Land.RidgeY == foe.Position.Y > Land.RidgeY))
             {
                 WakeAround(foe);
-                Say(Land.IsSnowy ? "First snow fight" : "First fight");
+                Say(Land.Kind switch { LandKind.Deep => "First deep fight", LandKind.Road => "First snow fight", _ => "First fight" });
             }
             else if (foe.State != FighterState.Asleep && !foe.IsBoss)
             {
@@ -1504,6 +1735,7 @@ public sealed class Tale
             {
                 _nights = 0;
                 _dark.Clear();
+                _foes.RemoveAll(other => other.Kind == FighterKind.Reflection);
             }
 
             return;
@@ -1584,7 +1816,18 @@ public sealed class Tale
         var isTurn = _foes.Count(other => other.IsAlive && other.State == FighterState.Prepare) < 2;
         if (distance < foe.Style.Reach + (isMage ? 0 : 0.2f) && isTurn)
         {
-            Prepare(foe, foe.Kind == FighterKind.Whisperer ? FoeMove.Fan : isMage ? FoeMove.Bolt : FoeMove.Strike, foe.Style.PrepareTime);
+            var move = foe.Kind switch
+            {
+                FighterKind.Whisperer => FoeMove.Fan,
+                FighterKind.Hummer => FoeMove.Ring,
+                FighterKind.Digger => FoeMove.Sweep,
+                _ => isMage ? FoeMove.Bolt : FoeMove.Strike
+            };
+            Prepare(foe, move, foe.Style.PrepareTime);
+        }
+        else if (foe.Kind == FighterKind.Shade && isTurn && distance is > 3 and < 9 && _random.NextSingle() < 0.8f * pace)
+        {
+            Prepare(foe, FoeMove.Step, 0.6f);
         }
         else if (isMage && distance < 6)
         {
@@ -1601,14 +1844,14 @@ public sealed class Tale
         var isLate = boss.Health < boss.MaxHealth / 2;
         var haste = isLate ? 0.82f : 1;
         var calls = boss.Health < boss.MaxHealth * 0.35f ? 2 : boss.Health < boss.MaxHealth * 0.75f ? 1 : 0;
-        if (_calls < calls)
+        if (_calls < calls && boss.Kind != FighterKind.Listener)
         {
             _calls = calls;
             Prepare(boss, FoeMove.Call, 1.1f);
         }
-        else if (boss.Kind == FighterKind.Lampwarden && !IsDark && _nights < GetNights(boss))
+        else if (boss.Kind != FighterKind.Choirmaster && !IsDark && !IsSplit && _nights < GetNights(boss))
         {
-            Prepare(boss, FoeMove.Dark, 1.2f);
+            Prepare(boss, boss.Kind == FighterKind.Listener ? FoeMove.Split : FoeMove.Dark, 1.2f);
         }
         else if (distance < boss.Style.Reach)
         {
@@ -1626,7 +1869,7 @@ public sealed class Tale
     }
 
     /// <summary>
-    /// Gets how many times the lamps are put out at this point of the fight.
+    /// Gets how many times the lamps are put out, or the boss splits, at this point of the fight.
     /// </summary>
     private int GetNights(Fighter boss)
     {
@@ -1692,11 +1935,15 @@ public sealed class Tale
 
                 break;
             case FoeMove.Ring:
-                for (var i = 0; i < 12; i++)
+                var count = foe.IsBoss ? 12 : 8;
+                for (var i = 0; i < count; i++)
                 {
-                    Shoot(foe, Turn(foe.Facing, i * MathHelper.TwoPi / 12), damage / 2);
+                    Shoot(foe, Turn(foe.Facing, i * MathHelper.TwoPi / count), foe.IsBoss ? damage / 2 : damage);
                 }
 
+                break;
+            case FoeMove.Split:
+                SplitBoss();
                 break;
             case FoeMove.Dark:
                 PutOutLamps();

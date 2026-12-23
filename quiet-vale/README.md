@@ -3,7 +3,7 @@
 ![A shrine in the village of Hearthmere](screenshot.png)
 
 In the Vale, the stones sing, and one night they stop.
-A role-playing tale in two open lands, in a world made for this sample.
+A role-playing tale in three lands, in a world made for this sample.
 
 ## Goal
 
@@ -29,17 +29,31 @@ When the Vale sings again, the first snow falls, and Maud sends Rowan and Neve u
 - The frozen lake glides, and skates make it fast.
 - In the last fight, the dark protects the enemy until the three lamps burn again.
 
+## The Old Galleries
+
+![The crystal bell of the old workings](cave.png)
+
+Something hums under the mountain, and always stops at the same place.
+Wend, at the inn, sends Rowan and Neve down.
+
+- Three crystal bells open the lower door.
+  A bell plays its tune, and the crystals around it play the same notes back.
+- After a mistake, the bell plays again and the colors of the tune are shown.
+- Each bell adds something to the music, and wakes the light of the crystals.
+- In the last fight, the reflections protect the enemy until they break.
+
 ## Fights
 
 The fights go on in real time, and almost stop while the orders are open.
 One button casts the spell that is ready, and a spell chosen in the orders becomes the ready one.
 
 Stone | Spell                         | In the sword
-------|-------------------------------|-------------------
+------|-------------------------------|-----------------------
 Ember | A flame that bursts and burns | Burns
 Frost | Slows and hurts all around    | Slows
 Dawn  | Heals                         | Heals at each blow
 Gale  | Throws everybody back         | Reaches further
+Chime | Makes each blow ring twice    | Third blow rings twice
 
 - The blows give the breath that the spells need, and the wounds fill the Crescendo.
 - The stone in the sword learns from each fight, up to level 3.
@@ -60,7 +74,7 @@ E                  |              | X                     | Cast the spell that 
 C and V            | Wheel        | D-pad, left and right | Change the spell that is ready
 Tab or Q           |              | LT                    | Open or close the orders, which almost stop the time
 W and S, in orders | Wheel        | Left stick            | Choose an order, which Space, click or A gives
-1 to 7             |              |                       | Give an order at once
+1 to 8             |              |                       | Give an order at once
 R                  |              | RB                    | Crescendo
 F                  |              | Y                     | Drink a potion
 Escape             |              | Start                 | Pause, map, sword stone and help
@@ -73,15 +87,19 @@ File               | Role
 `Land.cs`          | Holds what all the lands share: walls, paths, solid things
 `Valley.cs`        | Shapes the Vale and places its scenery
 `WhiteRoad.cs`     | Shapes the White Road and places its scenery
+`Galleries.cs`     | Shapes the Old Galleries, their rock and their crystals
 `Landmarks.cs`     | Lists the people, the shrines, the stones and the chests
 `Story.cs`         | Holds every word of the Vale
 `RoadStory.cs`     | Holds every word of the White Road
+`DeepStory.cs`     | Holds every word of the Old Galleries
+`Tunes.cs`         | Lists the tunes of the bells, with the color of each note
 `Tale.cs`          | Holds the rules: walk, fights, spells, chapters
 `Fighter.cs`       | Describes who fights, and how
 `Stone.cs`         | Describes the stones and how they learn
 `SaveFile.cs`      | Keeps the tale on the disk
 `Song.cs`          | Writes the music, one voice at a time
 `RoadSong.cs`      | Holds the music of the White Road
+`DeepSong.cs`      | Holds the music of the Old Galleries
 `ValeSounds.cs`    | Mixes the voices, and plays the sounds
 `Look.cs`          | Gives each place its light
 `Scenery.cs`       | Draws the land, and fades what hides the hero

@@ -24,7 +24,8 @@ public class AssetsTest
     [Fact]
     public void Lands_UseModelsThatExist()
     {
-        new Valley().Props.Concat(new WhiteRoad().Props).Select(prop => prop.Model).Distinct().Should().OnlyContain(name => File.Exists(Path.Combine(s_folder, $"{name}.gltf")));
+        new Valley().Props.Concat(new WhiteRoad().Props).Concat(new Galleries().Props).Select(prop => prop.Model).Distinct().Where(name => Scenery.FindCrystal(name) is null)
+            .Should().OnlyContain(name => File.Exists(Path.Combine(s_folder, $"{name}.gltf")));
     }
 
     [Theory]

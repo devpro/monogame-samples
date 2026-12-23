@@ -18,6 +18,8 @@ internal sealed class Player(Tale tale, Random random, float skill)
     private float _plan;
     private int _stepsSinceProgress;
     private Vector2 _lastPlace;
+    private Vector2 _aside;
+    private int _stepsAside;
 
     public int Falls { get; private set; }
 
@@ -51,7 +53,22 @@ internal sealed class Player(Tale tale, Random random, float skill)
                 continue;
             }
 
-            if (tale.Chapter is Chapter.TheQuiet || (tale.Chapter == Chapter.TheLamps && !tale.Has(Tale.KnowsHild)) || wishes.Count == 0)
+            if (tale.Bell is { } bell)
+            {
+                if (tale.IsBellPlaying)
+                {
+                    tale.Step(new Orders(), Elapsed);
+                }
+                else
+                {
+                    Go(Landmarks.Get($"{bell.Name} {Tunes.Get(bell.Name)[tale.FoundNotes]}").Position, true);
+                }
+
+                continue;
+            }
+
+            if (tale.Chapter is Chapter.TheQuiet || (tale.Chapter == Chapter.TheLamps && !tale.Has(Tale.KnowsHild))
+                || (tale.Chapter == Chapter.TheDeep && !tale.Has(Tale.KnowsTolla)) || wishes.Count == 0)
             {
                 Go(tale.GetGoal().Targets[0], true);
                 continue;
@@ -84,7 +101,8 @@ internal sealed class Player(Tale tale, Random random, float skill)
     {
         _plan -= Elapsed;
         var hero = tale.Hero;
-        var foe = tale.Foes.Where(foe => foe.IsAlive && foe.IsAngry).MinBy(foe => Vector2.Distance(foe.Position, hero.Position));
+        // leaves the Listener alone while its reflections stand, as the goal says
+        var foe = tale.Foes.Where(foe => foe.IsAlive && foe.IsAngry && !(foe.IsBoss && tale.IsSplit)).MinBy(foe => Vector2.Distance(foe.Position, hero.Position));
         if (foe is not null && Vector2.Distance(foe.Position, hero.Position) < 16)
         {
             Fight(foe);
@@ -153,6 +171,14 @@ internal sealed class Player(Tale tale, Random random, float skill)
         var hero = tale.Hero.Position;
         _stepsSinceProgress = Vector2.Distance(hero, _lastPlace) > 1 ? 0 : _stepsSinceProgress + 1;
         _lastPlace = _stepsSinceProgress == 0 ? hero : _lastPlace;
+        if (_stepsSinceProgress > 60)
+        {
+            // steps aside, as a person does when the corner of a rock is in the way
+            var angle = random.NextSingle() * MathHelper.TwoPi;
+            _aside = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
+            _stepsAside = 25;
+        }
+
         if (_target != target || _plan <= 0 || _stepsSinceProgress > 60)
         {
             _target = target;
@@ -160,6 +186,11 @@ internal sealed class Player(Tale tale, Random random, float skill)
             _stepsSinceProgress = 0;
             _way.Clear();
             _way.AddRange(FindPath(tale.Land, hero, target, tale.IsGateOpen) ?? [target]);
+        }
+
+        if (_stepsAside-- > 0)
+        {
+            return _aside;
         }
 
         while (_way.Count > 1 && Vector2.Distance(hero, _way[0]) < 1)

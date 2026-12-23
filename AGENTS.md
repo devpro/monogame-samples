@@ -10,7 +10,7 @@ Path                | Role
 `comet-karts`       | Kart race with items, in three worlds
 `dungeon-shooter`   | First-person shooter against skeletons, on three generated floors
 `planet-hopper`     | Third-person platform game over floating islands
-`quiet-vale`        | Role-playing game: a valley, a snowy road, a companion, stones that give spells
+`quiet-vale`        | Role-playing game: a valley, a snowy road, old galleries, a companion, stones that give spells
 `space-shooter`     | Shooter with waves of enemies
 `tiny-civilization` | Turn-based strategy against one rival
 `war-of-realms`     | Turn-based war on hexagons, with allies and a group of heroes

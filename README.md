@@ -13,7 +13,7 @@ Sample                                           | Game                         
 [Comet Karts](comet-karts/README.md)             | Kart race with items, in three worlds        | Hills, drift, computer drivers, baked landscape
 [Dungeon shooter](dungeon-shooter/README.md)     | First-person shooter on three floors         | Mouse look, shots, monsters with states, gun view
 [Planet hopper](planet-hopper/README.md)         | Platform game over floating islands          | Third-person camera, jumps, glide, falling platforms
-[Quiet Vale](quiet-vale/README.md)               | Role-playing tale in two open lands          | Open world, talks, slowed time, music made by the code
+[Quiet Vale](quiet-vale/README.md)               | Role-playing tale in three lands             | Open world, talks, slowed time, music made by the code
 [Space shooter](space-shooter/README.md)         | Waves of enemies                             | Collisions, particles, difficulty that rises
 [Tiny civilization](tiny-civilization/README.md) | Cities, units and research against one rival | Generated map, mouse picking, computer player
 [War of Realms](war-of-realms/README.md)         | War of armies and heroes against a shadow    | Hexagons, turns with allies, computer players, saves

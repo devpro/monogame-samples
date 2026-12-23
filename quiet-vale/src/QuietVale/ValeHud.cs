@@ -55,6 +55,7 @@ public sealed class ValeHud : IDisposable
             StoneKind.Ember => new Color(226, 132, 78),
             StoneKind.Frost => new Color(122, 180, 214),
             StoneKind.Gale => new Color(186, 190, 226),
+            StoneKind.Chime => new Color(196, 140, 214),
             _ => new Color(150, 200, 140)
         };
     }
@@ -192,7 +193,7 @@ public sealed class ValeHud : IDisposable
         {
             _hud.CenteredText(goal, screenWidth / 2f, targets.Count > 0 ? 70 : 50, s_paper);
         }
-        else if (tale.IsDark)
+        else if (tale.IsDark || tale.IsSplit)
         {
             _hud.CenteredText(goal, screenWidth / 2f, 114, Gold);
         }
@@ -215,14 +216,14 @@ public sealed class ValeHud : IDisposable
     /// </summary>
     public void DrawCommands(Tale tale, int choice, string confirm, int screenHeight)
     {
-        var top = screenHeight - 450f;
-        Panel(24, top, 404, 286);
+        var top = screenHeight - 484f;
+        Panel(24, top, 404, 320);
         foreach (var command in Enum.GetValues<Command>())
         {
             var index = (int)command;
             var y = top + 14 + (index * 34);
             var obstacle = tale.GetObstacle(command);
-            var stone = command <= Command.Gale ? tale.FindStone((StoneKind)command) : null;
+            var stone = command <= Command.Chime ? tale.FindStone((StoneKind)command) : null;
             if (index == choice)
             {
                 _hud.Rectangle(30, y - 6, 392, 30, new Color(92, 112, 170));
@@ -247,9 +248,9 @@ public sealed class ValeHud : IDisposable
             Command.Shield => "Stops the next blows",
             var command => new Stone((StoneKind)command).Spell
         };
-        _hud.Text(help, 36, top + 256, Gold);
-        _hud.Rectangle(24, top + 296, Hud.Measure(confirm, 2) + 20, 24, new Color(12, 14, 28) * 0.7f);
-        _hud.Text(confirm, 34, top + 301, s_paper);
+        _hud.Text(help, 36, top + 290, Gold);
+        _hud.Rectangle(24, top + 330, Hud.Measure(confirm, 2) + 20, 24, new Color(12, 14, 28) * 0.7f);
+        _hud.Text(confirm, 34, top + 335, s_paper);
     }
 
     public void DrawTalk(Line line, float letters, string next, int screenWidth, int screenHeight)
@@ -295,6 +296,33 @@ public sealed class ValeHud : IDisposable
         }
     }
 
+    /// <summary>
+    /// Draws the notes of a bell: the ones that were heard while it plays, and the ones that were found after it.
+    /// </summary>
+    public void DrawTune(Tale tale, int screenWidth)
+    {
+        if (tale.Bell is not { } bell)
+        {
+            return;
+        }
+
+        var notes = Tunes.Get(bell.Name);
+        var left = (screenWidth - (notes.Count * 54)) / 2f;
+        _hud.Rectangle(left - 10, 196, (notes.Count * 54) + 20, 62, new Color(12, 14, 28) * 0.72f);
+        for (var i = 0; i < notes.Count; i++)
+        {
+            var isKnown = i < (tale.IsBellPlaying ? tale.HeardNotes : tale.FoundNotes);
+            // shows the whole tune after a mistake, because the game is about the song, and not about the memory
+            var color = isKnown || tale.HasMissed ? new Color(Tunes.Colors[notes[i]]) : new Color(70, 76, 104);
+            const int half = 18;
+            for (var row = -half; row <= half; row++)
+            {
+                var width = half - Math.Abs(row);
+                _hud.Rectangle(left + 27 + (i * 54) - width, 227 + row, 2 * width, 1, isKnown ? color : color * 0.55f);
+            }
+        }
+    }
+
     public void DrawPrompt(string text, float y, int screenWidth, Color color)
     {
         var width = Hud.Measure(text, 2) + 28;
@@ -305,7 +333,7 @@ public sealed class ValeHud : IDisposable
     public void DrawBoss(Fighter boss, int screenWidth)
     {
         var left = (screenWidth - 560) / 2f;
-        _hud.CenteredText(boss.Kind == FighterKind.Lampwarden ? Story.Warden : Story.Aldous, screenWidth / 2f, 72, s_paper);
+        _hud.CenteredText(boss.Kind switch { FighterKind.Lampwarden => Story.Warden, FighterKind.Listener => Story.Listener, _ => Story.Aldous }, screenWidth / 2f, 72, s_paper);
         _hud.Bar(left, 94, 560, 10, boss.Health / (float)boss.MaxHealth, new Color(136, 100, 160));
     }
 

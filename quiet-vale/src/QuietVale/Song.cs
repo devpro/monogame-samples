@@ -19,7 +19,15 @@ public enum Voice
     Toll,
     Gallop,
     Brass,
-    IceDrums
+    IceDrums,
+    Drip,
+    Drone,
+    Hum,
+    DeepDrums,
+    MirrorBass,
+    MirrorLead,
+    MirrorAnswer,
+    MirrorDrums
 }
 
 /// <summary>
@@ -30,7 +38,9 @@ public enum Piece
     Vale,
     Choirmaster,
     Road,
-    Warden
+    Warden,
+    Deep,
+    Mirror
 }
 
 /// <summary>
@@ -90,19 +100,21 @@ public static partial class Song
     /// </summary>
     public static bool IsBoss(Voice voice)
     {
-        return GetPiece(voice) is Piece.Choirmaster or Piece.Warden;
+        return GetPiece(voice) is Piece.Choirmaster or Piece.Warden or Piece.Mirror;
     }
 
     public static Piece GetPiece(Voice voice)
     {
-        return voice >= Voice.Toll ? Piece.Warden : voice >= Voice.Bells ? Piece.Road : voice >= Voice.Organ ? Piece.Choirmaster : Piece.Vale;
+        return voice >= Voice.MirrorBass ? Piece.Mirror : voice >= Voice.Drip ? Piece.Deep
+            : voice >= Voice.Toll ? Piece.Warden : voice >= Voice.Bells ? Piece.Road : voice >= Voice.Organ ? Piece.Choirmaster : Piece.Vale;
     }
 
     public static int GetLength(Voice voice)
     {
         var time = GetPiece(voice) switch
         {
-            Piece.Vale => Beats * BeatTime,
+            Piece.Vale or Piece.Deep => Beats * BeatTime,
+            Piece.Mirror => Beats * MirrorBeatTime,
             Piece.Choirmaster => BossBars * 4 * BossBeatTime,
             Piece.Road => RoadBars * 4 * RoadBeatTime,
             _ => WardenBars * 6 * WardenBeatTime
@@ -165,6 +177,30 @@ public static partial class Song
                 break;
             case Voice.IceDrums:
                 PlayIceDrums(sound);
+                break;
+            case Voice.Drip:
+                PlayDrip(sound);
+                break;
+            case Voice.Drone:
+                PlayDrone(sound);
+                break;
+            case Voice.Hum:
+                PlayHum(sound);
+                break;
+            case Voice.DeepDrums:
+                PlayDeepDrums(sound);
+                break;
+            case Voice.MirrorBass:
+                PlayMirrorBass(sound);
+                break;
+            case Voice.MirrorLead:
+                PlayMirror(sound, 0, 0);
+                break;
+            case Voice.MirrorAnswer:
+                PlayMirror(sound, 1, -12);
+                break;
+            case Voice.MirrorDrums:
+                PlayMirrorDrums(sound);
                 break;
             default:
                 PlayMelody(sound, voice);

@@ -168,7 +168,7 @@ public sealed class Actor
             case FighterState.Prepare:
                 var (clip, blow) = fighter.Attack switch
                 {
-                    FoeMove.Ring or FoeMove.Dark => ("Spellcast_Raise", 0.7f),
+                    FoeMove.Ring or FoeMove.Dark or FoeMove.Split => ("Spellcast_Raise", 0.7f),
                     FoeMove.Bolt or FoeMove.Fan => ("Spellcast_Shoot", 0.45f),
                     FoeMove.Sweep => ("2H_Melee_Attack_Spin", 0.45f),
                     FoeMove.Call => ("Spellcast_Raise", 0.7f),

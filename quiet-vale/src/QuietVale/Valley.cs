@@ -25,6 +25,8 @@ public sealed class Valley : Land
 
     public static Vector2 Choir { get; } = new(-24, -42);
 
+    public override LandKind Kind => LandKind.Vale;
+
     public override Vector2 Start => new(0, 61);
 
     public override Vector2 Square => Well;
@@ -96,7 +98,7 @@ public sealed class Valley : Land
         return place.Y < RidgeY ? 1.5f : place.Y < -12 ? 1.2f : 1;
     }
 
-    public override Look GetLook(Vector2 place, Chapter chapter, int lamps)
+    public override Look GetLook(Vector2 place, Chapter chapter, int count)
     {
         if (chapter >= Chapter.TheWayHome)
         {

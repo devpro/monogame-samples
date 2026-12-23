@@ -14,6 +14,7 @@ public sealed class ValeCamera
     private float _pitch = RestPitch;
     private float _sinceTurn = FreeTime;
     private float _near;
+    private float _reach = 1;
     private float _talkYaw;
     private float _talkDistance;
     private Vector3 _focus;
@@ -51,7 +52,7 @@ public sealed class ValeCamera
         return (forward * move.Y) + (new Vector2(-forward.Y, forward.X) * move.X);
     }
 
-    public void Update(Land land, Fighter hero, Vector3 place, Vector2 turn, Vector3? partner, bool isFighting, float elapsed)
+    public void Update(Land land, Fighter hero, Vector3 place, Vector2 turn, Vector3? partner, Vector2 companion, bool isFighting, float elapsed)
     {
         Yaw = MathHelper.WrapAngle(Yaw + turn.X);
         _pitch = MathHelper.Clamp(_pitch - turn.Y, -0.05f, 1.1f);
@@ -67,7 +68,7 @@ public sealed class ValeCamera
         var isTalking = partner is not null;
         if (isTalking && _near < 0.02f)
         {
-            FindTalkView(land, place, partner!.Value);
+            FindTalkView(land, place, partner!.Value, companion);
         }
 
         _near = MathHelper.Lerp(_near, isTalking ? 1 : 0, 1 - MathF.Exp(-3.5f * elapsed));
@@ -77,6 +78,14 @@ public sealed class ValeCamera
         var yaw = Yaw + (MathHelper.WrapAngle(_talkYaw - Yaw) * _near);
         var distance = MathHelper.Lerp(Distance + (isFighting ? 1 : 0), _talkDistance, _near);
         var wanted = _focus - (GetForward(yaw, MathHelper.Lerp(_pitch, 0.16f, _near)) * distance);
+        if (land.HasWalls)
+        {
+            // comes nearer before a wall at once, and goes back slowly, so that a rock never hides the hero
+            var free = GetFreeWay(land, _focus, wanted);
+            _reach = free < _reach ? free : MathHelper.Lerp(_reach, free, 1 - MathF.Exp(-2 * elapsed));
+            wanted = Vector3.Lerp(_focus, wanted, _reach);
+        }
+
         var ground = land.GetHeight(new Vector2(wanted.X, wanted.Z)) + 0.7f;
         // goes softly from one distance to the other, but follows a turn of the player at once
         Position = new Vector3(wanted.X, MathF.Max(wanted.Y, ground), wanted.Z);
@@ -85,7 +94,7 @@ public sealed class ValeCamera
     /// <summary>
     /// Finds a place beside the two, near the one of the camera, from where nothing hides them.
     /// </summary>
-    private void FindTalkView(Land land, Vector3 place, Vector3 partner)
+    private void FindTalkView(Land land, Vector3 place, Vector3 partner, Vector2 companion)
     {
         var way = partner - place;
         var middle = new Vector2(place.X + partner.X, place.Z + partner.Z) / 2;
@@ -93,8 +102,42 @@ public sealed class ValeCamera
         _talkDistance = 4 + (0.55f * way.Length());
         float[] turns = [1, -1, 0.7f, -0.7f, 1.4f, -1.4f, 1.9f, -1.9f, 2.4f, -2.4f];
         var views = turns.Select(turn => front + turn).OrderBy(yaw => MathF.Abs(MathHelper.WrapAngle(yaw - Yaw))).ToList();
-        var clear = views.FindIndex(yaw => land.IsClear(middle, middle + (new Vector2(MathF.Sin(yaw), MathF.Cos(yaw)) * _talkDistance)));
+        // takes a view behind the companion only when there is no other one, because the large hat hides the two who talk
+        var clear = views.FindIndex(yaw => IsClear(yaw) && !IsBehindCompanion(yaw));
+        clear = clear < 0 ? views.FindIndex(IsClear) : clear;
         _talkYaw = clear < 0 ? Yaw : views[clear];
+
+        bool IsClear(float yaw)
+        {
+            return land.IsClear(middle, middle + (GetSide(yaw) * _talkDistance));
+        }
+
+        bool IsBehindCompanion(float yaw)
+        {
+            var away = companion - middle;
+            var along = MathHelper.Clamp(Vector2.Dot(away, GetSide(yaw)), 0, _talkDistance);
+            return along > 0.4f && Vector2.Distance(away, GetSide(yaw) * along) < 1.5f;
+        }
+
+        static Vector2 GetSide(float yaw)
+        {
+            return new Vector2(MathF.Sin(yaw), MathF.Cos(yaw));
+        }
+    }
+
+    private static float GetFreeWay(Land land, Vector3 from, Vector3 to)
+    {
+        const int count = 24;
+        for (var i = 4; i <= count; i++)
+        {
+            var place = Vector3.Lerp(from, to, i / (float)count);
+            if (land.GetHeight(new Vector2(place.X, place.Z)) + 0.6f > place.Y)
+            {
+                return (i - 1) / (float)count;
+            }
+        }
+
+        return 1;
     }
 
     private static Vector3 GetForward(float yaw, float pitch)

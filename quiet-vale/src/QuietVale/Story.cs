@@ -12,7 +12,12 @@ public enum Chapter
     ThePass,
     TheWarden,
     TheLastLamp,
-    TheThaw
+    TheThaw,
+    TheDeep,
+    TheDoor,
+    TheListener,
+    TheVerse,
+    TheChorus
 }
 
 public sealed record Line(string Speaker, string Text);
@@ -40,7 +45,13 @@ public enum TalkEnd
     DarkenLamps,
     FreeWarden,
     FinishRoad,
-    GiveLetters
+    GiveLetters,
+    Descend,
+    MeetTolla,
+    Split,
+    CalmListener,
+    FinishDeep,
+    TuneSword
 }
 
 public sealed record Talk(IReadOnlyList<Line> Lines, TalkEnd End = TalkEnd.Nothing);
@@ -234,6 +245,7 @@ public static partial class Story
             Landmarks.Maud when chapter == Chapter.TheQuiet => MeetMaud,
             Landmarks.Maud when chapter == Chapter.TheWayHome => AtTheWell,
             Landmarks.Hild or Landmarks.Wend or Landmarks.Juna or Landmarks.Corin or Landmarks.Keeper => GetRoadTalk(name, chapter, has),
+            Landmarks.Tolla or Landmarks.Odo or Landmarks.Sefa => GetDeepTalk(name, chapter, has),
             Landmarks.Maud when chapter == Chapter.TheEnd => Leave,
             Landmarks.Maud when chapter == Chapter.TheChoirmaster => Tell(TalkEnd.Nothing,
                 (Maud, "Aldous, alive? He built the roof of this well. He sang while he did it, and half of the village came to hold the ladder."),

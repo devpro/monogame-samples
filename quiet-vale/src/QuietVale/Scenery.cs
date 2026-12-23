@@ -247,6 +247,12 @@ public sealed class Scenery : IDisposable
             var root = new Vector3(place.X, land.GetHeight(place) - 0.05f, place.Y);
             var color = land.GetGroundColor(place).ToVector3() * GetLight(land, place);
             var isFlower = place.Y > -10 && random.Next(9) == 0;
+            if (land.HasWalls)
+            {
+                // grows no grass, because no sun comes down there
+                break;
+            }
+
             if (land.IsSnowy && (land.IsIce(place) || random.Next(5) != 0))
             {
                 // lets only a few dry blades through the snow
@@ -263,6 +269,12 @@ public sealed class Scenery : IDisposable
                 vertices.Add(new VertexPositionColor(foot + (side * 0.07f), new Color(color * 0.95f)));
                 vertices.Add(new VertexPositionColor(foot + new Vector3(side.Z * 0.12f, 0.28f + (0.25f * random.NextSingle()), side.X * 0.12f), new Color(tip)));
             }
+        }
+
+        if (vertices.Count == 0)
+        {
+            // keeps one flat triangle, because the video card refuses an empty list
+            vertices.AddRange([default, default, default]);
         }
 
         var buffer = new VertexBuffer(_device, VertexPositionColor.VertexDeclaration, vertices.Count, BufferUsage.WriteOnly);
@@ -299,6 +311,7 @@ public sealed class Scenery : IDisposable
     {
         _propEffect.World = world;
         _propEffect.Alpha = strength;
+        _propEffect.EmissiveColor = piece.Light;
         foreach (var part in piece.Parts)
         {
             _propEffect.Texture = part.Texture;
@@ -313,11 +326,83 @@ public sealed class Scenery : IDisposable
         }
     }
 
+    /// <summary>
+    /// Gets the color of a crystal, or nothing for the other models.
+    /// </summary>
+    public static Vector3? FindCrystal(string name)
+    {
+        var index = Array.FindIndex(Tunes.Names, note => name == $"crystal/{note}");
+        return index >= 0 ? Tunes.Colors[index] : name switch
+        {
+            "crystal/teal" => new Vector3(0.3f, 0.78f, 0.72f),
+            "crystal/sky" => new Vector3(0.4f, 0.64f, 0.92f),
+            "crystal/lilac" => new Vector3(0.64f, 0.5f, 0.9f),
+            "crystal/pale" => new Vector3(0.84f, 0.86f, 0.94f),
+            _ => null
+        };
+    }
+
+    /// <summary>
+    /// Grows a crystal with a few sides that lean outward. The code makes it, because no pack has one that gives light.
+    /// </summary>
+    private Piece CreateCrystal(Vector3 color)
+    {
+        var vertices = new List<VertexPositionNormalTexture>();
+        foreach (var (x, z, height, width, lean) in new[]
+        {
+            (0f, 0f, 2.5f, 0.36f, 0.06f), (0.42f, 0.16f, 1.5f, 0.24f, 0.34f), (-0.36f, 0.26f, 1.2f, 0.22f, 0.36f),
+            (-0.12f, -0.42f, 1.7f, 0.25f, 0.3f), (0.3f, -0.36f, 0.8f, 0.17f, 0.5f)
+        })
+        {
+            var way = new Vector3(x, 0, z);
+            var side = way.LengthSquared() > 0 ? Vector3.Normalize(way) : Vector3.UnitX;
+            var axis = Vector3.Normalize(Vector3.Up + (side * lean));
+            var right = Vector3.Normalize(Vector3.Cross(axis, new Vector3(0.3f, 0, 1)));
+            var front = Vector3.Cross(right, axis);
+            var foot = way - (axis * 0.3f);
+            for (var i = 0; i < 6; i++)
+            {
+                var (a, b) = (GetSide(i), GetSide(i + 1));
+                var (low, high) = (foot, foot + (axis * height * 0.74f));
+                var top = foot + (axis * height);
+                AddFace(low + (a * 0.8f), low + (b * 0.8f), high + b, axis, foot);
+                AddFace(low + (a * 0.8f), high + b, high + a, axis, foot);
+                AddFace(high + a, high + b, top, axis, foot);
+            }
+
+            Vector3 GetSide(int index)
+            {
+                var angle = index * MathHelper.TwoPi / 6;
+                return ((right * MathF.Cos(angle)) + (front * MathF.Sin(angle))) * width;
+            }
+        }
+
+        var buffer = new VertexBuffer(_device, VertexPositionNormalTexture.VertexDeclaration, vertices.Count, BufferUsage.WriteOnly);
+        buffer.SetData(vertices.ToArray());
+        return new Piece([(GetSnow(), color, buffer)], 1.1f, 2.4f, color * 0.34f);
+
+        void AddFace(Vector3 a, Vector3 b, Vector3 c, Vector3 axis, Vector3 foot)
+        {
+            var normal = Vector3.Normalize(Vector3.Cross(b - a, c - a));
+            var middle = ((a + b + c) / 3) - foot;
+            normal *= Vector3.Dot(normal, middle - (axis * Vector3.Dot(middle, axis))) < 0 ? -1 : 1;
+            foreach (var corner in new[] { a, b, c })
+            {
+                vertices.Add(new VertexPositionNormalTexture(corner, normal, Vector2.Zero));
+            }
+        }
+    }
+
     private Piece GetPiece(string name)
     {
         if (_pieces.TryGetValue(name, out var known))
         {
             return known;
+        }
+
+        if (FindCrystal(name) is { } light)
+        {
+            return _pieces[name] = CreateCrystal(light);
         }
 
         var model = _getModel(name);
@@ -382,5 +467,5 @@ public sealed class Scenery : IDisposable
         return _snow;
     }
 
-    private sealed record Piece(IReadOnlyList<(Texture2D Texture, Vector3 Color, VertexBuffer Vertices)> Parts, float Reach, float Height);
+    private sealed record Piece(IReadOnlyList<(Texture2D Texture, Vector3 Color, VertexBuffer Vertices)> Parts, float Reach, float Height, Vector3 Light = default);
 }

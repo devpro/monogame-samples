@@ -13,7 +13,9 @@ public enum LandmarkKind
     Grave,
     Well,
     Lamp,
-    Brazier
+    Brazier,
+    Bell,
+    Crystal
 }
 
 /// <summary>
@@ -22,6 +24,11 @@ public enum LandmarkKind
 public sealed record Landmark(LandmarkKind Kind, string Name, Vector2 Position, float Reach = 3.1f)
 {
     public bool IsLamp => Kind is LandmarkKind.Lamp or LandmarkKind.Brazier;
+
+    /// <summary>
+    /// Gets the note of a crystal, which is the last sign of its name.
+    /// </summary>
+    public int Note => Name[^1] - '0';
 
     public float LampSize => Name == Landmarks.HighLamp ? 2.4f : Kind == LandmarkKind.Lamp ? 1.8f : 1.2f;
 }
@@ -50,6 +57,17 @@ public static class Landmarks
     public const string PineChest = "Pine chest";
     public const string GaleStone = "Gale";
     public const string HighLamp = "The high lamp";
+    public const string Tolla = "Tolla";
+    public const string Odo = "Odo";
+    public const string Sefa = "Sefa";
+    public const string WorkingsChest = "Workings chest";
+    public const string WaterChest = "Water chest";
+    public const string ShaftChest = "Shaft chest";
+    public const string ChimeStone = "Chime";
+    public const string WorkingsBell = "Bell of the workings";
+    public const string WaterBell = "Bell of the water";
+    public const string ShaftBell = "Bell of the shaft";
+    public const string Heart = "The heart";
 
     public static IReadOnlyList<Landmark> OfValley { get; } =
     [
@@ -100,8 +118,40 @@ public static class Landmarks
         new(LandmarkKind.Brazier, "South lamp", WhiteRoad.Summit + new Vector2(4.5f, 11), 2.7f)
     ];
 
+    public static IReadOnlyList<Landmark> OfGalleries { get; } =
+    [
+        new(LandmarkKind.Person, Tolla, new Vector2(4.4f, 48.6f)),
+        new(LandmarkKind.Person, Odo, new Vector2(-8, 50.5f)),
+        new(LandmarkKind.Person, Sefa, new Vector2(6.8f, 41.8f)),
+        new(LandmarkKind.Shrine, "Shrine of the camp", new Vector2(-7.6f, 56.4f)),
+        new(LandmarkKind.Shrine, "Shrine of the heart", new Vector2(9, -67)),
+        new(LandmarkKind.Bell, WorkingsBell, new Vector2(-46, 18), 2.6f),
+        new(LandmarkKind.Bell, WaterBell, new Vector2(26, -16), 2.6f),
+        new(LandmarkKind.Bell, ShaftBell, new Vector2(-38, -42), 2.6f),
+        new(LandmarkKind.Bell, Heart, Galleries.Depth + new Vector2(0, -12), 2.9f),
+        .. PlaceCrystals(WorkingsBell, new Vector2(-46, 18)),
+        .. PlaceCrystals(WaterBell, new Vector2(26, -16)),
+        .. PlaceCrystals(ShaftBell, new Vector2(-38, -42)),
+        new(LandmarkKind.Crystal, $"{Heart} 3", Galleries.Depth + new Vector2(-7.6f, -10), 2.4f),
+        new(LandmarkKind.Crystal, $"{Heart} 2", Galleries.Depth + new Vector2(-3.1f, -6.4f), 2.4f),
+        new(LandmarkKind.Crystal, $"{Heart} 1", Galleries.Depth + new Vector2(3.1f, -6.4f), 2.4f),
+        new(LandmarkKind.Crystal, $"{Heart} 0", Galleries.Depth + new Vector2(7.6f, -10), 2.4f),
+        new(LandmarkKind.Stone, ChimeStone, new Vector2(-46.5f, -48)),
+        new(LandmarkKind.Chest, WorkingsChest, new Vector2(-57, 21.5f)),
+        new(LandmarkKind.Chest, WaterChest, new Vector2(67, -14)),
+        new(LandmarkKind.Chest, ShaftChest, new Vector2(-31, -51.5f)),
+        new(LandmarkKind.Gate, "Door", new Vector2(4, Land.RidgeY + 2.4f), 3.2f)
+    ];
+
+    private static IEnumerable<Landmark> PlaceCrystals(string bell, Vector2 place)
+    {
+        const float side = 3.9f;
+        Vector2[] corners = [new(-side, side), new(-side, -side), new(side, -side), new(side, side)];
+        return corners.Select((corner, note) => new Landmark(LandmarkKind.Crystal, $"{bell} {note}", place + corner, 2.4f));
+    }
+
     public static Landmark Get(string name)
     {
-        return OfValley.Concat(OfWhiteRoad).First(mark => mark.Name == name);
+        return OfValley.Concat(OfWhiteRoad).Concat(OfGalleries).First(mark => mark.Name == name);
     }
 }
