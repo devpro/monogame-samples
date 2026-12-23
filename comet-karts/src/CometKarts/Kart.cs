@@ -44,13 +44,14 @@ public sealed class Kart(Driver driver, Vector2 position, float heading)
     private const float FastTurnRatio = 0.62f;
     private const float Grip = 6.5f;
     private const float DriftGrip = 3.4f;
-    private const float DriftSpeed = 14;
+    private const float DriftSpeed = 10;
+    private const float DriftStick = 0.15f;
 
     // turns from a wide curve to a tighter one than without a drift, as the wheel goes from one side to the other
-    private const float DriftTurn = 1;
-    private const float DriftSteering = 0.95f;
+    private const float DriftTurn = 0.95f;
+    private const float DriftSteering = 0.7f;
 
-    private const float HopSpeed = 4.2f;
+    private const float HopSpeed = 3.4f;
     private const float Gravity = 24;
     private const float SpinDuration = 1.1f;
 
@@ -110,6 +111,8 @@ public sealed class Kart(Driver driver, Vector2 position, float heading)
     public float Slide => MathF.Abs(Vector2.Dot(Velocity, Right));
 
     private float SafeTime { get; set; }
+
+    private int HopSide { get; set; }
 
     public static float GetHeading(Vector2 direction)
     {
@@ -202,8 +205,9 @@ public sealed class Kart(Driver driver, Vector2 position, float heading)
 
     private void UpdateDrift(Orders orders, bool isOnRoad, float elapsed)
     {
-        if (orders.IsHopPressed && !IsAirborne)
+        if (orders.IsHopPressed && Drift == 0 && !IsAirborne)
         {
+            HopSide = 0;
             // adds to the speed of the slope, because a hop on a descent would last twice as long
             VerticalSpeed += HopSpeed;
             IsAirborne = true;
@@ -211,29 +215,41 @@ public sealed class Kart(Driver driver, Vector2 position, float heading)
 
         if (Drift == 0)
         {
-            // waits for the end of the hop, so that the side can still be chosen in the air
-            if (orders.IsDriftHeld && !IsAirborne && isOnRoad && Speed > DriftSpeed && MathF.Abs(orders.Steering) > 0.3f)
+            // remembers the side of the stick in the air, because a player often lets it go before the kart lands
+            HopSide = !orders.IsDriftHeld ? 0 : MathF.Abs(orders.Steering) > DriftStick ? MathF.Sign(orders.Steering) : HopSide;
+            if (!IsAirborne && Speed > DriftSpeed)
             {
-                Drift = MathF.Sign(orders.Steering);
+                (Drift, HopSide) = (HopSide, 0);
             }
 
             return;
         }
 
-        if (!isOnRoad || Speed < DriftSpeed * 0.7f)
+        if (Speed < DriftSpeed * 0.7f)
         {
             StopDrift();
         }
         else if (!orders.IsDriftHeld)
         {
-            Boost(DriftLevel > 0 ? s_driftBoosts[DriftLevel - 1] : 0);
+            BoostFromDrift();
             StopDrift();
         }
-        else
+        else if (orders.IsHopPressed)
+        {
+            // gives the boost and lets the drift go on, so that a long corner can give several
+            BoostFromDrift();
+            DriftTime = 0;
+        }
+        else if (isOnRoad)
         {
             // charges faster in a tight drift, which is harder to hold
             DriftTime += elapsed * (0.75f + (0.5f * MathF.Max(0, Steering * Drift)));
         }
+    }
+
+    private void BoostFromDrift()
+    {
+        Boost(DriftLevel > 0 ? s_driftBoosts[DriftLevel - 1] : 0);
     }
 
     private void StopDrift()

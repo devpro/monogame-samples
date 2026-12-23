@@ -82,8 +82,55 @@ public class KartTest
             top = MathF.Max(top, _kart.Height);
         }
 
-        top.Should().BeInRange(0.3f, 0.45f);
+        top.Should().BeInRange(0.2f, 0.3f);
         _kart.IsAirborne.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(0.2f, 0)]
+    [InlineData(0.5f, 0)]
+    [InlineData(1, 0)]
+    [InlineData(1, 0.3f)]
+    public void Drift_IsEasyToStartAndToHold(float stick, float delay)
+    {
+        // plays a real corner like a person: hops, turns a little later, and keeps both down
+        var track = new Track(World.All[0]);
+        var kart = new Kart(Driver.All[0], track[0], Kart.GetHeading(track.GetDirection(0)));
+        kart.Place(track);
+        for (var i = 0; i < 120; i++)
+        {
+            kart.Update(new Orders(1, 0), track, 1 / 60f);
+        }
+
+        var time = 0f;
+        for (var i = 0; i < 114; i++)
+        {
+            kart.Update(new Orders(1, i / 60f >= delay ? -stick : 0, i == 0, true), track, 1 / 60f);
+            time += kart.Drift != 0 ? 1 / 60f : 0;
+        }
+
+        time.Should().BeGreaterThan(1.2f);
+    }
+
+    [Fact]
+    public void SecondPress_InADrift_GivesTheBoost_AndTheDriftGoesOn()
+    {
+        Drive(new Orders(1, 0), 2);
+        Drive(new Orders(1, 0.5f, true, true), 0.01f);
+        for (var i = 0; i < 80; i++)
+        {
+            // brings the kart back on the road, which is too short for a long drift
+            _kart.Position = _track[0];
+            Drive(new Orders(1, 0.5f, false, true), 0.01f);
+        }
+
+        _kart.DriftLevel.Should().BeGreaterThan(0);
+        Drive(new Orders(1, 0.5f, true, true), 0.01f);
+
+        _kart.BoostTime.Should().BeGreaterThan(0.5f);
+        _kart.Drift.Should().Be(1);
+        _kart.DriftLevel.Should().Be(0);
+        _kart.IsAirborne.Should().BeFalse("the press must not hop");
     }
 
     [Fact]

@@ -40,7 +40,7 @@ public sealed class KartView(Racer racer, GltfModel driver)
         var ease = 1 - MathF.Exp(-12 * elapsed);
         _pitch = MathHelper.Lerp(_pitch, pitch, ease);
         _roll = MathHelper.Lerp(_roll, roll, ease);
-        _drift = MathHelper.Lerp(_drift, kart.Drift * 0.22f, 1 - MathF.Exp(-8 * elapsed));
+        _drift = MathHelper.Lerp(_drift, kart.Drift * 0.38f, 1 - MathF.Exp(-8 * elapsed));
         // turns around twice, slower at the end
         var spin = kart.SpinTime * kart.SpinTime * 10.4f;
         World = Matrix.CreateRotationZ(_roll) * Matrix.CreateRotationX(_pitch) * Matrix.CreateRotationY(kart.Heading - _drift + spin)

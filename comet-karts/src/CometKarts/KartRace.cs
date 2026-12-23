@@ -455,7 +455,7 @@ public sealed class KartRace
             // leaves the owner alone at first, because the jelly falls next to its kart
             var hit = Racers.FirstOrDefault(racer => (racer != jelly.Owner || jelly.Age > 1) && Vector2.Distance(racer.Kart.Position, jelly.Position) < KartRadius + 0.7f
                 // lets a hop pass over the jelly
-                && racer.Kart.Height - Track.GetGround(racer.Kart.Position) < 0.2f);
+                && racer.Kart.Height - Track.GetGround(racer.Kart.Position) < 0.12f);
             if (hit is not null)
             {
                 Hit(hit);

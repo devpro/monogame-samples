@@ -17,18 +17,21 @@ The best race and the best lap of each world are kept in `monogame-samples/comet
 
 ## Controls
 
-Key               | Xbox game pad          | Action
-------------------|------------------------|---------------------------------------
-Up or W           | Right trigger or A     | Accelerate
-Down or S         | Left trigger or B      | Brake, then reverse
-Left, right, A, D | Left stick             | Steer
-Space             | Left or right shoulder | Hop, and drift while it is held
-E or right Shift  | X                      | Use the item
-Escape            | Start                  | Pause
-F11               | Right stick, pressed   | Switch to full screen and back
+Key               | Xbox game pad        | Action
+------------------|----------------------|--------------------------------
+Up or W           | Right trigger or A   | Accelerate
+Down or S         | Left trigger or B    | Brake, then reverse
+Left, right, A, D | Left stick           | Steer
+Space             | Left shoulder        | Hop, and drift while it is held
+Left Ctrl         | Right shoulder       | Boost during a drift
+E or right Shift  | X                    | Use the item
+Escape            | Start                | Pause
+F11               | Right stick, pressed | Switch to full screen and back
 
-To drift, hold the key while the kart turns.
-The dust changes color as the boost grows, and the boost comes when the key is released.
+To drift, hold the key and turn.
+The dust and the bar change color as the boost grows.
+The other key takes the boost and the drift goes on, and the end of the drift gives it too.
+The two keys can change their roles.
 An acceleration that starts just before the "Go!" also gives a boost.
 
 ## Items

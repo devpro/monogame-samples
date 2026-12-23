@@ -49,7 +49,7 @@ public sealed class CometKartsGame : SampleGame
         Input.Map(Buttons.A, Keys.J);
         Input.Map(Buttons.B, Keys.K);
         Input.Map(Buttons.X, Keys.E);
-        Input.Map(Buttons.LeftShoulder, Keys.Space);
+        Input.Map(Buttons.LeftShoulder, Keys.LeftControl);
         Input.Map(Buttons.RightShoulder, Keys.Space);
         _isSilent = options.IsScripted;
         _records = new Records(options.IsScripted ? null : Records.DefaultPath);
@@ -279,7 +279,8 @@ public sealed class CometKartsGame : SampleGame
         var throttle = Input.RightTrigger - Input.LeftTrigger + (Input.IsDown(Keys.Up, Keys.W, Keys.J) ? 1 : 0) - (Input.IsDown(Keys.Down, Keys.S, Keys.K) ? 1 : 0);
         var steering = Input.Stick.X + (Input.IsDown(Keys.Right, Keys.D) ? 1 : 0) - (Input.IsDown(Keys.Left, Keys.A) ? 1 : 0);
         var wasFinished = _race.IsFinished;
-        _race.Update(new Orders(throttle, steering, Input.IsPressed(Keys.Space), Input.IsDown(Keys.Space), Input.IsPressed(Keys.E, Keys.RightShift)), elapsed);
+        _race.Update(new Orders(throttle, steering, Input.IsPressed(Keys.Space, Keys.LeftControl), Input.IsDown(Keys.Space, Keys.LeftControl),
+            Input.IsPressed(Keys.E, Keys.RightShift)), elapsed);
         var player = _race.Player;
         if (!wasFinished && _race.IsFinished)
         {
@@ -296,7 +297,7 @@ public sealed class CometKartsGame : SampleGame
     {
         var kart = _race.Player.Kart;
         _sounds?.Update(kart, throttle, _race.PlayerImpact, elapsed);
-        if (kart.IsAirborne && !_wasAirborne && Input.IsPressed(Keys.Space))
+        if (kart.IsAirborne && !_wasAirborne && Input.IsPressed(Keys.Space, Keys.LeftControl))
         {
             _sounds?.Play("jump", 0.25f, 0.3f);
         }
@@ -522,8 +523,8 @@ public sealed class CometKartsGame : SampleGame
         DrawItem(player);
         DrawMap();
         Hud.Text(Input.HasGamePad
-            ? "RT: accelerate   LT: brake   RB: hop, hold to drift   X: item   Start: pause"
-            : "Up: accelerate   Down: brake   Space: hop, hold to drift   E: item   Esc: pause", 24, ScreenHeight - 30, s_help);
+            ? "RT, LT: drive   Hold LB and turn: drift   RB in a drift: boost   X: item   Start: pause"
+            : "Up, down: drive   Hold Space and turn: drift   Ctrl in a drift: boost   E: item   Esc: pause", 24, ScreenHeight - 30, s_help);
 
         if (_race.Countdown > 0)
         {
@@ -545,7 +546,9 @@ public sealed class CometKartsGame : SampleGame
         if (player.Kart.Drift != 0)
         {
             var ratio = player.Kart.DriftTime / Kart.DriftTimes[^1];
-            Hud.Bar((ScreenWidth / 2f) - 90, ScreenHeight - 76, 180, 8, ratio, s_driftColors[player.Kart.DriftLevel]);
+            Hud.Bar((ScreenWidth / 2f) - 130, ScreenHeight - 78, 260, 12, ratio, s_driftColors[player.Kart.DriftLevel]);
+            var help = player.Kart.DriftLevel == 0 ? "Drift" : Input.HasGamePad ? "RB: boost" : "Ctrl: boost";
+            Hud.CenteredText(help, ScreenWidth / 2f, ScreenHeight - 104, s_driftColors[player.Kart.DriftLevel], 3);
         }
     }
 
