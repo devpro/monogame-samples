@@ -5,6 +5,7 @@ namespace PlanetHopper;
 public enum AdventureEventKind
 {
     Jump,
+    JellyBounce,
     Land,
     Spin,
     CrateBroken,
@@ -72,28 +73,35 @@ public sealed class Adventure
     private readonly List<BoundingBox> _solids = [];
     private Vector3 _safePlace;
 
-    public Adventure(Random random, Backpack? backpack = null)
+    public Adventure(Random random, Backpack? backpack = null, PlanetKind planet = PlanetKind.Rust)
     {
         _random = random;
+        Planet = Planet.Get(planet);
+        Course = new Course(planet);
         Backpack = backpack ?? new Backpack();
         Health = Backpack.MaxHealth;
-        Hero = new Hero(Course.Start);
+        Hero = new Hero(Course.Start, Planet.Gravity, Planet.Grip);
         _safePlace = Course.Start;
         _crates = [.. Course.Crates];
         _coins = [.. Course.Coins.Select(position => new Coin(position, Vector3.Zero, false))];
-        TotalCoins = _coins.Count + (_crates.Count * CoinsInCrate) + (Course.Creatures.Count * CoinsInCreature) + CoinsInBoss;
+        TotalCoins = _coins.Count + (_crates.Count * CoinsInCrate) + (Course.Creatures.Count * CoinsInCreature) + (Course.BossHome is null ? 0 : CoinsInBoss);
         Wildlife = new Wildlife(Course.Creatures.Select(item => new Creature(item.Kind, item.Home)), Report, Backpack);
-        Boss = new Boss(Course.BossHome, Wildlife, Report);
+        Boss = Course.BossHome is { } home ? new Boss(home, Wildlife, Report) : null;
         FindSolids();
     }
 
-    public Course Course { get; } = new();
+    public Planet Planet { get; }
+
+    public Course Course { get; }
 
     public Hero Hero { get; }
 
     public Wildlife Wildlife { get; }
 
-    public Boss Boss { get; }
+    /// <summary>
+    /// Gets the boss, if the planet has one.
+    /// </summary>
+    public Boss? Boss { get; }
 
     /// <summary>
     /// Tells if the hero is at the ship, which leaves only when the boss is calm.
@@ -171,7 +179,7 @@ public sealed class Adventure
 
         FindSolids();
         var wasSpinning = Hero.IsSpinning;
-        Hero.Update(orders, _solids, elapsed);
+        Hero.Update(orders, _solids, elapsed, Course.GetWind(Hero.Position));
         if (Hero.IsSpinning && !wasSpinning)
         {
             Report(AdventureEventKind.Spin, Hero.Position);
@@ -187,6 +195,7 @@ public sealed class Adventure
             Report(AdventureEventKind.Land, Hero.Position);
         }
 
+        BounceOnJellyfish();
         TouchGround();
         BreakCrates();
         ShieldTime = MathF.Max(0, ShieldTime - elapsed);
@@ -195,15 +204,16 @@ public sealed class Adventure
             Hurt(source);
         }
 
-        if (Boss.Update(Hero, _solids, elapsed) is { } place)
+        if (Boss?.Update(Hero, _solids, elapsed) is { } place)
         {
             Hurt(place);
         }
 
         MoveCoins(elapsed);
-        if (!IsWon && IsAtShip && Boss.State == BossState.Calm)
+        if (!IsWon && IsAtShip && (Boss is null || Boss.State == BossState.Calm))
         {
             IsWon = true;
+            Backpack.AddRecord(new PlanetRecord(Planet.Kind, Time, CoinCount));
             Report(AdventureEventKind.Won, Hero.Position);
         }
     }
@@ -264,6 +274,17 @@ public sealed class Adventure
                 crate + new Vector3(CrateSize / 2, CrateSize, CrateSize / 2))));
     }
 
+    private void BounceOnJellyfish()
+    {
+        var feet = Hero.Position;
+        if (Hero.Velocity.Y < 0 && Course.Jellyfish.Any(jellyfish => MathF.Abs(feet.Y - jellyfish.Position.Y) < 0.6f
+            && Vector2.Distance(new Vector2(feet.X, feet.Z), new Vector2(jellyfish.Position.X, jellyfish.Position.Z)) < Jellyfish.Radius + Hero.HalfWidth))
+        {
+            Hero.Bounce(Jellyfish.Speed);
+            Report(AdventureEventKind.JellyBounce, feet);
+        }
+    }
+
     private void TouchGround()
     {
         var feet = Hero.Position;
@@ -274,7 +295,7 @@ public sealed class Adventure
             platform?.Touch();
             _safePlace = IsSafe(feet) ? feet : _safePlace;
         }
-        else if (feet.Y < Course.Bottom)
+        else if (feet.Y < Course.Depth)
         {
             Report(AdventureEventKind.Fall, _safePlace);
             Hero.Place(_safePlace);

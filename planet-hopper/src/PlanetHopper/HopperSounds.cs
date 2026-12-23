@@ -32,6 +32,17 @@ public sealed class HopperSounds : IDisposable
         }
     }
 
+    /// <summary>
+    /// Stops the steps, which would go on while a menu is open.
+    /// </summary>
+    public void StopSteps()
+    {
+        if (_steps is not null)
+        {
+            _steps.Volume = 0;
+        }
+    }
+
     public void Update(Hero hero, float elapsed)
     {
         _coinPitch = MathF.Max(0, _coinPitch - (elapsed * 0.5f));
@@ -53,6 +64,9 @@ public sealed class HopperSounds : IDisposable
                 break;
             case AdventureEventKind.Jump:
                 Play("jump", 0.35f, 0);
+                break;
+            case AdventureEventKind.JellyBounce:
+                Play("jump", 0.45f, -0.6f);
                 break;
             case AdventureEventKind.Land:
                 Play("land", 0.35f, 0);

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
@@ -16,9 +17,8 @@ public sealed class PlanetHopperGame : SampleGame
 
     private static readonly HashSet<string> s_hiddenParts = ["Knife", "Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Throwable"];
 
-    // are the colors of a soft evening, because a bright sky is hard on the eyes
-    private static readonly Color s_skyTop = new(38, 36, 74);
-    private static readonly Color s_skyLow = new(126, 92, 112);
+    private static readonly Color s_help = new(210, 205, 220);
+    private static readonly string[] s_pauseItems = ["Go on", "Start again", "Back to the planets"];
 
     private static readonly OfferKind[] s_offers = Enum.GetValues<OfferKind>();
 
@@ -35,8 +35,11 @@ public sealed class PlanetHopperGame : SampleGame
     private CreatureView _creatures = null!;
     private HopperSounds? _sounds;
     private int _hand;
+    private readonly Dictionary<PlanetKind, Texture2D> _grounds = [];
+    private Screen _screen;
+    private int _choice;
+    private int _pauseItem;
     private int _offer;
-    private bool _isShopping;
     private bool _wasStickUsed;
     private float _growTime;
     private float _hintTime;
@@ -46,7 +49,7 @@ public sealed class PlanetHopperGame : SampleGame
     public PlanetHopperGame(SampleOptions options)
         : base("Planet Hopper", options)
     {
-        Background = s_skyLow;
+        LeavesOnEscape = false;
         HoldsMouse = true;
         _isSilent = options.IsScripted;
         Input.Map(Buttons.A, Keys.Space);
@@ -58,9 +61,15 @@ public sealed class PlanetHopperGame : SampleGame
         Input.Map(Buttons.LeftShoulder, Keys.R);
         // leaves the file of the player alone in a scripted run, which must always show the same game
         _save = options.IsScripted ? null : SaveFile.CreateDefault();
-        _adventure = new Adventure(Random, _save?.Load());
-        _camera = new FollowCamera(_adventure.Hero.Position);
-        PlaceSky();
+        Travel(PlanetKind.Rust, _save?.Load() ?? new Backpack());
+    }
+
+    private enum Screen
+    {
+        Planets,
+        Flight,
+        Pause,
+        Stall
     }
 
     protected override void LoadContent()
@@ -77,6 +86,11 @@ public sealed class PlanetHopperGame : SampleGame
     {
         _save?.Save(_adventure.Backpack);
         _sounds?.Dispose();
+        foreach (var ground in _grounds.Values)
+        {
+            ground.Dispose();
+        }
+
         _renderer.Dispose();
         base.UnloadContent();
     }
@@ -84,67 +98,50 @@ public sealed class PlanetHopperGame : SampleGame
     protected override void Step(float elapsed)
     {
         _time += elapsed;
-        _landTime -= elapsed;
-        _growTime -= elapsed;
-        _hintTime -= elapsed;
-        if (_adventure.IsWon && Input.IsPressed(Keys.Enter))
+        switch (_screen)
         {
-            // keeps the gadgets, so that the next flight is richer
-            _adventure = new Adventure(Random, _adventure.Backpack);
-            _camera = new FollowCamera(_adventure.Hero.Position);
-            _particles.Clear();
+            case Screen.Planets:
+                ChoosePlanet();
+                Animate(elapsed);
+                break;
+            case Screen.Pause:
+                Pause();
+                break;
+            case Screen.Stall:
+                Shop();
+                break;
+            default:
+                Fly(elapsed);
+                break;
         }
 
-        var stick = Input.RightStick * StickSpeed * elapsed;
-        var mouse = Input.MouseMove * MouseSpeed;
-        var keys = ((Input.IsDown(Keys.Right) ? 1 : 0) - (Input.IsDown(Keys.Left) ? 1 : 0)) * StickSpeed * elapsed;
-        if (_isShopping)
+        if (_screen != Screen.Flight)
         {
-            // stops the world, so that nothing hurts a customer
-            Shop();
-        }
-        else if (_adventure.IsAtStall && Input.IsPressed(Keys.E))
-        {
-            (_isShopping, _offer) = (true, 0);
-        }
-        else
-        {
-            _adventure.Update(ReadOrders(), elapsed);
+            _sounds?.StopSteps();
         }
 
-        foreach (var item in _adventure.TakeEvents())
-        {
-            _sounds?.Play(item.Kind);
-            // does not wait for the end, because the window can be closed by the system
-            if (item.Kind is AdventureEventKind.Bought or AdventureEventKind.LevelUp or AdventureEventKind.BossCalmed or AdventureEventKind.Won)
-            {
-                _save?.Save(_adventure.Backpack);
-            }
-
-            Show(item);
-        }
-
-        _camera.Update(
-            _adventure.Hero, new Vector2(-stick.X - mouse.X - keys, (stick.Y * 0.7f) - mouse.Y), _adventure.Solids, elapsed, _adventure.Boss.Bounds);
-        Animate(elapsed);
-        UpdateParticles(elapsed);
-        _sounds?.Update(_adventure.Hero, elapsed);
+        ShowEvents();
     }
 
     protected override void DrawWorld()
     {
         DrawSky();
-        var view = Matrix.CreateLookAt(_camera.Position, _camera.Focus, Vector3.Up);
+        var view = Matrix.CreateLookAt(ViewPosition, ViewFocus, Vector3.Up);
         var projection = CreateProjection(60, 0.15f, 260);
+        DrawMountains(view, projection);
         _renderer.Begin(view, projection);
-        _renderer.SetFog(s_skyLow, FogStart, FogEnd);
+        var fog = _adventure.Planet.SkyLow;
+        _renderer.SetFog(fog, FogStart, FogEnd);
         var sun = new Vector3(-0.5f, -1, -0.35f);
         // keeps the ground darker than the rest, because its bright orange fills the screen and tires the eyes
         _renderer.SetLight(new Vector3(0.34f, 0.4f, 0.6f), new Vector3(0.36f, 0.36f, 0.34f), sun);
+        _renderer.Replacement = GetGround(_adventure.Planet);
         foreach (var piece in _adventure.Course.Pieces.Concat(_farRocks).Where(IsGround))
         {
             DrawPiece(piece);
         }
+
+        _renderer.Replacement = null;
 
         _renderer.SetLight(new Vector3(0.5f, 0.48f, 0.6f), new Vector3(0.62f, 0.5f, 0.4f), sun);
         foreach (var piece in _adventure.Course.Pieces.Where(piece => !IsGround(piece)))
@@ -170,13 +167,23 @@ public sealed class PlanetHopperGame : SampleGame
         }
 
         DrawHero();
-        Shapes.Begin(view, projection, s_skyLow, FogStart, FogEnd);
+        Shapes.Begin(view, projection, fog, FogStart, FogEnd);
         foreach (var creature in _adventure.Wildlife.Creatures)
         {
             _creatures.Draw(creature, _time + creature.Home.X);
         }
 
-        _creatures.DrawBoss(_adventure.Boss, _time);
+        if (_adventure.Boss is { } boss)
+        {
+            _creatures.DrawBoss(boss, _time);
+        }
+
+        DrawSea();
+        foreach (var jellyfish in _adventure.Course.Jellyfish)
+        {
+            _creatures.DrawJellyfish(jellyfish.Position, _time + jellyfish.Position.Z);
+        }
+
         _creatures.DrawStall(_adventure.Course.Stall, _time);
         if (_adventure.Wildlife.Drone is { } drone)
         {
@@ -189,30 +196,40 @@ public sealed class PlanetHopperGame : SampleGame
 
     protected override void DrawHud()
     {
+        if (_screen == Screen.Planets)
+        {
+            DrawPlanets();
+            return;
+        }
+
         Hud.Text($"{_adventure.Backpack.Purse} coins", 20, 20, Color.Gold, 4);
         Hud.Text($"Found {_adventure.CoinCount}/{_adventure.TotalCoins}   Time {(int)_adventure.Time / 60}:{_adventure.Time % 60:00}", 20, 62, Color.White);
         DrawHearts();
         DrawGadgets();
-        if (_adventure.Boss.IsAwake)
+        if (_adventure.Boss is { IsAwake: true } boss)
         {
-            DrawBossFlowers();
+            DrawBossFlowers(boss);
         }
 
         var drone = _adventure.Backpack.Drone.Level == 0 ? "" : Input.HasGamePad ? "LT: drone   " : "R: drone   ";
         Hud.Text((Input.HasGamePad ? "RT: bubble   X: spin   " : "F: bubble   Left click: spin   ") + drone + "Touch a bubble to pop it",
-            20, ScreenHeight - 52, new Color(210, 205, 220));
+            20, ScreenHeight - 52, s_help);
         Hud.Text(Input.HasGamePad
-            ? "Left stick: run   Right stick: look   A: jump, twice, then hold to glide   Back: quit"
+            ? "Left stick: run   Right stick: look   A: jump, twice, then hold to glide   Back: pause"
             : $"{KeyPositions.GetLabel(Keys.W, Keys.A, Keys.S, Keys.D)}: run   Mouse: look   "
-                + "Space, right click: jump twice, hold to glide   Esc: quit",
-            20, ScreenHeight - 28, new Color(210, 205, 220));
+                + "Space, right click: jump twice, hold to glide   Esc: pause",
+            20, ScreenHeight - 28, s_help);
         if (_adventure.IsWon)
         {
             Hud.Banner(
                 "Ready for take-off",
-                $"{_adventure.CoinCount} coins of {_adventure.TotalCoins}. Press {StartName} to play again", Color.Gold);
+                $"{_adventure.CoinCount} coins of {_adventure.TotalCoins}. Press {StartName} to choose a planet", Color.Gold);
         }
-        else if (_isShopping)
+        else if (_screen == Screen.Pause)
+        {
+            DrawPause();
+        }
+        else if (_screen == Screen.Stall)
         {
             DrawShop();
         }
@@ -225,7 +242,7 @@ public sealed class PlanetHopperGame : SampleGame
             Hud.CenteredText(
                 "Bounce on a bubble, jump again, and land on its flowers", ScreenWidth / 2f, 110, Color.White * MathF.Min(1, _hintTime));
         }
-        else if (_adventure.IsAtShip)
+        else if (_adventure.IsAtShip && _adventure.Boss is not null)
         {
             Hud.CenteredText("The ship cannot leave before the Grandmoss is calm", ScreenWidth / 2f, 110, Color.White);
         }
@@ -233,10 +250,233 @@ public sealed class PlanetHopperGame : SampleGame
         {
             Hud.CenteredText("A gadget has grown", ScreenWidth / 2f, 150, new Color(170, 215, 200) * MathF.Min(1, _growTime), 3);
         }
-        else if (_adventure.Time < 5)
+        else if (_adventure.Time < 6)
         {
-            Hud.CenteredText("Reach the ship on the last island", ScreenWidth / 2f, 120, Color.White, 3);
+            Hud.CenteredText(_adventure.Planet.Name, ScreenWidth / 2f, 110, Color.Gold, 4);
+            Hud.CenteredText(_adventure.Planet.Description, ScreenWidth / 2f, 156, Color.White);
         }
+    }
+
+    /// <summary>
+    /// Gets the point that the view looks at. The menu shows the start of the planet from far away.
+    /// </summary>
+    private Vector3 ViewFocus => _screen == Screen.Planets ? _adventure.Course.Start + new Vector3(0, 2, -12) : _camera.Focus;
+
+    // sways very slowly in the menu, because a view that turns all the time is tiring
+    private float ViewYaw => _screen == Screen.Planets ? 0.35f + (MathF.Sin(_time * 0.12f) * 0.2f) : _camera.Yaw;
+
+    private float ViewPitch => _screen == Screen.Planets ? 0.3f : _camera.Pitch;
+
+    private Vector3 ViewPosition => _screen == Screen.Planets
+        ? ViewFocus + (Vector3.Transform(Vector3.Backward, Matrix.CreateRotationX(-ViewPitch) * Matrix.CreateRotationY(ViewYaw)) * 30)
+        : _camera.Position;
+
+    [MemberNotNull(nameof(_adventure), nameof(_camera))]
+    private void Travel(PlanetKind planet, Backpack backpack)
+    {
+        _adventure = new Adventure(Random, backpack, planet);
+        _camera = new FollowCamera(_adventure.Hero.Position);
+        Background = _adventure.Planet.SkyLow;
+        (_growTime, _hintTime, _landTime) = (0, 0, 0);
+        _particles.Clear();
+        PlaceSky();
+    }
+
+    private void ChoosePlanet()
+    {
+        var move = ReadMenuMove();
+        if (move != 0)
+        {
+            _choice = (_choice + move + Planet.All.Count + 1) % (Planet.All.Count + 1);
+            if (_choice < Planet.All.Count)
+            {
+                Travel(Planet.All[_choice].Kind, _adventure.Backpack);
+            }
+        }
+
+        var isLeaving = _choice == Planet.All.Count && IsChosen();
+        if (isLeaving || Input.IsPressed(Keys.Escape))
+        {
+            Exit();
+        }
+        else if (IsChosen())
+        {
+            _screen = Screen.Flight;
+        }
+    }
+
+    private void Pause()
+    {
+        _pauseItem = (_pauseItem + ReadMenuMove() + s_pauseItems.Length) % s_pauseItems.Length;
+        if (Input.IsPressed(Keys.Escape))
+        {
+            _screen = Screen.Flight;
+        }
+        else if (IsChosen())
+        {
+            if (_pauseItem > 0)
+            {
+                Travel(_adventure.Planet.Kind, _adventure.Backpack);
+            }
+
+            _screen = _pauseItem == s_pauseItems.Length - 1 ? Screen.Planets : Screen.Flight;
+        }
+    }
+
+    private void Fly(float elapsed)
+    {
+        _landTime -= elapsed;
+        _growTime -= elapsed;
+        _hintTime -= elapsed;
+        if (_adventure.IsWon && Input.IsPressed(Keys.Enter))
+        {
+            // proposes the next planet, and keeps the gadgets for it
+            _choice = ((int)_adventure.Planet.Kind + 1) % Planet.All.Count;
+            Travel(Planet.All[_choice].Kind, _adventure.Backpack);
+            _screen = Screen.Planets;
+            return;
+        }
+
+        if (Input.IsPressed(Keys.Escape, Keys.Enter))
+        {
+            (_screen, _pauseItem) = (Screen.Pause, 0);
+            return;
+        }
+
+        if (_adventure.IsAtStall && Input.IsPressed(Keys.E))
+        {
+            // stops the world, so that nothing hurts a customer
+            (_screen, _offer) = (Screen.Stall, 0);
+            return;
+        }
+
+        var stick = Input.RightStick * StickSpeed * elapsed;
+        var mouse = Input.MouseMove * MouseSpeed;
+        var keys = ((Input.IsDown(Keys.Right) ? 1 : 0) - (Input.IsDown(Keys.Left) ? 1 : 0)) * StickSpeed * elapsed;
+        _adventure.Update(ReadOrders(), elapsed);
+        _camera.Update(
+            _adventure.Hero, new Vector2(-stick.X - mouse.X - keys, (stick.Y * 0.7f) - mouse.Y), _adventure.Solids, elapsed, _adventure.Boss?.Bounds);
+        Animate(elapsed);
+        UpdateParticles(elapsed);
+        _sounds?.Update(_adventure.Hero, elapsed);
+    }
+
+    private void ShowEvents()
+    {
+        foreach (var item in _adventure.TakeEvents())
+        {
+            _sounds?.Play(item.Kind);
+            // does not wait for the end, because the window can be closed by the system
+            if (item.Kind is AdventureEventKind.Bought or AdventureEventKind.LevelUp or AdventureEventKind.BossCalmed or AdventureEventKind.Won)
+            {
+                _save?.Save(_adventure.Backpack);
+            }
+
+            Show(item);
+        }
+    }
+
+    private bool IsChosen()
+    {
+        return Input.IsPressed(Keys.Space, Keys.Enter) || Input.IsClicked;
+    }
+
+    /// <summary>
+    /// Reads one move in a list from the keys or the stick: -1 up, 1 down.
+    /// </summary>
+    private int ReadMenuMove()
+    {
+        var isStickUsed = MathF.Abs(Input.Stick.Y) > 0.5f;
+        var stick = isStickUsed && !_wasStickUsed ? -MathF.Sign(Input.Stick.Y) : 0;
+        _wasStickUsed = isStickUsed;
+        return stick + (Input.IsPressed(Keys.Down, Keys.S) ? 1 : 0) - (Input.IsPressed(Keys.Up, Keys.W) ? 1 : 0);
+    }
+
+    private void DrawPlanets()
+    {
+        const int width = 620;
+        const int left = 60;
+        Hud.Text("Planet Hopper", left, 50, Color.Gold, 6);
+        for (var i = 0; i <= Planet.All.Count; i++)
+        {
+            var y = 150 + (i * 78);
+            var isChosen = i == _choice;
+            Hud.Rectangle(left, y, width, i < Planet.All.Count ? 70 : 42, (isChosen ? new Color(98, 86, 134) : new Color(26, 22, 38)) * 0.9f);
+            if (i == Planet.All.Count)
+            {
+                Hud.Text("Leave", left + 20, y + 12, isChosen ? Color.White : s_help, 3);
+                continue;
+            }
+
+            var planet = Planet.All[i];
+            Hud.Text(planet.Name, left + 20, y + 12, isChosen ? Color.White : s_help, 3);
+            Hud.Text(planet.Description, left + 20, y + 43, new Color(190, 185, 205));
+            if (_adventure.Backpack.GetRecord(planet.Kind) is { } record)
+            {
+                Hud.Text($"{FormatTime(record.Time)}   {record.Coins} coins", left + width - 200, y + 14, Color.Gold);
+            }
+            else
+            {
+                Hud.Text("New", left + width - 200, y + 14, new Color(150, 200, 190));
+            }
+        }
+
+        Hud.Text(Input.HasGamePad ? "Left stick: choose   A: fly" : "Up, down: choose   Space or click: fly   F11: full screen", left, ScreenHeight - 40, s_help);
+        Hud.Text($"{_adventure.Backpack.Purse} coins", ScreenWidth - 190, 30, Color.Gold, 3);
+    }
+
+    private void DrawPause()
+    {
+        const int width = 520;
+        const int height = 260;
+        var (left, top) = ((ScreenWidth - width) / 2f, (ScreenHeight - height) / 2f);
+        Hud.Rectangle(left, top, width, height, new Color(26, 22, 38) * 0.92f);
+        Hud.Text("Pause", left + 24, top + 20, Color.Gold, 3);
+        for (var i = 0; i < s_pauseItems.Length; i++)
+        {
+            var y = top + 76 + (i * 54);
+            if (i == _pauseItem)
+            {
+                Hud.Rectangle(left + 12, y - 10, width - 24, 44, new Color(70, 62, 96));
+            }
+
+            Hud.Text(s_pauseItems[i], left + 28, y, i == _pauseItem ? Color.White : s_help, 3);
+        }
+    }
+
+    private static string FormatTime(float time)
+    {
+        return $"{(int)time / 60}:{(int)time % 60:00}";
+    }
+
+    /// <summary>
+    /// Paints the texture of the ground with the color of the planet, and keeps its light and dark places.
+    /// </summary>
+    private Texture2D? GetGround(Planet planet)
+    {
+        if (planet.Ground is not { } color)
+        {
+            return null;
+        }
+
+        if (!_grounds.TryGetValue(planet.Kind, out var ground))
+        {
+            var source = _renderer.GetTexture(GetModel("space/terrain_low.gltf").Parts[0].Image);
+            var pixels = new Color[source.Width * source.Height];
+            source.GetData(pixels);
+            for (var i = 0; i < pixels.Length; i++)
+            {
+                // compares with the orange of the models, which has this much light
+                var light = Vector3.Dot(pixels[i].ToVector3(), new Vector3(0.3f, 0.59f, 0.11f)) / 0.52f;
+                pixels[i] = new Color(color.ToVector3() * MathHelper.Clamp(light, 0.4f, 1.4f));
+            }
+
+            ground = new Texture2D(GraphicsDevice, source.Width, source.Height);
+            ground.SetData(pixels);
+            _grounds[planet.Kind] = ground;
+        }
+
+        return ground;
     }
 
     private static bool IsGround(Piece piece)
@@ -258,18 +498,14 @@ public sealed class PlanetHopperGame : SampleGame
 
     private void Shop()
     {
-        var isStickUsed = MathF.Abs(Input.Stick.Y) > 0.5f;
-        var stick = isStickUsed && !_wasStickUsed ? -MathF.Sign(Input.Stick.Y) : 0;
-        _wasStickUsed = isStickUsed;
-        var move = stick + (Input.IsPressed(Keys.Down, Keys.S) ? 1 : 0) - (Input.IsPressed(Keys.Up, Keys.W) ? 1 : 0);
-        _offer = (_offer + move + s_offers.Length) % s_offers.Length;
+        _offer = (_offer + ReadMenuMove() + s_offers.Length) % s_offers.Length;
         if (Input.IsPressed(Keys.Space, Keys.Enter))
         {
             _adventure.Buy(s_offers[_offer]);
         }
-        else if (Input.IsPressed(Keys.E))
+        else if (Input.IsPressed(Keys.E, Keys.Escape))
         {
-            _isShopping = false;
+            _screen = Screen.Flight;
         }
     }
 
@@ -304,7 +540,7 @@ public sealed class PlanetHopperGame : SampleGame
             Hud.Text(isSold ? "Sold" : $"{Backpack.GetPrice(offer)} coins", left + width - 150, y, isSold ? color : canPay ? Color.Gold : new Color(190, 110, 110));
         }
 
-        Hud.Text(Input.HasGamePad ? "A: buy   X: leave" : "Up, down: choose   Space: buy   E: leave", left + 28, top + height - 34, new Color(210, 205, 220));
+        Hud.Text(Input.HasGamePad ? "A: buy   X: leave" : "Up, down: choose   Space: buy   E: leave", left + 28, top + height - 34, s_help);
     }
 
     private void DrawGadgets()
@@ -345,16 +581,27 @@ public sealed class PlanetHopperGame : SampleGame
 
     private void PlaceSky()
     {
+        _stars.Clear();
+        _farRocks.Clear();
+        // spreads the rocks along the whole way, which is not as long on each planet
+        var (start, goal) = (_adventure.Course.Start, _adventure.Course.Goal);
         for (var i = 0; i < 140; i++)
         {
             _stars.Add(new Vector3(Random.NextSingle(), Random.NextSingle() * 0.55f, 0.3f + (Random.NextSingle() * 0.5f)));
         }
 
-        for (var i = 0; i < 34; i++)
+        for (var i = 0; i < 40; i++)
         {
             var side = i % 2 == 0 ? 1 : -1;
             var position = new Vector3(
-                side * (22 + (Random.NextSingle() * 50)), -16 + (Random.NextSingle() * 26), 25 - (Random.NextSingle() * 150));
+                side * (22 + (Random.NextSingle() * 50)), 0, 25 - (Random.NextSingle() * (60 - goal.Z)));
+            position.Y = MathHelper.Lerp(start.Y, goal.Y, MathHelper.Clamp(position.Z / goal.Z, 0, 1)) - 16 + (Random.NextSingle() * 26);
+            if (_adventure.Planet.Sea is not null)
+            {
+                // makes small islands, because a rock cannot float over the sea
+                position.Y = _adventure.Course.Depth + 0.3f + Random.NextSingle();
+            }
+
             _farRocks.Add(new Piece(
                 "space/terrain_low_curved", position, 1.5f + (Random.NextSingle() * 4), Random.NextSingle() * MathHelper.TwoPi));
         }
@@ -370,6 +617,9 @@ public sealed class PlanetHopperGame : SampleGame
                 break;
             case AdventureEventKind.Jump when !_adventure.Hero.IsGrounded:
                 Burst(item.Position, 5, 1.2f, 0.26f, new Color(120, 100, 105));
+                break;
+            case AdventureEventKind.JellyBounce:
+                Burst(item.Position, 10, 3, 0.25f, new Color(110, 140, 150));
                 break;
             case AdventureEventKind.CrateBroken:
                 Burst(item.Position, 16, 3.5f, 0.28f, new Color(120, 95, 70));
@@ -543,10 +793,19 @@ public sealed class PlanetHopperGame : SampleGame
             }
         }
 
-        Shapes.Disc(_adventure.Boss.Position + new Vector3(0, 0.04f, 0), 3, Color.Black * 0.5f, Color.Transparent);
-        foreach (var wave in _adventure.Boss.Waves)
+        if (_adventure.Boss is { } boss)
         {
-            DrawWave(wave);
+            Shapes.Disc(boss.Position + new Vector3(0, 0.04f, 0), 3, Color.Black * 0.5f, Color.Transparent);
+            foreach (var wave in boss.Waves)
+            {
+                DrawWave(wave);
+            }
+        }
+
+        DrawWeather(camera);
+        foreach (var wind in _adventure.Course.Winds)
+        {
+            DrawWind(wind, camera);
         }
 
         foreach (var bubble in _adventure.Wildlife.Bubbles)
@@ -577,6 +836,141 @@ public sealed class PlanetHopperGame : SampleGame
         Shapes.BlendState = BlendState.Opaque;
     }
 
+    /// <summary>
+    /// Draws the mountains around the camera, too far to come nearer. Their feet have the color of the mist.
+    /// </summary>
+    private void DrawMountains(Matrix view, Matrix projection)
+    {
+        const int count = 26;
+        const int slices = 6;
+        const float distance = 200;
+        if (_adventure.Planet.Mountains is not { } color)
+        {
+            return;
+        }
+
+        var mist = _adventure.Planet.SkyLow;
+        var isSnowy = _adventure.Planet.Weather == Weather.Snow;
+        Shapes.Begin(view, projection);
+        for (var i = 0; i < count; i++)
+        {
+            // gives each mountain a size that looks random, but never changes
+            var (a, b) = (i * 0.618f % 1, i * 0.414f % 1);
+            var angle = (i + (a * 0.6f)) * MathHelper.TwoPi / count;
+            var center = ViewPosition + new Vector3(MathF.Sin(angle) * distance, -30, MathF.Cos(angle) * distance);
+            var side = new Vector3(MathF.Cos(angle), 0, -MathF.Sin(angle)) * (34 + (b * 22));
+            var top = 46 + (a * 44);
+            var lean = side * ((b - 0.5f) * 0.4f);
+            for (var slice = 0; slice < slices; slice++)
+            {
+                var (low, high) = (slice / (float)slices, (slice + 1) / (float)slices);
+                var shade = isSnowy && slice >= slices - 2 ? new Color(142, 152, 172) : color;
+                shade = Color.Lerp(mist, shade, MathHelper.Clamp(low * 1.5f, 0, 0.85f));
+                var (l, h) = (GetPoint(low), GetPoint(high));
+                Shapes.Quad(l - (side * (1 - low)), h - (side * (1 - high)), h, l, shade);
+                Shapes.Quad(l + (side * (1 - low)), h + (side * (1 - high)), h, l, new Color(shade.ToVector3() * (1 - (low * 0.25f))));
+            }
+
+            Vector3 GetPoint(float amount)
+            {
+                return center + new Vector3(0, top * amount, 0) + (lean * amount);
+            }
+        }
+
+        Shapes.End();
+        // lets the last islands show in front of the mountains, although they can be farther
+        GraphicsDevice.Clear(ClearOptions.DepthBuffer, Color.Black, 1, 0);
+    }
+
+    /// <summary>
+    /// Draws the sea around the camera, with long and slow waves.
+    /// </summary>
+    private void DrawSea()
+    {
+        const int half = 26;
+        const float size = 6;
+        if (_adventure.Planet.Sea is not { } color)
+        {
+            return;
+        }
+
+        var (left, front) = (MathF.Floor(ViewPosition.X / size), MathF.Floor(ViewPosition.Z / size));
+        for (var i = -half; i < half; i++)
+        {
+            for (var j = -half; j < half; j++)
+            {
+                var (x, z) = ((left + i) * size, (front + j) * size);
+                var light = 1 + (0.1f * MathF.Sin((x * 0.11f) + (z * 0.07f) + (_time * 0.35f))) + (0.06f * MathF.Sin((z * 0.19f) - (_time * 0.25f)));
+                Shapes.Quad(GetPoint(x, z), GetPoint(x + size, z), GetPoint(x + size, z + size), GetPoint(x, z + size), new Color(color.ToVector3() * light));
+            }
+        }
+
+        Vector3 GetPoint(float x, float z)
+        {
+            return new Vector3(x, _adventure.Course.Depth + 0.1f + (MathF.Sin((x * 0.21f) + (z * 0.13f) + (_time * 0.6f)) * 0.12f), z);
+        }
+    }
+
+    /// <summary>
+    /// Draws the snow or the dust in a box that follows the camera.
+    /// </summary>
+    private void DrawWeather(Matrix camera)
+    {
+        const float size = 34;
+        var weather = _adventure.Planet.Weather;
+        if (weather == Weather.Clear)
+        {
+            return;
+        }
+
+        var isSnow = weather == Weather.Snow;
+        var (count, drift, color) = isSnow
+            ? (420, new Vector3(0.5f, -1.3f, 0.2f), new Color(200, 208, 220) * 0.7f)
+            : (90, new Vector3(1.6f, -0.12f, 0.5f), new Color(190, 140, 110) * 0.3f);
+        var origin = ViewPosition - new Vector3(size / 2);
+        for (var i = 0; i < count; i++)
+        {
+            // keeps each flake at its place in the world, and brings it back on the other side of the box
+            var place = (new Vector3(i * 0.618f % 1, i * 0.414f % 1, i * 0.732f % 1) * size) + (drift * _time);
+            place.X += MathF.Sin(_time + i) * 0.3f;
+            var offset = new Vector3(Wrap(place.X - origin.X), Wrap(place.Y - origin.Y), Wrap(place.Z - origin.Z));
+            var center = origin + offset;
+            // fades at the sides of the box and near the eye, so that no flake appears at once
+            var distance = Vector3.Distance(center, ViewPosition);
+            var strength = MathHelper.Clamp((distance - 1.5f) / 2, 0, 1) * MathHelper.Clamp((size / 2) - distance, 0, 3) / 3;
+            var (right, up) = (camera.Right * 0.06f, camera.Up * 0.06f);
+            Shapes.Quad(center - right, center + up, center + right, center - up, color * strength);
+        }
+
+        static float Wrap(float value)
+        {
+            return ((value % size) + size) % size;
+        }
+    }
+
+    /// <summary>
+    /// Draws a wind as thin threads that rise and fade at both ends.
+    /// </summary>
+    private void DrawWind(Wind wind, Matrix camera)
+    {
+        const int threads = 26;
+        const float length = 2.6f;
+        var size = wind.Area.Max - wind.Area.Min;
+        for (var i = 0; i < threads; i++)
+        {
+            // spreads the threads with numbers that never repeat, so that they need no memory
+            var (a, b, c) = (i * 0.618f % 1, i * 0.414f % 1, i * 0.732f % 1);
+            var amount = ((_time * 0.28f) + c) % 1;
+            var foot = wind.Area.Min + new Vector3(a * size.X, amount * size.Y, b * size.Z);
+            var color = new Color(170, 205, 200) * (0.4f * MathF.Sin(amount * MathF.PI));
+            var side = camera.Right * 0.05f;
+            var middle = foot + new Vector3(0, length / 2, 0);
+            var top = foot + new Vector3(0, length, 0);
+            Shapes.Triangle(foot, middle - side, middle + side, color);
+            Shapes.Triangle(top, middle - side, middle + side, color);
+        }
+    }
+
     private void DrawWave(Wave wave)
     {
         const int parts = 64;
@@ -602,7 +996,7 @@ public sealed class PlanetHopperGame : SampleGame
         }
     }
 
-    private void DrawBossFlowers()
+    private void DrawBossFlowers(Boss boss)
     {
         const int size = 26;
         var center = ScreenWidth / 2f;
@@ -610,7 +1004,7 @@ public sealed class PlanetHopperGame : SampleGame
         for (var i = 0; i < Boss.MaxHealth; i++)
         {
             var x = center + ((i - ((Boss.MaxHealth - 1) / 2f)) * 40) - (size / 2f);
-            var isLeft = i < _adventure.Boss.Health;
+            var isLeft = i < boss.Health;
             Hud.Rectangle(x, 54, size, size, isLeft ? new Color(202, 122, 142) : new Color(24, 18, 34));
             Hud.Rectangle(x + 8, 62, size - 16, size - 16, isLeft ? new Color(222, 190, 110) : new Color(40, 32, 52));
         }
@@ -668,17 +1062,17 @@ public sealed class PlanetHopperGame : SampleGame
         const int bands = 48;
         Hud.Begin();
         // moves the horizon as the camera looks up and down
-        var horizon = ScreenHeight * (0.62f - (_camera.Pitch * 0.55f));
+        var horizon = ScreenHeight * (0.62f - (ViewPitch * 0.55f));
         for (var i = 0; i < bands; i++)
         {
             var y = ScreenHeight * i / (float)bands;
             var amount = MathHelper.Clamp((y - horizon + (ScreenHeight * 0.75f)) / (ScreenHeight * 0.75f), 0, 1);
-            Hud.Rectangle(0, y, ScreenWidth, (ScreenHeight / (float)bands) + 1, Color.Lerp(s_skyTop, s_skyLow, amount * amount));
+            Hud.Rectangle(0, y, ScreenWidth, (ScreenHeight / (float)bands) + 1, Color.Lerp(_adventure.Planet.SkyTop, _adventure.Planet.SkyLow, amount * amount));
         }
 
         foreach (var star in _stars)
         {
-            var x = (((star.X + (_camera.Yaw / MathHelper.TwoPi * 2)) % 1) + 1) % 1 * ScreenWidth;
+            var x = (((star.X + (ViewYaw / MathHelper.TwoPi * 2)) % 1) + 1) % 1 * ScreenWidth;
             var y = horizon - (star.Y * ScreenHeight * 1.3f) - 60;
             Hud.Rectangle(MathF.Round(x), MathF.Round(y), 2, 2, new Color(200, 200, 225) * (star.Z * 0.7f));
         }

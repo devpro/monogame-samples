@@ -6,24 +6,26 @@ namespace PlanetHopper.UnitTests;
 
 public class AdventureTest(ITestOutputHelper output)
 {
-    [Theory]
-    [InlineData(30)]
-    [InlineData(60)]
-    [InlineData(144)]
-    public void Course_CanBeFinished_AtAnyFrameRate(int frameRate)
-    {
-        var (adventure, pilot, falls) = Fly(frameRate, true);
+    public static TheoryData<PlanetKind, int> Flights { get; } =
+        new MatrixTheoryData<PlanetKind, int>(Enum.GetValues<PlanetKind>(), [30, 60, 144]);
 
-        output.WriteLine($"{frameRate}: {adventure.Time:0.0}s, place {pilot.Reached}, {falls} falls, "
-            + $"coins {adventure.CoinCount}, boss {adventure.Boss.Health}, health {adventure.Health}, at {adventure.Hero.Position}");
+    [Theory]
+    [MemberData(nameof(Flights))]
+    public void Course_CanBeFinished_AtAnyFrameRate(PlanetKind planet, int frameRate)
+    {
+        var (adventure, pilot, falls) = Fly(planet, frameRate, true);
+
+        output.WriteLine($"{planet} {frameRate}: {adventure.Time:0.0}s, place {pilot.Reached}, {falls} falls, "
+            + $"coins {adventure.CoinCount}, boss {adventure.Boss?.Health}, health {adventure.Health}, at {adventure.Hero.Position}");
         adventure.IsWon.Should().BeTrue();
+        adventure.Backpack.GetRecord(planet)!.Coins.Should().Be(adventure.CoinCount);
         falls.Should().BeLessThan(3);
     }
 
     [Fact]
     public void LastIsland_NeedsTheGlide()
     {
-        var (adventure, pilot, falls) = Fly(60, false);
+        var (adventure, pilot, falls) = Fly(PlanetKind.Rust, 60, false);
 
         adventure.IsWon.Should().BeFalse();
         pilot.Reached.Should().Be(13, "only the long gap stops a hero that does not glide");
@@ -85,9 +87,9 @@ public class AdventureTest(ITestOutputHelper output)
         adventure.TotalCoins.Should().Be(adventure.Coins.Count + (adventure.Crates.Count * 5) + (adventure.Wildlife.Creatures.Count * 4) + 20);
     }
 
-    private static (Adventure Adventure, Pilot Pilot, int Falls) Fly(int frameRate, bool canGlide)
+    private static (Adventure Adventure, Pilot Pilot, int Falls) Fly(PlanetKind planet, int frameRate, bool canGlide)
     {
-        var adventure = new Adventure(new Random(1));
+        var adventure = new Adventure(new Random(1), null, planet);
         var pilot = new Pilot(adventure, canGlide);
         var falls = 0;
         for (var i = 0; i < 300 * frameRate && !adventure.IsWon; i++)

@@ -100,10 +100,19 @@ public class WildlifeTest
         Run(wildlife, hero, 300, new Orders(default, false, false, true)).Should().BeFalse();
     }
 
-    [Fact]
-    public void Creatures_StandOnTheIslands()
+    [Theory]
+    [InlineData(PlanetKind.Rust)]
+    [InlineData(PlanetKind.Gale)]
+    [InlineData(PlanetKind.Moon)]
+    [InlineData(PlanetKind.Snow)]
+    [InlineData(PlanetKind.Sea)]
+    public void Creatures_AndCrates_StandOnTheIslands(PlanetKind planet)
     {
-        var adventure = new Adventure(new Random(1));
+        var adventure = new Adventure(new Random(1), null, planet);
+        adventure.Crates.Should().OnlyContain(crate => Wildlife.FindGround(adventure.Course.Solids, crate) == crate.Y);
+        adventure.Crates.Should().NotContain(crate => adventure.Course.Solids.Any(solid =>
+            solid.Contains(crate + new Vector3(0, 0.5f, 0)) != ContainmentType.Disjoint));
+        Wildlife.FindGround(adventure.Course.Solids, adventure.Course.Stall + new Vector3(0, 0, 1.4f)).Should().Be(adventure.Course.Stall.Y);
 
         adventure.Wildlife.Creatures.Should().OnlyContain(creature => adventure.FindGround(creature.Home) == creature.Home.Y);
         adventure.Wildlife.Creatures.Should().OnlyContain(creature => !adventure.Solids.Any(solid =>

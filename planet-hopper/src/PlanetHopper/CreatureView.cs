@@ -35,6 +35,21 @@ public sealed class CreatureView(Shapes shapes)
     }
 
     /// <summary>
+    /// Draws a jellyfish, whose bell breathes on the water.
+    /// </summary>
+    public void DrawJellyfish(Vector3 top, float time)
+    {
+        var breath = MathF.Sin(time * 1.6f) * 0.06f;
+        var world = Matrix.CreateTranslation(top);
+        Ball(world, new Vector3(0, -0.7f, 0), new Vector3(1.45f + breath, 0.7f - (breath * 0.5f), 1.45f + breath), new Color(172, 112, 140), 2);
+        for (var i = 0; i < 6; i++)
+        {
+            var angle = i * MathHelper.TwoPi / 6;
+            Ball(world, new Vector3(MathF.Cos(angle) * 0.8f, -0.16f, MathF.Sin(angle) * 0.8f), new Vector3(0.2f, 0.09f, 0.2f), new Color(214, 176, 168));
+        }
+    }
+
+    /// <summary>
     /// Draws the stall and its keeper, a big friendly puffcap.
     /// </summary>
     public void DrawStall(Vector3 foot, float time)

@@ -58,6 +58,11 @@ public abstract class SampleGame : Game
     /// </summary>
     protected bool HoldsMouse { get; set; }
 
+    /// <summary>
+    /// Gets or sets if Escape closes the game at once. A game with a menu reads the key by itself.
+    /// </summary>
+    protected bool LeavesOnEscape { get; set; } = true;
+
     protected Color Background { get; set; } = Color.Black;
 
     /// <summary>
@@ -85,7 +90,7 @@ public abstract class SampleGame : Game
     {
         var elapsed = MathF.Min((float)gameTime.ElapsedGameTime.TotalSeconds, LongestStep);
         Input.Update(elapsed);
-        if (Input.IsDown(Keys.Escape))
+        if (LeavesOnEscape && Input.IsDown(Keys.Escape))
         {
             Exit();
         }

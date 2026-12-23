@@ -17,11 +17,11 @@ public class BossTest
     {
         var adventure = new Adventure(new Random(1));
         Run(adventure, 300, _ => default);
-        adventure.Boss.State.Should().Be(BossState.Asleep);
+        adventure.Boss!.State.Should().Be(BossState.Asleep);
 
         adventure.Hero.Place(new Vector3(0, 0, -76));
         Run(adventure, 2, _ => default);
-        adventure.Boss.IsAwake.Should().BeTrue();
+        adventure.Boss!.IsAwake.Should().BeTrue();
     }
 
     [Theory]
@@ -69,12 +69,12 @@ public class BossTest
         {
             // waits, because the boss cannot be hit twice in a row
             Run(adventure, 130, _ => default);
-            adventure.Hero.Place(adventure.Boss.Position + new Vector3(0, Boss.Height + 0.5f, 0));
+            adventure.Hero.Place(adventure.Boss!.Position + new Vector3(0, Boss.Height + 0.5f, 0));
             Run(adventure, 20, _ => default);
-            adventure.Boss.Health.Should().Be(Boss.MaxHealth - 1 - i);
+            adventure.Boss!.Health.Should().Be(Boss.MaxHealth - 1 - i);
         }
 
-        adventure.Boss.State.Should().Be(BossState.Calm);
+        adventure.Boss!.State.Should().Be(BossState.Calm);
         adventure.Wildlife.Creatures.Should().NotContain(creature => creature.IsMinion);
         _events.Count(item => item == AdventureEventKind.BossCalmed).Should().Be(1);
     }
@@ -84,18 +84,18 @@ public class BossTest
     {
         var adventure = new Adventure(new Random(1));
         // stands behind the boss, as the camera sees it
-        adventure.Hero.Place(adventure.Boss.Position - new Vector3(0, 0, Boss.Radius + 1.5f));
+        adventure.Hero.Place(adventure.Boss!.Position - new Vector3(0, 0, Boss.Radius + 1.5f));
         var camera = new FollowCamera(adventure.Hero.Position);
         var last = camera.Position;
         for (var i = 0; i < 90; i++)
         {
-            camera.Update(adventure.Hero, Vector2.Zero, adventure.Solids, Elapsed, adventure.Boss.Bounds);
+            camera.Update(adventure.Hero, Vector2.Zero, adventure.Solids, Elapsed, adventure.Boss!.Bounds);
             Vector3.Distance(camera.Position, last).Should().BeLessThan(0.7f, "a view that jumps is tiring");
             last = camera.Position;
         }
 
         var ray = new Ray(camera.Focus, Vector3.Normalize(camera.Position - camera.Focus));
-        ray.Intersects(adventure.Boss.Bounds).Should().BeNull();
+        ray.Intersects(adventure.Boss!.Bounds).Should().BeNull();
         Vector3.Distance(camera.Focus, camera.Position).Should().BeGreaterThan(6, "the hero must stay small");
     }
 
@@ -123,7 +123,7 @@ public class BossTest
         adventure.Hero.Place(new Vector3(-9, 0, -80));
         Run(adventure, 60, _ => default);
 
-        var boss = adventure.Boss;
+        var boss = adventure.Boss!;
         MathF.Sign(boss.Position.X).Should().Be(MathF.Sign(drone.Position.X));
         backpack.Drone.Uses.Should().Be(1);
     }

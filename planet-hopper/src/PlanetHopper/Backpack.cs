@@ -10,7 +10,8 @@ public enum OfferKind
 /// <summary>
 /// What the disk keeps of a backpack. A gadget without a use count is not bought.
 /// </summary>
-public sealed record BackpackData(int Purse, bool HasHeart, int BubbleUses, int? MagnetUses, int? DroneUses);
+public sealed record BackpackData(int Purse, bool HasHeart, int BubbleUses, int? MagnetUses, int? DroneUses,
+    IReadOnlyList<PlanetRecord>? Records = null);
 
 /// <summary>
 /// A gadget, which grows when it is used. The level is zero until the hero has it.
@@ -76,6 +77,8 @@ public sealed class Backpack
 {
     public const int StartHealth = 4;
 
+    private readonly Dictionary<PlanetKind, PlanetRecord> _records = [];
+
     public Backpack()
     {
     }
@@ -85,6 +88,12 @@ public sealed class Backpack
         Purse = Math.Max(0, data.Purse);
         MaxHealth += data.HasHeart ? 1 : 0;
         Bubble.Restore(data.BubbleUses);
+        // ignores a planet that does not exist, because a damaged file can hold any number
+        foreach (var record in (data.Records ?? []).Where(record => record is not null && Enum.IsDefined(record.Planet)))
+        {
+            _records[record.Planet] = record;
+        }
+
         if (data.MagnetUses is { } magnetUses)
         {
             Magnet.Restore(magnetUses);
@@ -119,7 +128,22 @@ public sealed class Backpack
     public BackpackData GetData()
     {
         return new BackpackData(
-            Purse, IsSold(OfferKind.Heart), Bubble.Uses, Magnet.Level > 0 ? Magnet.Uses : null, Drone.Level > 0 ? Drone.Uses : null);
+            Purse, IsSold(OfferKind.Heart), Bubble.Uses, Magnet.Level > 0 ? Magnet.Uses : null, Drone.Level > 0 ? Drone.Uses : null, [.. _records.Values]);
+    }
+
+    public PlanetRecord? GetRecord(PlanetKind planet)
+    {
+        return _records.GetValueOrDefault(planet);
+    }
+
+    /// <summary>
+    /// Keeps the best time and the most coins, which can come from two flights.
+    /// </summary>
+    public void AddRecord(PlanetRecord record)
+    {
+        _records[record.Planet] = GetRecord(record.Planet) is { } last
+            ? new PlanetRecord(record.Planet, MathF.Min(last.Time, record.Time), Math.Max(last.Coins, record.Coins))
+            : record;
     }
 
     public bool IsSold(OfferKind kind)

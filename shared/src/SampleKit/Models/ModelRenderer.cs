@@ -14,6 +14,11 @@ public sealed class ModelRenderer : IDisposable
     private readonly Dictionary<ModelPart, (VertexBuffer Vertices, IndexBuffer Indices)> _buffers = new(ReferenceEqualityComparer.Instance);
     private readonly Matrix[] _bones = new Matrix[SkinnedEffect.MaxBones];
 
+    /// <summary>
+    /// Gets or sets a texture that replaces the one of the models, for example to give the ground another color.
+    /// </summary>
+    public Texture2D? Replacement { get; set; }
+
     public ModelRenderer(GraphicsDevice device)
     {
         _device = device;
@@ -80,7 +85,7 @@ public sealed class ModelRenderer : IDisposable
             // shows a glowing part with its own light only
             _effect.DiffuseColor = part.Emissive == Vector3.Zero ? part.Color : Vector3.Zero;
             _effect.EmissiveColor = part.Emissive;
-            _effect.Texture = GetTexture(part.Image);
+            _effect.Texture = Replacement ?? GetTexture(part.Image);
             var (vertices, indices) = GetBuffers(part);
             _device.SetVertexBuffer(vertices);
             _device.Indices = indices;

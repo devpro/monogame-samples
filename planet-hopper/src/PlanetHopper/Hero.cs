@@ -12,7 +12,7 @@ public readonly record struct Orders(
 /// <summary>
 /// Moves the hero: runs, jumps twice, glides and spins.
 /// </summary>
-public sealed class Hero(Vector3 position)
+public sealed class Hero(Vector3 position, float gravity = 1, float grip = 1)
 {
     public const float HalfWidth = 0.35f;
     public const float Height = 1.5f;
@@ -92,15 +92,18 @@ public sealed class Hero(Vector3 position)
     }
 
     /// <summary>
-    /// Sends the hero up from a creature, and gives the second jump back.
+    /// Sends the hero up from a creature or a jellyfish, and gives the second jump back.
     /// </summary>
-    public void Bounce()
+    public void Bounce(float speed = 11)
     {
-        _velocity.Y = 11;
+        _velocity.Y = speed;
         (_hasSecondJump, _isRising, IsGrounded) = (true, false, false);
     }
 
-    public void Update(Orders orders, IReadOnlyList<BoundingBox> solids, float elapsed)
+    /// <summary>
+    /// Moves the hero. The wind is the speed of the air that lifts a glide, or zero.
+    /// </summary>
+    public void Update(Orders orders, IReadOnlyList<BoundingBox> solids, float elapsed, float wind = 0)
     {
         (HasJumped, LandingSpeed) = (false, 0);
         SpinLeft = orders.IsSpinPressed && !IsSpinning ? SpinTime : MathF.Max(0, SpinLeft - elapsed);
@@ -117,9 +120,17 @@ public sealed class Hero(Vector3 position)
         // averages the speed over the step, so that a jump is as high at any frame rate
         var before = _velocity.Y;
         // waits after a press, because the press may ask for a jump from the ground that is near
-        IsGliding = orders.IsJumpHeld && !IsGrounded && !_hasSecondJump && _velocity.Y < 0 && _wishTime > EarlyJumpTime;
-        var gravity = _velocity.Y > 0 ? RiseGravity : FallGravity;
-        _velocity.Y = MathF.Max(_velocity.Y - (gravity * elapsed), IsGliding ? -GlideSpeed : -MaxFallSpeed);
+        IsGliding = orders.IsJumpHeld && !IsGrounded && !_hasSecondJump && (_velocity.Y < 0 || (IsGliding && wind > 0)) && _wishTime > EarlyJumpTime;
+        if (IsGliding && wind > 0)
+        {
+            _velocity.Y = MathHelper.Lerp(_velocity.Y, wind, 1 - MathF.Exp(-3 * elapsed));
+        }
+        else
+        {
+            var pull = (_velocity.Y > 0 ? RiseGravity : FallGravity) * gravity;
+            _velocity.Y = MathF.Max(_velocity.Y - (pull * elapsed), IsGliding ? -GlideSpeed : -MaxFallSpeed);
+        }
+
         MoveAside(new Vector3(_velocity.X * elapsed, 0, 0), solids);
         MoveAside(new Vector3(0, 0, _velocity.Z * elapsed), solids);
         MoveUp((before + _velocity.Y) / 2 * elapsed, solids);
@@ -143,7 +154,7 @@ public sealed class Hero(Vector3 position)
         }
 
         // answers fast on the ground and in a glide, which is long enough to steer, and keeps some of the run in a jump
-        var answer = 1 - MathF.Exp(-(IsGrounded || IsGliding ? 14 : 6) * elapsed);
+        var answer = 1 - MathF.Exp(-(IsGliding ? 14 : IsGrounded ? 14 * grip : 6) * elapsed);
         _velocity.X = MathHelper.Lerp(_velocity.X, move.X * Speed, answer);
         _velocity.Z = MathHelper.Lerp(_velocity.Z, move.Y * Speed, answer);
         if (move.LengthSquared() > 0.01f)

@@ -12,7 +12,7 @@ public sealed class BossPilot(Adventure adventure)
     public Orders Play()
     {
         var hero = adventure.Hero;
-        var boss = adventure.Boss;
+        var boss = adventure.Boss!;
         var toBoss = Flat(boss.Position - hero.Position);
         if (!hero.IsGrounded)
         {

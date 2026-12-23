@@ -1,9 +1,17 @@
 # Planet hopper
 
-![The Grandmoss, in front of the ship](screenshot.png)
+![The menu, with the five planets](screenshot.png)
 
-A platform game over floating islands.
+A platform game over the floating islands of five planets.
 Reach the ship on the last island, and collect the coins on the way.
+
+- **Rust Reef**: a desert under the mountains, where the Grandmoss, an old and huge grumble, sleeps in front of the ship.
+- **Galewood**: the wind lifts a hero that glides.
+- **Hushmoon**: everything falls slowly, and the gaps are wide.
+- **Whitehorn**: a mountain under the snow, where the ground is slippery.
+- **Tidebloom**: an evening sea, whose jellyfish throw the hero back into the air.
+
+The menu shows the best time and the most coins of each planet, and every planet is open from the start.
 The crates hold more coins, and the red platforms fall soon after the hero lands on them.
 A fall costs only time: the hero comes back to the last island.
 
@@ -11,13 +19,12 @@ The grumbles walk after the hero, and the puffcaps blow spores.
 A bubble lifts a creature, which pops when the hero touches it, spins next to it or bounces on it.
 The hero has four hearts, and ten coins give one back.
 
-The stall of the second island sells a magnet, a beetle drone and one more heart.
+The stall of each planet sells a magnet, a beetle drone and one more heart.
 The magnet pulls the coins from far away, and the creatures look at the drone instead of the hero.
 A gadget grows when it is used: the bubbles become three, and the drone ends in a burst of bubbles.
-The coins, the hearts and the gadgets are saved for the next game.
+The coins, the hearts, the gadgets and the records are saved for the next game.
 
-The Grandmoss, an old and huge grumble, sleeps in front of the ship.
-Its stomps send a wave to jump over, and it shakes small grumbles from its back.
+The stomps of the Grandmoss send a wave to jump over, and it shakes small grumbles from its back.
 A bounce on a bubble, then a second jump, reaches the flowers on its back: the ship leaves when they are all gone.
 
 The colors stay soft, and nothing flashes.
@@ -34,9 +41,8 @@ Left click, E      | X or B               | Spin, which breaks the crates and hi
 F                  | Right trigger or RB  | Blow a bubble, toward the nearest creature ahead
 R                  | Left trigger or LB   | Send the drone ahead
 E, at the stall    | X or B               | Look at the goods: up, down, then Space or A to buy
-Enter              | Start                | Play again, once the ship is reached
+Enter, Escape      | Start or Back        | Pause
 F11                | Right stick, pressed | Switch to full screen and back
-Escape             | Back                 | Quit
 
 Many keyboards cannot send the space bar with several directions: the right click then makes the glide easier to steer.
 The keys are read by their position: on an AZERTY keyboard, run with Z, Q, S, D.
@@ -52,7 +58,8 @@ The backpack is a JSON file, and the game starts anew without it:
 
 File                  | Role
 ----------------------|---------------------------------------------------------------
-`Course.cs`           | Places the islands, the platforms, the crates and the coins
+`Planet.cs`           | Describes the planets: name, colors, weather, gravity, records
+`Course.cs`           | Places the islands, the platforms, the winds, the jellyfish, the crates and the coins of each planet
 `Hero.cs`             | Moves the hero: run, jumps, glide, spin
 `Adventure.cs`        | Holds the rules: coins, crates, health, falls, end
 `Backpack.cs`         | Holds the purse, the hearts, the gadgets and the prices
@@ -65,7 +72,7 @@ File                  | Role
 `HopperSounds.cs`     | Plays the sounds
 `PlanetHopperGame.cs` | Reads the keys, the mouse and the game pad, and draws
 
-In the tests, `Pilot.cs` plays the course to its end at several frame rates, and `BossPilot.cs` calms the Grandmoss.
+In the tests, `Pilot.cs` plays each planet to its end at several frame rates, and `BossPilot.cs` calms the Grandmoss.
 This proves that every jump is possible, and that the fight can be won.
 
 ## Credits

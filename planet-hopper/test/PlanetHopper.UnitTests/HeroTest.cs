@@ -153,6 +153,65 @@ public class HeroTest
         }
     }
 
+    [Theory]
+    [InlineData(30)]
+    [InlineData(144)]
+    public void Wind_LiftsAGlide_AndNothingElse(int frameRate)
+    {
+        Fly(true).Should().BeInRange(17, 19.5f);
+        Fly(false).Should().BeLessThan(5);
+
+        float Fly(bool isHeld)
+        {
+            var hero = new Hero(new Vector3(0, 0, 10));
+            for (var i = 0; i < 3 * frameRate; i++)
+            {
+                var isPressed = i == 0 || i == frameRate / 5;
+                hero.Update(new Orders(default, isPressed, isPressed || isHeld), s_ground, 1f / frameRate, Wind.Speed);
+            }
+
+            return hero.Position.Y;
+        }
+    }
+
+    [Fact]
+    public void Snow_MakesTheHeroSlide()
+    {
+        Slide(1).Should().BeLessThan(0.7f);
+        Slide(Planet.Get(PlanetKind.Snow).Grip).Should().BeInRange(1.2f, 2.2f, "a tile of 4 m must stay safe");
+
+        static float Slide(float grip)
+        {
+            var hero = new Hero(new Vector3(-20, 0, 10), 1, grip);
+            for (var i = 0; i < 120; i++)
+            {
+                hero.Update(new Orders(Vector2.UnitX, false, false), s_ground, 1 / 60f);
+            }
+
+            var start = hero.Position.X;
+            for (var i = 0; i < 120; i++)
+            {
+                hero.Update(default, s_ground, 1 / 60f);
+            }
+
+            return hero.Position.X - start;
+        }
+    }
+
+    [Fact]
+    public void LowGravity_GivesHighJumps()
+    {
+        var hero = new Hero(new Vector3(0, 0, 10), Planet.Get(PlanetKind.Moon).Gravity);
+        var top = 0f;
+        for (var i = 0; i < 120; i++)
+        {
+            hero.Update(new Orders(default, i == 0, true), s_ground, 1 / 60f);
+            top = MathF.Max(top, hero.Position.Y);
+        }
+
+        top.Should().BeInRange(4.8f, 5.4f);
+    }
+
     [Fact]
     public void Camera_StaysOutOfTheWalls()
     {

@@ -29,14 +29,17 @@ public sealed class SaveFileTest : IDisposable
             backpack.Drone.Use();
         }
 
+        backpack.AddRecord(new PlanetRecord(PlanetKind.Moon, 81.5f, 40));
+        backpack.AddRecord(new PlanetRecord(PlanetKind.Moon, 95, 60));
         var file = new SaveFile(FilePath);
         file.Save(backpack).Should().BeTrue();
         // writes over the first file, as each save does
         file.Save(backpack).Should().BeTrue();
         var loaded = file.Load();
 
-        loaded.GetData().Should().Be(backpack.GetData());
+        loaded.GetData().Should().BeEquivalentTo(backpack.GetData());
         loaded.Purse.Should().Be(27);
+        loaded.GetRecord(PlanetKind.Moon).Should().Be(new PlanetRecord(PlanetKind.Moon, 81.5f, 60), "the best time and the most coins count");
         loaded.MaxHealth.Should().Be(Backpack.StartHealth + 1);
         loaded.Bubble.Level.Should().Be(2);
         loaded.Drone.Level.Should().Be(2);
@@ -58,13 +61,26 @@ public sealed class SaveFileTest : IDisposable
             File.WriteAllText(FilePath, content);
         }
 
-        new SaveFile(FilePath).Load().GetData().Should().Be(new Backpack().GetData());
+        new SaveFile(FilePath).Load().GetData().Should().BeEquivalentTo(new Backpack().GetData());
+    }
+
+    [Fact]
+    public void FileWithoutRecords_KeepsItsCoins()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+        File.WriteAllText(FilePath, "{\"Purse\":3,\"HasHeart\":true,\"BubbleUses\":0,\"MagnetUses\":null,\"DroneUses\":null}");
+
+        var backpack = new SaveFile(FilePath).Load();
+
+        backpack.Purse.Should().Be(3);
+        backpack.MaxHealth.Should().Be(Backpack.StartHealth + 1);
+        backpack.GetRecord(PlanetKind.Rust).Should().BeNull();
     }
 
     [Fact]
     public void StrangeNumbers_AreLimited()
     {
-        var backpack = new Backpack(new BackpackData(-5, false, int.MaxValue, -3, null));
+        var backpack = new Backpack(new BackpackData(-5, false, int.MaxValue, -3, null, [new PlanetRecord((PlanetKind)99, 1, 1)]));
 
         backpack.Purse.Should().Be(0);
         backpack.Bubble.Level.Should().Be(Gadget.MaxLevel);
