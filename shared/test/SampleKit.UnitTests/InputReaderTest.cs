@@ -100,6 +100,27 @@ public class InputReaderTest
         input.MouseMove.Should().Be(Vector2.Zero, "the mouse is free");
     }
 
+    [Fact]
+    public void RightClick_IsReportedOnce_WhileTheButtonStaysDown()
+    {
+        var button = ButtonState.Released;
+        var input = new InputReader(
+            new SampleOptions(), () => default,
+            () => new MouseState(0, 0, 0, default, default, button, default, default),
+            () => GamePadState.Default, _ => { });
+
+        input.Update(Elapsed);
+        input.IsRightClicked.Should().BeFalse();
+
+        button = ButtonState.Pressed;
+        input.Update(Elapsed);
+        input.IsRightClicked.Should().BeTrue();
+        input.Update(Elapsed);
+        input.IsRightClicked.Should().BeFalse();
+        input.IsRightMouseDown.Should().BeTrue();
+        input.IsMouseDown.Should().BeFalse();
+    }
+
     private static GamePadState CreateGamePad(params Buttons[] buttons)
     {
         return new GamePadState(Vector2.Zero, Vector2.Zero, 0, 0, buttons);

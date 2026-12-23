@@ -61,6 +61,8 @@ public sealed class InputReader(
 
     public bool IsMouseDown => _mouse.LeftButton == ButtonState.Pressed;
 
+    public bool IsRightMouseDown => _mouse.RightButton == ButtonState.Pressed;
+
     /// <summary>
     /// Gets the turn of the wheel since the last step. It is positive away from the user.
     /// </summary>
@@ -73,6 +75,8 @@ public sealed class InputReader(
     public Point MousePosition => _mouse.Position;
 
     public bool IsClicked => _mouse.LeftButton == ButtonState.Pressed && _previousMouse.LeftButton == ButtonState.Released;
+
+    public bool IsRightClicked => _mouse.RightButton == ButtonState.Pressed && _previousMouse.RightButton == ButtonState.Released;
 
     /// <summary>
     /// Makes a button of the game pad act as a key.

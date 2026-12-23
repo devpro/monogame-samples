@@ -19,6 +19,10 @@
     <Project Path="dungeon-slime/src/DesktopApp/DesktopApp.csproj" />
     <Project Path="dungeon-slime/src/GameEngine/GameEngine.csproj" />
   </Folder>
+  <Folder Name="/planet-hopper/">
+    <Project Path="planet-hopper/src/PlanetHopper/PlanetHopper.csproj" />
+    <Project Path="planet-hopper/test/PlanetHopper.UnitTests/PlanetHopper.UnitTests.csproj" />
+  </Folder>
   <Folder Name="/rogue-3d/">
     <Project Path="rogue-3d/src/Rogue3D/Rogue3D.csproj" />
     <Project Path="rogue-3d/test/Rogue3D.UnitTests/Rogue3D.UnitTests.csproj" />

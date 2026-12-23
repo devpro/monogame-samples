@@ -1,0 +1,97 @@
+using AwesomeAssertions;
+using Microsoft.Xna.Framework;
+using Xunit;
+
+namespace PlanetHopper.UnitTests;
+
+public class AdventureTest(ITestOutputHelper output)
+{
+    [Theory]
+    [InlineData(30)]
+    [InlineData(60)]
+    [InlineData(144)]
+    public void Course_CanBeFinished_AtAnyFrameRate(int frameRate)
+    {
+        var (adventure, pilot, falls) = Fly(frameRate, true);
+
+        output.WriteLine($"{frameRate}: {adventure.Time:0.0}s, place {pilot.Reached}, {falls} falls, coins {adventure.CoinCount}, at {adventure.Hero.Position}");
+        adventure.IsWon.Should().BeTrue();
+        falls.Should().BeLessThan(3);
+    }
+
+    [Fact]
+    public void LastIsland_NeedsTheGlide()
+    {
+        var (adventure, pilot, falls) = Fly(60, false);
+
+        adventure.IsWon.Should().BeFalse();
+        pilot.Reached.Should().Be(13, "only the long gap stops a hero that does not glide");
+        falls.Should().BePositive();
+    }
+
+    [Fact]
+    public void Spin_BreaksACrate_AndItsCoinsComeToTheHero()
+    {
+        var adventure = new Adventure(new Random(1));
+        var crate = adventure.Crates[0];
+        adventure.Hero.Place(crate - new Vector3(1.2f, 0, 0));
+        adventure.Update(new Orders(default, false, false, true), 1 / 60f);
+        adventure.Crates.Should().NotContain(crate);
+
+        for (var i = 0; i < 180; i++)
+        {
+            adventure.Update(default, 1 / 60f);
+        }
+
+        adventure.CoinCount.Should().BeGreaterThanOrEqualTo(5);
+        adventure.Coins.Should().OnlyContain(coin => !coin.IsLoose);
+    }
+
+    [Fact]
+    public void Ground_HasNoHole_BetweenTwoTiles()
+    {
+        var adventure = new Adventure(new Random(1));
+
+        adventure.FindGround(new Vector3(0, 0, 11)).Should().Be(0);
+        adventure.FindGround(new Vector3(0, 0, 6)).Should().Be(0);
+        adventure.FindGround(new Vector3(0, 5, -60)).Should().BeNull("there is only the void there");
+    }
+
+    [Fact]
+    public void Fall_BringsTheHeroBack_ToTheLastIsland()
+    {
+        var adventure = new Adventure(new Random(1));
+        // stands on the corner of four tiles, in the middle of the way
+        adventure.Hero.Place(new Vector3(0, 2, -22));
+        adventure.Update(default, 1 / 60f);
+        adventure.Hero.Place(new Vector3(0, -13, -60));
+        for (var i = 0; i < 60; i++)
+        {
+            adventure.Update(default, 1 / 60f);
+        }
+
+        adventure.Hero.Position.Z.Should().BeApproximately(-22, 0.1f);
+    }
+
+    [Fact]
+    public void Coins_AreAllCounted()
+    {
+        var adventure = new Adventure(new Random(1));
+
+        adventure.TotalCoins.Should().Be(adventure.Coins.Count + (adventure.Crates.Count * 5));
+    }
+
+    private static (Adventure Adventure, Pilot Pilot, int Falls) Fly(int frameRate, bool canGlide)
+    {
+        var adventure = new Adventure(new Random(1));
+        var pilot = new Pilot(adventure, canGlide);
+        var falls = 0;
+        for (var i = 0; i < 90 * frameRate && !adventure.IsWon; i++)
+        {
+            adventure.Update(pilot.Play(), 1f / frameRate);
+            falls += adventure.TakeEvents().Count(item => item.Kind == AdventureEventKind.Fall);
+        }
+
+        return (adventure, pilot, falls);
+    }
+}

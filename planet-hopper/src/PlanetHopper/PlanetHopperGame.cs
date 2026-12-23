@@ -1,0 +1,386 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+using SampleKit;
+using SampleKit.Models;
+
+namespace PlanetHopper;
+
+public sealed class PlanetHopperGame : SampleGame
+{
+    private const float HeroScale = 0.62f;
+    private const float MouseSpeed = 0.0024f;
+    private const float StickSpeed = 2.6f;
+    private const float FogStart = 45;
+    private const float FogEnd = 150;
+
+    private static readonly HashSet<string> s_hiddenParts = ["Knife", "Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Throwable"];
+
+    // are the colors of a soft evening, because a bright sky is hard on the eyes
+    private static readonly Color s_skyTop = new(38, 36, 74);
+    private static readonly Color s_skyLow = new(126, 92, 112);
+
+    private readonly bool _isSilent;
+    private readonly Dictionary<string, GltfModel> _models = [];
+    private readonly List<Particle> _particles = [];
+    private readonly List<Vector3> _stars = [];
+    private readonly List<Piece> _farRocks = [];
+    private Adventure _adventure;
+    private FollowCamera _camera;
+    private ModelRenderer _renderer = null!;
+    private Animator _animator = null!;
+    private HopperSounds? _sounds;
+    private int _hand;
+    private float _time;
+    private float _landTime;
+
+    public PlanetHopperGame(SampleOptions options)
+        : base("Planet Hopper", options)
+    {
+        Background = s_skyLow;
+        HoldsMouse = true;
+        _isSilent = options.IsScripted;
+        Input.Map(Buttons.A, Keys.Space);
+        Input.Map(Buttons.X, Keys.E);
+        Input.Map(Buttons.B, Keys.E);
+        _adventure = new Adventure(Random);
+        _camera = new FollowCamera(_adventure.Hero.Position);
+        PlaceSky();
+    }
+
+    protected override void LoadContent()
+    {
+        base.LoadContent();
+        _renderer = new ModelRenderer(GraphicsDevice);
+        _sounds = _isSilent ? null : new HopperSounds(Path.Combine(AppContext.BaseDirectory, "Assets", "sounds"));
+        _animator = new Animator(GetModel("hero/Rogue_Hooded.glb"), "Idle");
+        _hand = _animator.Model.FindNode("handslot.r");
+    }
+
+    protected override void UnloadContent()
+    {
+        _sounds?.Dispose();
+        _renderer.Dispose();
+        base.UnloadContent();
+    }
+
+    protected override void Step(float elapsed)
+    {
+        _time += elapsed;
+        _landTime -= elapsed;
+        if (_adventure.IsWon && Input.IsPressed(Keys.Enter))
+        {
+            _adventure = new Adventure(Random);
+            _camera = new FollowCamera(_adventure.Hero.Position);
+            _particles.Clear();
+        }
+
+        var stick = Input.RightStick * StickSpeed * elapsed;
+        var mouse = Input.MouseMove * MouseSpeed;
+        var keys = ((Input.IsDown(Keys.Right) ? 1 : 0) - (Input.IsDown(Keys.Left) ? 1 : 0)) * StickSpeed * elapsed;
+        _adventure.Update(ReadOrders(), elapsed);
+        foreach (var item in _adventure.TakeEvents())
+        {
+            _sounds?.Play(item.Kind);
+            Show(item);
+        }
+
+        _camera.Update(
+            _adventure.Hero, new Vector2(-stick.X - mouse.X - keys, (stick.Y * 0.7f) - mouse.Y), _adventure.Solids, elapsed);
+        Animate(elapsed);
+        UpdateParticles(elapsed);
+        _sounds?.Update(_adventure.Hero, elapsed);
+    }
+
+    protected override void DrawWorld()
+    {
+        DrawSky();
+        var view = Matrix.CreateLookAt(_camera.Position, _camera.Focus, Vector3.Up);
+        var projection = CreateProjection(60, 0.15f, 260);
+        _renderer.Begin(view, projection);
+        _renderer.SetFog(s_skyLow, FogStart, FogEnd);
+        var sun = new Vector3(-0.5f, -1, -0.35f);
+        // keeps the ground darker than the rest, because its bright orange fills the screen and tires the eyes
+        _renderer.SetLight(new Vector3(0.34f, 0.4f, 0.6f), new Vector3(0.36f, 0.36f, 0.34f), sun);
+        foreach (var piece in _adventure.Course.Pieces.Concat(_farRocks).Where(IsGround))
+        {
+            DrawPiece(piece);
+        }
+
+        _renderer.SetLight(new Vector3(0.5f, 0.48f, 0.6f), new Vector3(0.62f, 0.5f, 0.4f), sun);
+        foreach (var piece in _adventure.Course.Pieces.Where(piece => !IsGround(piece)))
+        {
+            DrawPiece(piece);
+        }
+
+        foreach (var platform in _adventure.Course.Platforms)
+        {
+            var shake = platform.IsShaking ? MathF.Sin(_time * 45) * 0.05f : 0;
+            var foot = platform.Top - new Vector3(shake, platform.Drop + FallingPlatform.Thickness, 0);
+            DrawPiece(new Piece("platformer/platform-falling", foot, FallingPlatform.HalfWidth / 1.1f));
+        }
+
+        foreach (var crate in _adventure.Crates)
+        {
+            DrawPiece(new Piece("space/cargo_A", crate, 1.95f));
+        }
+
+        foreach (var coin in _adventure.Coins)
+        {
+            DrawPiece(new Piece("platformer/coin", coin.Position - new Vector3(0, 0.3f, 0), 1.4f, (_time * 3) + coin.Position.Z));
+        }
+
+        DrawHero();
+        DrawEffects(view, projection);
+    }
+
+    protected override void DrawHud()
+    {
+        Hud.Text($"{_adventure.CoinCount}/{_adventure.TotalCoins} coins", 20, 20, Color.Gold, 4);
+        Hud.Text($"Time {(int)_adventure.Time / 60}:{_adventure.Time % 60:00}", 20, 62, Color.White);
+        Hud.Text(Input.HasGamePad
+            ? "Left stick: run   Right stick: look   A: jump, twice, then hold to glide   X: spin   Back: quit"
+            : $"{KeyPositions.GetLabel(Keys.W, Keys.A, Keys.S, Keys.D)}: run   Mouse: look   Space, right click: jump twice, hold to glide   Left click: spin   Esc: quit",
+            20, ScreenHeight - 28, new Color(210, 205, 220));
+        if (_adventure.IsWon)
+        {
+            Hud.Banner(
+                "Ready for take-off", $"{_adventure.CoinCount} coins of {_adventure.TotalCoins}. Press {StartName} to play again", Color.Gold);
+        }
+        else if (_adventure.Time < 5)
+        {
+            Hud.CenteredText("Reach the ship on the last island", ScreenWidth / 2f, 120, Color.White, 3);
+        }
+    }
+
+    private static bool IsGround(Piece piece)
+    {
+        return piece.Model.StartsWith("space/terrain", StringComparison.Ordinal) || piece.Model.StartsWith("space/rock", StringComparison.Ordinal);
+    }
+
+    private Orders ReadOrders()
+    {
+        var move = Input.Stick + new Vector2(
+            (Input.IsDown(Keys.D) ? 1 : 0) - (Input.IsDown(Keys.A) ? 1 : 0),
+            (Input.IsDown(Keys.W, Keys.Up) ? 1 : 0) - (Input.IsDown(Keys.S, Keys.Down) ? 1 : 0));
+        // takes the mouse too, because many keyboards cannot send the space bar with several directions
+        return new Orders(
+            _camera.ToGround(move), Input.IsPressed(Keys.Space) || Input.IsRightClicked, Input.IsDown(Keys.Space) || Input.IsRightMouseDown,
+            Input.IsPressed(Keys.E) || Input.IsClicked);
+    }
+
+    private GltfModel GetModel(string path)
+    {
+        if (!_models.TryGetValue(path, out var model))
+        {
+            model = GltfModel.Load(Path.Combine(AppContext.BaseDirectory, "Assets", path));
+            _models[path] = model;
+        }
+
+        return model;
+    }
+
+    private void PlaceSky()
+    {
+        for (var i = 0; i < 140; i++)
+        {
+            _stars.Add(new Vector3(Random.NextSingle(), Random.NextSingle() * 0.55f, 0.3f + (Random.NextSingle() * 0.5f)));
+        }
+
+        for (var i = 0; i < 34; i++)
+        {
+            var side = i % 2 == 0 ? 1 : -1;
+            var position = new Vector3(side * (22 + (Random.NextSingle() * 50)), -16 + (Random.NextSingle() * 26), 25 - (Random.NextSingle() * 150));
+            _farRocks.Add(new Piece("space/terrain_low_curved", position, 1.5f + (Random.NextSingle() * 4), Random.NextSingle() * MathHelper.TwoPi));
+        }
+    }
+
+    private void Show(AdventureEvent item)
+    {
+        switch (item.Kind)
+        {
+            case AdventureEventKind.Land:
+                _landTime = 0.18f;
+                Burst(item.Position, 7, 1.8f, 0.3f, new Color(120, 100, 105));
+                break;
+            case AdventureEventKind.Jump when !_adventure.Hero.IsGrounded:
+                Burst(item.Position, 5, 1.2f, 0.26f, new Color(120, 100, 105));
+                break;
+            case AdventureEventKind.CrateBroken:
+                Burst(item.Position, 16, 3.5f, 0.28f, new Color(120, 95, 70));
+                break;
+            case AdventureEventKind.Coin:
+                Burst(item.Position, 4, 1.5f, 0.12f, new Color(150, 115, 40));
+                break;
+            case AdventureEventKind.Fall:
+                _camera.Reset(item.Position);
+                break;
+        }
+    }
+
+    private void Burst(Vector3 position, int count, float speed, float size, Color color)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            var direction = new Vector3(Random.NextSingle() - 0.5f, Random.NextSingle() * 0.6f, Random.NextSingle() - 0.5f) * 2;
+            _particles.Add(new Particle(position, direction * speed, 1, size * (0.7f + (Random.NextSingle() * 0.6f)), color));
+        }
+    }
+
+    private void UpdateParticles(float elapsed)
+    {
+        for (var i = _particles.Count - 1; i >= 0; i--)
+        {
+            var particle = _particles[i];
+            _particles[i] = particle with
+            {
+                Position = particle.Position + (particle.Velocity * elapsed),
+                Velocity = particle.Velocity * MathF.Exp(-3 * elapsed),
+                Life = particle.Life - (elapsed * 1.9f)
+            };
+            if (_particles[i].Life <= 0)
+            {
+                _particles.RemoveAt(i);
+            }
+        }
+    }
+
+    private void Animate(float elapsed)
+    {
+        var hero = _adventure.Hero;
+        var speed = new Vector2(hero.Velocity.X, hero.Velocity.Z).Length() / Hero.Speed;
+        if (_adventure.IsWon)
+        {
+            _animator.Play("Cheer", true);
+        }
+        else if (hero.IsSpinning)
+        {
+            _animator.Play("2H_Melee_Attack_Spinning", true, 2.2f);
+        }
+        else if (!hero.IsGrounded)
+        {
+            _animator.Play("Jump_Idle", true);
+        }
+        else if (speed > 0.12f)
+        {
+            _animator.Play(speed > 0.5f ? "Running_A" : "Walking_A", true, speed > 0.5f ? 0.5f + (speed * 0.8f) : 0.6f + speed);
+        }
+        else
+        {
+            _animator.Play(_landTime > 0 ? "Jump_Land" : "Idle", _landTime <= 0);
+        }
+
+        _animator.Update(elapsed);
+    }
+
+    private void DrawPiece(Piece piece)
+    {
+        var path = piece.Model.StartsWith("platformer", StringComparison.Ordinal) ? $"{piece.Model}.glb" : $"{piece.Model}.gltf";
+        var model = GetModel(path);
+        var nodes = model.RestMatrices;
+        if (piece.Model.Contains("windturbine"))
+        {
+            nodes = (Matrix[])nodes.Clone();
+            var fan = model.FindNode($"{piece.Model[(piece.Model.IndexOf('/') + 1)..]}_fan");
+            var isTall = piece.Model.EndsWith("tall", StringComparison.Ordinal);
+            nodes[fan] = (isTall ? Matrix.CreateRotationZ(_time * 0.9f) : Matrix.CreateRotationY(_time * 0.9f)) * nodes[fan];
+        }
+
+        _renderer.Draw(model, nodes, Matrix.CreateScale(piece.Scale) * Matrix.CreateRotationY(piece.Yaw) * Matrix.CreateTranslation(piece.Position));
+    }
+
+    private void DrawHero()
+    {
+        var hero = _adventure.Hero;
+        // turns the model around, because it looks at +Z and a heading of zero at -Z
+        var world = Matrix.CreateScale(HeroScale) * Matrix.CreateRotationY(hero.Heading + MathHelper.Pi) * Matrix.CreateTranslation(hero.Position);
+        _renderer.Draw(_animator.Model, _animator.Matrices, world, s_hiddenParts);
+        var staff = GetModel("hero/staff.gltf");
+        _renderer.Draw(staff, staff.RestMatrices, _animator.Matrices[_hand] * world);
+        if (hero.IsGliding)
+        {
+            // carries the hero under a solar panel
+            var wing = GetModel("space/solarpanel.gltf");
+            var sway = Matrix.CreateRotationZ(MathF.Sin(_time * 2) * 0.05f);
+            _renderer.Draw(wing, wing.RestMatrices, Matrix.CreateScale(2.4f, 1.2f, 2.4f) * sway
+                * Matrix.CreateRotationY(hero.Heading + MathHelper.Pi) * Matrix.CreateTranslation(hero.Position + new Vector3(0, 1.55f, 0)));
+        }
+    }
+
+    private void DrawEffects(Matrix view, Matrix projection)
+    {
+        var hero = _adventure.Hero;
+        Shapes.BlendState = BlendState.AlphaBlend;
+        Shapes.Begin(view, projection);
+        // shows where the hero will land, which is hard to judge otherwise
+        if (_adventure.FindGround(hero.Position) is { } ground)
+        {
+            Shapes.Disc(new Vector3(hero.Position.X, ground + 0.04f, hero.Position.Z), 0.6f, Color.Black * 0.6f, Color.Transparent);
+        }
+
+        foreach (var crate in _adventure.Crates)
+        {
+            Shapes.Disc(crate + new Vector3(0, 0.03f, 0), 0.95f, Color.Black * 0.45f, Color.Transparent);
+        }
+
+        var camera = Matrix.Invert(view);
+        foreach (var particle in _particles)
+        {
+            var size = particle.Size * (1.7f - (particle.Life * 0.7f));
+            Shapes.Disc(particle.Position, camera.Right * size, camera.Up * size, particle.Color * (particle.Life * 0.8f), Color.Transparent);
+        }
+
+        if (hero.IsSpinning)
+        {
+            DrawSpin(hero);
+        }
+
+        Shapes.End();
+        Shapes.BlendState = BlendState.Opaque;
+    }
+
+    private void DrawSpin(Hero hero)
+    {
+        const int parts = 14;
+        var turn = hero.SpinLeft / Hero.SpinTime * MathHelper.TwoPi * 1.6f;
+        for (var i = 0; i < parts; i++)
+        {
+            var (from, to) = (turn + (i * 0.16f), turn + ((i + 1) * 0.16f));
+            var color = new Color(110, 170, 175) * (0.4f * (1 - (i / (float)parts)));
+            Shapes.Quad(GetPoint(from, 1.15f), GetPoint(from, 1.7f), GetPoint(to, 1.7f), GetPoint(to, 1.15f), color);
+        }
+
+        Vector3 GetPoint(float angle, float radius)
+        {
+            return hero.Position + new Vector3(MathF.Cos(angle) * radius, 0.75f, MathF.Sin(angle) * radius);
+        }
+    }
+
+    /// <summary>
+    /// Draws the evening sky, which turns with the camera.
+    /// </summary>
+    private void DrawSky()
+    {
+        const int bands = 48;
+        Hud.Begin();
+        // moves the horizon as the camera looks up and down
+        var horizon = ScreenHeight * (0.62f - (_camera.Pitch * 0.55f));
+        for (var i = 0; i < bands; i++)
+        {
+            var y = ScreenHeight * i / (float)bands;
+            var amount = MathHelper.Clamp((y - horizon + (ScreenHeight * 0.75f)) / (ScreenHeight * 0.75f), 0, 1);
+            Hud.Rectangle(0, y, ScreenWidth, (ScreenHeight / (float)bands) + 1, Color.Lerp(s_skyTop, s_skyLow, amount * amount));
+        }
+
+        foreach (var star in _stars)
+        {
+            var x = (((star.X + (_camera.Yaw / MathHelper.TwoPi * 2)) % 1) + 1) % 1 * ScreenWidth;
+            var y = horizon - (star.Y * ScreenHeight * 1.3f) - 60;
+            Hud.Rectangle(MathF.Round(x), MathF.Round(y), 2, 2, new Color(200, 200, 225) * (star.Z * 0.7f));
+        }
+
+        Hud.End();
+    }
+
+    private readonly record struct Particle(Vector3 Position, Vector3 Velocity, float Life, float Size, Color Color);
+}

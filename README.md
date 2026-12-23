@@ -11,6 +11,7 @@ Sample                                           | Game                         
 [Rogue 3D](rogue-3d/README.md)                   | Turn-based dungeon crawler                   | Generated levels, line of sight, animated glTF models
 [Car race](car-race/README.md)                   | Three laps against three cars                | Car physics, racing line, sound, tyre smoke
 [Dungeon shooter](dungeon-shooter/README.md)     | First-person shooter on three floors         | Mouse look, shots, monsters with states, gun view
+[Planet hopper](planet-hopper/README.md)         | Platform game over floating islands          | Third-person camera, jumps, glide, falling platforms
 [Space shooter](space-shooter/README.md)         | Waves of enemies                             | Collisions, particles, difficulty that rises
 [Tiny civilization](tiny-civilization/README.md) | Cities, units and research against one rival | Generated map, mouse picking, computer player
 [Dungeon Slime](dungeon-slime/README.md)         | The official 2D tutorial, in progress        | Project structure, content pipeline
@@ -23,6 +24,7 @@ The [.NET 10 SDK](https://dotnet.microsoft.com/download) is the only requirement
 dotnet run --project rogue-3d/src/Rogue3D
 dotnet run --project car-race/src/CarRace
 dotnet run --project dungeon-shooter/src/DungeonShooter
+dotnet run --project planet-hopper/src/PlanetHopper
 dotnet run --project space-shooter/src/SpaceShooter
 dotnet run --project tiny-civilization/src/TinyCivilization
 ```
