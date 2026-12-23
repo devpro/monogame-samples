@@ -100,3 +100,17 @@ dotnet run --project car-race/src/CarRace -- --seed 1 --hold Up --frames 400 --s
 ```
 
 `--press Enter,F` presses keys one after the other, and `--hold Up,Space` keeps keys down.
+
+## Continuous integration
+
+IstarCI runs the GitHub workflows locally on every commit, so CI is checked without a push.
+
+- `istarci wait` waits for the run of `HEAD` and exits with its result, printing the log of each failed job.
+- `istarci status` shows the last run, `istarci logs` its logs and `istarci posture` the security findings.
+
+IstarCI is installed in WSL only.
+From Windows, in PowerShell or Git Bash, the same commands run from the root of the repository through `wsl`:
+
+```bash
+wsl -- bash -lic "istarci wait"
+```
