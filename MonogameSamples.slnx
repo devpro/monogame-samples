@@ -43,4 +43,8 @@
     <Project Path="tiny-civilization/src/TinyCivilization/TinyCivilization.csproj" />
     <Project Path="tiny-civilization/test/TinyCivilization.UnitTests/TinyCivilization.UnitTests.csproj" />
   </Folder>
+  <Folder Name="/war-of-realms/">
+    <Project Path="war-of-realms/src/WarOfRealms/WarOfRealms.csproj" />
+    <Project Path="war-of-realms/test/WarOfRealms.UnitTests/WarOfRealms.UnitTests.csproj" />
+  </Folder>
 </Solution>

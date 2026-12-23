@@ -15,6 +15,7 @@ Sample                                           | Game                         
 [Planet hopper](planet-hopper/README.md)         | Platform game over floating islands          | Third-person camera, jumps, glide, falling platforms
 [Space shooter](space-shooter/README.md)         | Waves of enemies                             | Collisions, particles, difficulty that rises
 [Tiny civilization](tiny-civilization/README.md) | Cities, units and research against one rival | Generated map, mouse picking, computer player
+[War of Realms](war-of-realms/README.md)         | War of armies and heroes against a shadow    | Hexagons, turns with allies, computer players, saves
 [Dungeon Slime](dungeon-slime/README.md)         | The official 2D tutorial, in progress        | Project structure, content pipeline
 
 ## Run a sample
@@ -29,6 +30,7 @@ dotnet run --project dungeon-shooter/src/DungeonShooter
 dotnet run --project planet-hopper/src/PlanetHopper
 dotnet run --project space-shooter/src/SpaceShooter
 dotnet run --project tiny-civilization/src/TinyCivilization
+dotnet run --project war-of-realms/src/WarOfRealms
 ```
 
 The letters and the digits are read by their position: WASD is ZQSD on an AZERTY keyboard.

@@ -12,6 +12,7 @@ Path                | Role
 `planet-hopper`     | Third-person platform game over floating islands
 `space-shooter`     | Shooter with waves of enemies
 `tiny-civilization` | Turn-based strategy against one rival
+`war-of-realms`     | Turn-based war on hexagons, with allies and a group of heroes
 `shared`            | `SampleKit`: window, input, 3D shapes, animated models, text and screenshots, for every sample except `dungeon-slime`
 
 ## Working rules

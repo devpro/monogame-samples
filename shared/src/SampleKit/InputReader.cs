@@ -4,6 +4,16 @@ using Microsoft.Xna.Framework.Input;
 namespace SampleKit;
 
 /// <summary>
+/// The device that the player holds.
+/// </summary>
+public enum InputDevice
+{
+    Keyboard,
+    Mouse,
+    GamePad
+}
+
+/// <summary>
 /// Reads the keyboard, the mouse and the first game pad. The buttons of the game pad act as keys, so that a game reads both at once.
 /// </summary>
 public sealed class InputReader(
@@ -34,6 +44,7 @@ public sealed class InputReader(
     private KeyboardState _previousKeyboard;
     private MouseState _mouse;
     private MouseState _previousMouse;
+    private InputDevice? _device;
     private float _elapsed;
     private int _frame;
 
@@ -43,6 +54,11 @@ public sealed class InputReader(
     }
 
     public bool HasGamePad => _gamePad.IsConnected;
+
+    /// <summary>
+    /// Gets the device that was used last, to name its buttons. It is a connected game pad before the first use.
+    /// </summary>
+    public InputDevice Device => _device is null or InputDevice.GamePad ? HasGamePad ? InputDevice.GamePad : InputDevice.Keyboard : _device.Value;
 
     /// <summary>
     /// Gets the left stick, from -1 to 1 on each axis. A positive Y is up.
@@ -129,6 +145,7 @@ public sealed class InputReader(
             _gamePad = readGamePad();
             _keyboard = AddButtons(readKeyboard());
             _mouse = readMouse();
+            _device = FindDevice() ?? _device;
             MouseMove = _mouseOrigin is { } origin ? (_mouse.Position - origin).ToVector2() : Vector2.Zero;
         }
 
@@ -224,6 +241,18 @@ public sealed class InputReader(
 
         var keys = _buttons.Where(entry => IsButtonDown(entry.Key)).Select(entry => entry.Value);
         return new KeyboardState([.. keyboard.GetPressedKeys(), .. keys]);
+    }
+
+    private InputDevice? FindDevice()
+    {
+        if (_gamePad.IsConnected && (LeftTrigger > StickThreshold || RightTrigger > StickThreshold || _buttons.Keys.Any(IsButtonDown)))
+        {
+            return InputDevice.GamePad;
+        }
+
+        // ignores the first position of the mouse, which is not a move
+        var isMouseUsed = _frame > 0 && (_mouse.Position != _previousMouse.Position || IsMouseDown || IsRightMouseDown);
+        return _keyboard.GetPressedKeyCount() > 0 ? InputDevice.Keyboard : isMouseUsed ? InputDevice.Mouse : null;
     }
 
     private bool IsButtonDown(Buttons button)

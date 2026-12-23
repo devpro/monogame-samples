@@ -20,6 +20,36 @@ public class InputReaderTest
     }
 
     [Fact]
+    public void Device_FollowsTheHandsOfThePlayer()
+    {
+        var (keys, position, pad) = (new KeyboardState(), new Point(5, 5), CreateGamePad());
+        var input = new InputReader(new SampleOptions(), () => keys,
+            () => new MouseState(position.X, position.Y, 0, default, default, default, default, default), () => pad);
+        input.Update(Elapsed);
+        input.Device.Should().Be(InputDevice.GamePad, "a connected game pad is the first guess");
+
+        position = new Point(9, 5);
+        input.Update(Elapsed);
+        input.Device.Should().Be(InputDevice.Mouse);
+        input.Update(Elapsed);
+        input.Device.Should().Be(InputDevice.Mouse, "nothing else was used since");
+
+        keys = new KeyboardState(Keys.Space);
+        input.Update(Elapsed);
+        input.Device.Should().Be(InputDevice.Keyboard);
+
+        (keys, pad) = (default, CreateGamePad(Buttons.B));
+        input.Update(Elapsed);
+        input.Device.Should().Be(InputDevice.Keyboard, "the game has no use for this button");
+        pad = CreateGamePad(Buttons.Start);
+        input.Update(Elapsed);
+        input.Device.Should().Be(InputDevice.GamePad);
+        pad = GamePadState.Default;
+        input.Update(Elapsed);
+        input.Device.Should().Be(InputDevice.Keyboard, "the game pad is gone");
+    }
+
+    [Fact]
     public void Button_ActsAsItsKey()
     {
         Update(CreateGamePad(Buttons.A));
