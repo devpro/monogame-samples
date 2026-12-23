@@ -48,6 +48,8 @@ public readonly record struct Orders(
 public sealed class RogueWorld
 {
     public const int LastDepth = 5;
+    public const int HealthGain = 5;
+    public const int AttackGain = 1;
 
     private const int ViewRadius = 7;
     private const int HuntDistance = 10;
@@ -445,9 +447,9 @@ public sealed class RogueWorld
         {
             Experience -= NextLevelExperience;
             Level++;
-            Hero.MaxHealth += 5;
+            Hero.MaxHealth += HealthGain;
             Hero.Health = Math.Min(Hero.MaxHealth, Hero.Health + 10);
-            Hero.Attack++;
+            Hero.Attack += AttackGain;
             Log($"The hero reaches level {Level}");
             Report(WorldEventKind.LevelUp, Hero);
         }

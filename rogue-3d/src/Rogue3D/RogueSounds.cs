@@ -53,7 +53,7 @@ public sealed class RogueSounds : IDisposable
             WorldEventKind.Death => ("enemy_destroy", 0.35f, isHeroHit ? -0.7f : 0),
             WorldEventKind.Pickup => ("coin", 0.35f, 0),
             WorldEventKind.Potion => ("weapon_change", 0.4f, 0.3f),
-            WorldEventKind.LevelUp => ("coin", 0.4f, 0.8f),
+            WorldEventKind.LevelUp => ("coin", 0.5f, 0.6f),
             _ => (null, 0f, 0f)
         };
         if (name is not null && _sounds.TryGetValue(name, out var sound))

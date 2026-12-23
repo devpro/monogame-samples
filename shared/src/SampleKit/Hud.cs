@@ -85,7 +85,8 @@ public sealed class Hud : IDisposable
 
     public void Text(string text, float x, float y, Color color, int scale = 2)
     {
-        WriteText(text, x + scale, y + scale, Color.Black * 0.7f, scale);
+        // follows the strength of the color, so that a text can fade with its shadow
+        WriteText(text, x + scale, y + scale, Color.Black * (0.7f * color.A / byte.MaxValue), scale);
         WriteText(text, x, y, color, scale);
     }
 

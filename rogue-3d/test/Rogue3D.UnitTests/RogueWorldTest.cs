@@ -64,6 +64,22 @@ public class RogueWorldTest(ITestOutputHelper output)
     }
 
     [Fact]
+    public void LevelUp_IsReported_WithItsGains()
+    {
+        var (health, attack) = (_world.Hero.MaxHealth, _world.Hero.Attack);
+        var warrior = Place(CreatureKind.Warrior, 1.2f);
+        warrior.Health = 1;
+        _world.Hero.Facing = Vector2.UnitX;
+
+        Play(new Orders(default, IsSlashPressed: true), 0.2f);
+
+        _world.TakeEvents().Should().ContainSingle(item => item.Kind == WorldEventKind.LevelUp);
+        _world.Level.Should().Be(2);
+        _world.Hero.MaxHealth.Should().Be(health + RogueWorld.HealthGain);
+        _world.Hero.Attack.Should().Be(attack + RogueWorld.AttackGain);
+    }
+
+    [Fact]
     public void Spin_HitsEveryoneAround_ThenNeedsTime()
     {
         Creature[] monsters = [Place(CreatureKind.Warrior, 1.2f), Place(CreatureKind.Warrior, -1.2f)];

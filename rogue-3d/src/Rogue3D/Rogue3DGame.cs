@@ -8,6 +8,8 @@ namespace Rogue3D;
 
 public sealed class Rogue3DGame : SampleGame
 {
+    private const float CelebrationTime = 3;
+
     private static readonly Vector3 s_cameraOffset = new(0, 8.4f, 6);
 
     private readonly Dictionary<string, GltfModel> _models = [];
@@ -20,6 +22,7 @@ public sealed class Rogue3DGame : SampleGame
     private ModelRenderer _renderer = null!;
     private Vector3 _camera;
     private float _time;
+    private float _celebration = CelebrationTime;
     private RogueSounds? _sounds;
 
     public Rogue3DGame(SampleOptions options)
@@ -54,6 +57,7 @@ public sealed class Rogue3DGame : SampleGame
     protected override void Step(float elapsed)
     {
         _time += elapsed;
+        _celebration += elapsed;
         Play(elapsed);
         // reads the events before the level changes, because their creatures belong to the last one
         foreach (var item in _world.TakeEvents())
@@ -134,6 +138,11 @@ public sealed class Rogue3DGame : SampleGame
         Hud.Text(Input.HasGamePad
             ? "Left stick: move   A: slash   X: spin   B: dash   Y: potion   Back: quit"
             : "Space, left click: slash   E, right click: spin   Shift: dash   F: potion   Esc: quit", 20, ScreenHeight - 28, Color.SlateGray);
+        if (_world.Status == GameStatus.Playing)
+        {
+            DrawLevelUp();
+        }
+
         if (_world.Status == GameStatus.Dead)
         {
             Hud.Banner("The hero is dead", $"Depth {_world.Depth}, {_world.Gold} gold. Press {StartName} to try again", Color.Firebrick);
@@ -157,6 +166,7 @@ public sealed class Rogue3DGame : SampleGame
             if (Input.IsPressed(Keys.Enter))
             {
                 _world = new RogueWorld(Random);
+                _celebration = CelebrationTime;
             }
 
             return;
@@ -197,6 +207,9 @@ public sealed class Rogue3DGame : SampleGame
                 break;
             case WorldEventKind.Prepare:
                 actor.Prepare();
+                break;
+            case WorldEventKind.LevelUp:
+                _celebration = 0;
                 break;
             case WorldEventKind.Hit or WorldEventKind.Death when item.Target is { } target:
                 GetActor(target).Suffer();
@@ -302,8 +315,61 @@ public sealed class Rogue3DGame : SampleGame
             Shapes.Disc(flame, 0.55f * flicker, new Color(150, 75, 20) * _light.GetStrength(torch), Color.Transparent);
         }
 
+        DrawLevelUpGlow(view);
+
         Shapes.End();
         Shapes.BlendState = BlendState.Opaque;
+    }
+
+    /// <summary>
+    /// Gets how strong the level up shows. It comes and leaves slowly, because a flash is hard on the eyes.
+    /// </summary>
+    private float GetCelebration()
+    {
+        return MathHelper.SmoothStep(0, 1, MathHelper.Clamp(_celebration / 0.5f, 0, 1))
+            * MathHelper.SmoothStep(0, 1, MathHelper.Clamp((CelebrationTime - _celebration) / 0.9f, 0, 1));
+    }
+
+    private void DrawLevelUp()
+    {
+        var strength = GetCelebration();
+        if (strength <= 0)
+        {
+            return;
+        }
+
+        // stays above the hero, so that the fight can go on
+        var (center, top) = (ScreenWidth / 2f, (ScreenHeight * 0.2f) - (12 * strength));
+        var width = 460 * strength;
+        Hud.CenteredText("Level up", center, top, new Color(240, 195, 90) * strength, 8);
+        Hud.Rectangle(center - (width / 2), top + 74, width, 2, new Color(200, 150, 70) * strength);
+        var gains = $"Level {_world.Level}   +{RogueWorld.HealthGain} health   +{RogueWorld.AttackGain} attack";
+        Hud.CenteredText(gains, center, top + 88, new Color(235, 225, 205) * strength);
+    }
+
+    /// <summary>
+    /// Draws a warm light on the ground, and sparks that turn around the hero and rise.
+    /// </summary>
+    private void DrawLevelUpGlow(Matrix view)
+    {
+        const int sparks = 18;
+        var strength = GetCelebration();
+        if (strength <= 0)
+        {
+            return;
+        }
+
+        var hero = GetActor(_world.Hero).Position;
+        var camera = Matrix.Invert(view);
+        Shapes.Disc(hero + new Vector3(0, 0.04f, 0), 0.8f + (0.5f * _celebration), new Color(170, 115, 40) * strength, Color.Transparent);
+        for (var i = 0; i < sparks; i++)
+        {
+            var rise = ((_celebration * 0.55f) + (i * 0.618f)) % 1;
+            var angle = (i * MathHelper.TwoPi / sparks) + (_celebration * 1.4f);
+            var place = hero + new Vector3(MathF.Cos(angle) * 0.62f, rise * 1.9f, MathF.Sin(angle) * 0.62f);
+            var color = new Color(255, 190, 90) * (strength * MathF.Sin(rise * MathF.PI));
+            Shapes.Disc(place, camera.Right * 0.13f, camera.Up * 0.13f, color, Color.Transparent);
+        }
     }
 
     /// <summary>
