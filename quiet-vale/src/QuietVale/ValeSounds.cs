@@ -68,7 +68,71 @@ public sealed class ValeSounds : IDisposable
             (LandKind.Vale, Piece.Vale or Piece.Choirmaster) => GetValeVolume(voice, tale, isMenu),
             (LandKind.Road, Piece.Road or Piece.Warden) => GetRoadVolume(voice, tale, isMenu),
             (LandKind.Deep, Piece.Deep or Piece.Mirror or Piece.Vale) => GetDeepVolume(voice, tale, isMenu),
+            (LandKind.Island, Piece.Noon or Piece.Hours) => GetNoonVolume(voice, tale, isMenu),
+            (LandKind.Feast, Piece.Vale) => GetFeastVolume(voice, tale, isMenu),
             (LandKind.Harbour, Piece.Harbour or Piece.Storm) => GetHarbourVolume(voice, tale, isMenu),
+            _ => 0
+        };
+    }
+
+    private static float GetNoonVolume(Voice voice, Tale tale, bool isMenu)
+    {
+        if (isMenu)
+        {
+            return voice switch { Voice.Waves => 0.1f, Voice.Lute => 0.24f, _ => 0 };
+        }
+
+        var isTalk = tale.Talk is not null;
+        if (tale.Boss is { IsAngry: true })
+        {
+            return voice switch
+            {
+                Voice.HourBass => isTalk ? 0.08f : 0.28f,
+                Voice.HourHarp => isTalk ? 0 : 0.2f,
+                Voice.HourLead => isTalk || !tale.Has("Truth") ? 0 : 0.22f,
+                Voice.HourDrums => isTalk ? 0 : 0.34f,
+                _ => 0
+            };
+        }
+
+        if (Song.IsBoss(voice))
+        {
+            return 0;
+        }
+
+        var isFight = tale.IsFighting && !isTalk;
+        var isEvening = tale.Chapter == Chapter.TheEvening;
+        // sings with Neve, from the moment when she does
+        var isSinging = tale.Has(Tale.Duet) || (tale.Talk?.End == TalkEnd.GiveDuet && tale.LineIndex >= 5) || isEvening;
+        return voice switch
+        {
+            Voice.Waves => 0.09f,
+            Voice.Lute => isFight ? 0.12f : 0.22f,
+            Voice.Glow => tale.SleepingDials >= 1 ? 0.16f : 0,
+            Voice.Reed => tale.SleepingDials >= 2 && !isFight ? 0.14f : 0,
+            Voice.Sing => isSinging && !isFight ? isEvening ? 0.26f : 0.18f : 0,
+            _ => isFight ? 0.32f : 0
+        };
+    }
+
+    /// <summary>
+    /// Plays the whole song on the last evening. It ends once, with the words that say so, and then it begins again.
+    /// </summary>
+    private static float GetFeastVolume(Voice voice, Tale tale, bool isMenu)
+    {
+        var isOver = tale.Chapter == Chapter.TheLastSong;
+        var line = isMenu || isOver ? Story.SongIsOver + 1 : tale.Talk?.End == TalkEnd.FinishTale ? tale.LineIndex : 0;
+        if (line == Story.SongIsOver)
+        {
+            return 0;
+        }
+
+        return voice switch
+        {
+            Voice.Harp => 0.24f,
+            Voice.Flute => line >= Story.SongIsOver - 3 ? 0.24f : 0,
+            Voice.Strings => line >= Story.SongIsOver - 2 ? 0.24f : 0,
+            Voice.Choir => line >= Story.SongIsOver - 2 ? 0.28f : 0,
             _ => 0
         };
     }
@@ -299,7 +363,8 @@ public sealed class ValeSounds : IDisposable
         {
             var target = GetVolume(voice, tale, isMenu);
             // brings a voice in slowly, like somebody who starts to sing
-            var isFast = isBossFight || _isTune || voice is Voice.Drums or Voice.SnowDrums or Voice.DeepDrums or Voice.QuayDrums;
+            var isFast = isBossFight || _isTune || voice is Voice.Drums or Voice.SnowDrums or Voice.DeepDrums or Voice.QuayDrums or Voice.NoonDrums
+                || (tale.Talk?.End == TalkEnd.FinishTale && tale.LineIndex == Story.SongIsOver);
             instance.Volume = MathHelper.Lerp(instance.Volume, target, 1 - MathF.Exp((isFast ? -2.5f : -0.8f) * elapsed));
         }
 
@@ -335,6 +400,9 @@ public sealed class ValeSounds : IDisposable
             TaleEventKind.Tide => ("jump", 0.5f, -0.9f),
             TaleEventKind.Hooked => ("land", 0.5f, -0.2f),
             TaleEventKind.Wave => ("low", 0.4f, -0.4f),
+            TaleEventKind.MirrorTurned => ("weapon_change", 0.3f, 0.4f),
+            TaleEventKind.DialSleeps => ("rest", 0.6f, 0),
+            TaleEventKind.Landed => ("land", 0.6f, -0.6f),
             TaleEventKind.Split => ("low", 0.6f, 0.3f),
             TaleEventKind.Chime => ("chime", 0.4f, 0.4f),
             TaleEventKind.LampsOut => ("low", 0.6f, -0.2f),

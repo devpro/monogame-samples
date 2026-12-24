@@ -338,6 +338,7 @@ public sealed class ValeHud : IDisposable
         {
             FighterKind.Lampwarden => Story.Warden,
             FighterKind.Listener => Story.Listener,
+            FighterKind.Solenne => Story.Solenne,
             FighterKind.Captain => Story.Captain,
             _ => Story.Aldous
         };

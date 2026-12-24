@@ -254,9 +254,8 @@ public sealed class Scenery : IDisposable
                 break;
             }
 
-            if (land.IsRainy && place.Y < 72)
+            if (!land.HasGrass(place))
             {
-                // keeps the stones of the quays bare
                 continue;
             }
 

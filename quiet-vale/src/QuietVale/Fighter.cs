@@ -23,7 +23,11 @@ public enum FighterKind
     Boarder,
     Harpooner,
     Hauler,
-    Captain
+    Captain,
+    Basker,
+    Dazzler,
+    Sentinel,
+    Solenne
 }
 
 public enum FighterState
@@ -57,7 +61,10 @@ public enum FoeMove
     Mend,
     Whirl,
     Harpoon,
-    Wave
+    Wave,
+    Waltz,
+    Leap,
+    Rays
 }
 
 /// <summary>
@@ -87,6 +94,10 @@ public sealed record FoeStyle(int Health, int Damage, float Speed, float Reach, 
             FighterKind.Harpooner => new FoeStyle(115, 20, 2.9f, 13, 1, 2, 1, 32),
             FighterKind.Hauler => new FoeStyle(250, 27, 2.8f, 2.5f, 0.95f, 1.5f, 1.22f, 46),
             FighterKind.Captain => new FoeStyle(6600, 32, 3.7f, 3.8f, 0.85f, 1.1f, 1.6f, 0),
+            FighterKind.Basker => new FoeStyle(160, 18, 4.2f, 1.9f, 0.58f, 0.95f, 0.95f, 32),
+            FighterKind.Dazzler => new FoeStyle(140, 17, 2.8f, 13, 0.85f, 1.8f, 1, 36),
+            FighterKind.Sentinel => new FoeStyle(290, 28, 2.9f, 2.5f, 0.85f, 1.4f, 1.24f, 50),
+            FighterKind.Solenne => new FoeStyle(8200, 33, 4.4f, 3.6f, 0.66f, 1.5f, 1.45f, 0),
             _ => new FoeStyle(100, 0, 6.6f, 0, 0, 0, 1, 0)
         };
     }
@@ -139,6 +150,22 @@ public sealed class Fighter(FighterKind kind, Vector2 position)
     /// </summary>
     public bool IsWhirling => State == FighterState.Dash && Attack == FoeMove.Whirl;
 
+    /// <summary>
+    /// Gets or sets which blow of a dance comes now, from zero.
+    /// </summary>
+    public int Beat { get; set; }
+
+    /// <summary>
+    /// Gets or sets the angle of the first ray of light, and the side to which the rays turn.
+    /// </summary>
+    public float Ray { get; set; }
+
+    public float RaySide { get; set; } = 1;
+
+    public bool IsLeaping => State == FighterState.Dash && Attack == FoeMove.Leap;
+
+    public bool IsShining => State == FighterState.Dash && Attack == FoeMove.Rays;
+
     public float SlowTime { get; set; }
 
     public float BurnTime { get; set; }
@@ -152,19 +179,19 @@ public sealed class Fighter(FighterKind kind, Vector2 position)
 
     public bool IsFoe => Kind is not (FighterKind.Hero or FighterKind.Neve);
 
-    public bool IsBoss => Kind is FighterKind.Choirmaster or FighterKind.Lampwarden or FighterKind.Listener or FighterKind.Captain;
+    public bool IsBoss => Kind is FighterKind.Choirmaster or FighterKind.Lampwarden or FighterKind.Listener or FighterKind.Captain or FighterKind.Solenne;
 
     /// <summary>
     /// Gets if an enemy sleeps on the ground, and not on its feet.
     /// </summary>
-    public bool LiesDown => Kind is FighterKind.Minion or FighterKind.Drifter;
+    public bool LiesDown => Kind is FighterKind.Minion or FighterKind.Drifter or FighterKind.Basker;
 
-    public bool IsMage => Kind is FighterKind.Mage or FighterKind.Whisperer or FighterKind.Hummer or FighterKind.Harpooner;
+    public bool IsMage => Kind is FighterKind.Mage or FighterKind.Whisperer or FighterKind.Hummer or FighterKind.Harpooner or FighterKind.Dazzler;
 
     /// <summary>
     /// Gets if a shield stops the blows from the front: it goes down for a blow, and when something shakes its bearer.
     /// </summary>
-    public bool IsGuarded => Kind == FighterKind.Bearer && State == FighterState.Free;
+    public bool IsGuarded => Kind is FighterKind.Bearer or FighterKind.Sentinel && State == FighterState.Free;
 
     public float Radius => 0.45f * Style.Size;
 

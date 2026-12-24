@@ -64,7 +64,10 @@ public enum TaleEventKind
     VoiceTaken,
     VoiceHome,
     Hooked,
-    Wave
+    Wave,
+    MirrorTurned,
+    DialSleeps,
+    Landed
 }
 
 public sealed record TaleEvent(TaleEventKind Kind, Fighter? Actor, Vector2 Position, int Amount = 0, string Text = "");
@@ -141,6 +144,12 @@ public sealed class Tale
     public const string ToyBoat = "Toy boat";
     public const string SeaGateShrine = "Shrine of the sea gate";
 
+    public const string KnowsAmma = "Knows Amma";
+    public const string SunSword = "Sun sword";
+    public const string Blanket = "Blanket";
+    public const string Duet = "Duet";
+    public const float RayLength = 15;
+
     /// <summary>
     /// Is the pace of the world while the player chooses an order. It is not zero, so that the fight still breathes.
     /// </summary>
@@ -175,9 +184,11 @@ public sealed class Tale
     private float _tuneTime;
     private Vector2 _glide;
     private Vector2 _dashWay;
+    private Vector2 _leapPlace;
     private Fighter? _hook;
     private float _wetTime;
     private float _whirlWait;
+    private readonly Dictionary<string, int[]> _turns = [];
 
     public Tale(Random random, TaleData? data = null)
     {
@@ -289,13 +300,13 @@ public sealed class Tale
 
     public bool IsGateOpen => Chapter is (>= Chapter.TheChoirmaster and <= Chapter.TheEnd) or (>= Chapter.TheWarden and <= Chapter.TheThaw)
         or (>= Chapter.TheListener and <= Chapter.TheChorus)
-        or >= Chapter.TheCaptain;
+        or (>= Chapter.TheCaptain and <= Chapter.TheSail) or >= Chapter.TheFirst;
 
     /// <summary>
     /// Gets if the land is free, so that no enemy is left in it.
     /// </summary>
     public bool IsCalm => Chapter is Chapter.TheWayHome or Chapter.TheEnd or Chapter.TheLastLamp or Chapter.TheThaw or Chapter.TheVerse or Chapter.TheChorus
-        or Chapter.TheTide or Chapter.TheSail;
+        or Chapter.TheTide or Chapter.TheSail or >= Chapter.TheEvening;
 
     /// <summary>
     /// Gets the number of great lamps that burn.
@@ -333,9 +344,14 @@ public sealed class Tale
     public LostVoice? Carried => Harbour.Voices.FirstOrDefault(voice => Has(voice.Name) && !Has(GetHome(voice)));
 
     /// <summary>
+    /// Gets the number of sun dials that sleep.
+    /// </summary>
+    public int SleepingDials => Dials.All.Count(dial => Has(dial.Name));
+
+    /// <summary>
     /// Gets how many great things of the land are done, which changes its light.
     /// </summary>
-    public int Progress => Lamps + Bells + Voices;
+    public int Progress => Land.Kind == LandKind.Island ? SleepingDials : Lamps + Bells + Voices;
 
     /// <summary>
     /// Gets the bell that plays its tune, or waits for the answer.
@@ -515,8 +531,25 @@ public sealed class Tale
                 return (Has("Met") ? "Stop the Captain" : "Find who keeps the chain", [Land.Arena]);
             case Chapter.TheTide:
                 return ("Turn the wheel of the chain", FindMarks(LandmarkKind.Wheel));
+            case Chapter.TheSail:
+                return ("The ship is ready. Talk to Marrec", [Landmarks.Get(Landmarks.Marrec).Position]);
+            case Chapter.TheNoon when !Has(KnowsAmma):
+                return ("Talk to Amma, by the fire", [Landmarks.Get(Landmarks.Amma).Position]);
+            case Chapter.TheNoon when Dials.All.FirstOrDefault(dial => !Has(dial.Name) && Vector2.Distance(dial.Center, Hero.Position) < 13) is { } dial:
+                // shows the mirror where the light goes wrong, which is always the one to turn
+                return ("Turn the mirrors, until the light goes into the pale crystal", [dial.Mirrors[dial.Trace(GetTurns(dial)).Lit - 1]]);
+            case Chapter.TheNoon:
+                return ($"Put the sun dials to sleep: {SleepingDials} of {Dials.All.Count}", [.. Dials.All.Where(dial => !Has(dial.Name)).Select(dial => dial.Center)]);
+            case Chapter.TheStair:
+                return ("Open the gate of the first stone", [Landmarks.Get("Stair").Position]);
+            case Chapter.TheFirst:
+                return (Has("Met") ? "Stop the dance of Solenne" : "Find the one who holds the sun", [Land.Arena]);
+            case Chapter.TheEvening:
+                return ("Put a hand on the first stone", FindMarks(LandmarkKind.First));
+            case Chapter.TheFeast:
+                return ("Everybody is here. Talk to Maud, by the well", [Landmarks.Get(Landmarks.Maud).Position]);
             default:
-                return ("The rain has stopped", []);
+                return ("It is late, and all is well", []);
         }
     }
 
@@ -537,6 +570,7 @@ public sealed class Tale
                 Landmarks.Neve => !HasNeve,
                 Landmarks.Wend => Chapter == Chapter.TheThaw,
                 Landmarks.Keeper => Chapter == Chapter.TheLastLamp,
+                Landmarks.Solenne => Chapter == Chapter.TheEvening,
                 Landmarks.Marrec => Chapter is Chapter.TheTide or Chapter.TheSail,
                 _ => true
             },
@@ -550,6 +584,8 @@ public sealed class Tale
             LandmarkKind.Well => Chapter == Chapter.TheWayHome,
             LandmarkKind.Voice => Has(KnowsMorwen) && !Has(mark.Name),
             LandmarkKind.Wheel => Chapter == Chapter.TheTide,
+            LandmarkKind.Mirror => Has(KnowsAmma) && !Has(Dials.Find(mark.Name)!.Name),
+            LandmarkKind.First => Chapter == Chapter.TheEvening,
             _ => true
         };
     }
@@ -649,7 +685,7 @@ public sealed class Tale
     private int GetMaxHealth()
     {
         return 100 + (12 * (Level - 1)) + (Has(Landmarks.GraveChest) ? 25 : 0) + (Has(Landmarks.PineChest) ? 25 : 0) + (Has(Landmarks.ShaftChest) ? 25 : 0)
-            + (Has(Landmarks.RopeChest) ? 25 : 0);
+            + (Has(Landmarks.RopeChest) ? 25 : 0) + (Has(Landmarks.PoolChest) ? 25 : 0);
     }
 
     private void Add(TaleEventKind kind, Fighter? actor, Vector2 position, int amount = 0, string text = "")
@@ -736,6 +772,7 @@ public sealed class Tale
             case TalkEnd.OpenGate:
                 Chapter = Land.Kind switch
                 {
+                    LandKind.Island => Chapter.TheFirst,
                     LandKind.Harbour => Chapter.TheCaptain,
                     LandKind.Deep => Chapter.TheListener,
                     LandKind.Road => Chapter.TheWarden,
@@ -800,6 +837,38 @@ public sealed class Tale
             case TalkEnd.FinishRain:
                 Chapter = Chapter.TheSail;
                 Shrine = Landmarks.Get("Shrine of the quay");
+                Add(TaleEventKind.Finished, null, Hero.Position);
+                break;
+            case TalkEnd.SailSouth:
+                Travel(Chapter.TheNoon);
+                break;
+            case TalkEnd.MeetAmma:
+                _flags.Add(KnowsAmma);
+                break;
+            case TalkEnd.GiveDuet:
+                _flags.Add(Duet);
+                Add(TaleEventKind.ChestOpened, null, Hero.Position, 0, "Neve sings along: the Crescendo is stronger, and heals");
+                break;
+            case TalkEnd.SetLens:
+                _flags.Add(SunSword);
+                Learn(70);
+                Add(TaleEventKind.ChestOpened, null, Hero.Position, 0, "Lens in the sword: the third blow is much stronger");
+                break;
+            case TalkEnd.GiveBlanket:
+                _flags.Add(Blanket);
+                Learn(70);
+                Add(TaleEventKind.ChestOpened, null, Hero.Position, 0, "Shell of Ilo: the breath comes back faster");
+                break;
+            case TalkEnd.CalmSolenne:
+                Chapter = Chapter.TheEvening;
+                EndFight();
+                Shrine = Landmarks.Get("Shrine of the stair");
+                break;
+            case TalkEnd.GoHome:
+                Travel(Chapter.TheFeast);
+                break;
+            case TalkEnd.FinishTale:
+                Chapter = Chapter.TheLastSong;
                 Add(TaleEventKind.Finished, null, Hero.Position);
                 break;
             case TalkEnd.MeetHild:
@@ -903,7 +972,14 @@ public sealed class Tale
         Partner = null;
         Bell = null;
         ChimeTime = 0;
-        Talk = Land.Kind switch { LandKind.Harbour => Story.ArriveRain, LandKind.Deep => Story.ArriveDeep, _ => Story.Arrive };
+        Talk = Land.Kind switch
+        {
+            LandKind.Feast => Story.ArriveFeast,
+            LandKind.Island => Story.ArriveNoon,
+            LandKind.Harbour => Story.ArriveRain,
+            LandKind.Deep => Story.ArriveDeep,
+            _ => Story.Arrive
+        };
         Add(TaleEventKind.Traveled, null, Hero.Position);
     }
 
@@ -926,6 +1002,39 @@ public sealed class Tale
         _flags.Add(mark.Name);
         Talk = Story.GetVoice(mark.Name);
         Add(TaleEventKind.VoiceTaken, null, mark.Position, GetNumber(Carried!));
+    }
+
+    /// <summary>
+    /// Gets where each mirror of a dial looks now.
+    /// </summary>
+    public IReadOnlyList<int> GetTurns(Dial dial)
+    {
+        return _turns.TryGetValue(dial.Name, out var turns) ? turns : dial.Turns;
+    }
+
+    private void TurnMirror(Landmark mark)
+    {
+        if (IsHeld(mark))
+        {
+            return;
+        }
+
+        var dial = Dials.Find(mark.Name)!;
+        var turns = _turns[dial.Name] = [.. GetTurns(dial)];
+        var index = mark.Note;
+        turns[index] = (turns[index] + 1) % Dial.Ways.Length;
+        Add(TaleEventKind.MirrorTurned, null, mark.Position);
+        if (!dial.Trace(turns).IsDone)
+        {
+            return;
+        }
+
+        _flags.Add(dial.Name);
+        Partner = Neve.Position;
+        Talk = Story.GetDial(SleepingDials - 1);
+        Chapter = SleepingDials == Dials.All.Count ? Chapter.TheStair : Chapter;
+        Learn(90);
+        Add(TaleEventKind.DialSleeps, null, dial.Crystal, 0, $"{dial.Name}: {SleepingDials} of {Dials.All.Count} sleep");
     }
 
     private static int GetNumber(LostVoice voice)
@@ -1132,6 +1241,8 @@ public sealed class Tale
                     Chapter.TheDeep => Story.ClosedDoor,
                     Chapter.TheChain => Story.OpenSeaGate,
                     Chapter.TheRain => Story.ClosedSeaGate,
+                    Chapter.TheStair => Story.OpenStair,
+                    Chapter.TheNoon => Story.ClosedStair,
                     _ => Story.ClosedGate
                 };
                 break;
@@ -1149,6 +1260,13 @@ public sealed class Tale
                 break;
             case LandmarkKind.Voice:
                 TakeVoice(mark);
+                break;
+            case LandmarkKind.Mirror:
+                TurnMirror(mark);
+                break;
+            case LandmarkKind.First:
+                Partner = Neve.Position;
+                Talk = Story.LastEvening;
                 break;
             case LandmarkKind.Wheel:
                 Partner = Landmarks.Get(Landmarks.Marrec).Position;
@@ -1221,6 +1339,9 @@ public sealed class Tale
             Landmarks.WoodChest => "Star iron",
             Landmarks.PondChest or Landmarks.WaterChest or Landmarks.WreckChest => "One more potion",
             Landmarks.MarketChest => "The toy boat of Perrin",
+            Landmarks.LensChest => "The big lens of Bastian",
+            Landmarks.BlanketChest => "The blanket of Ilo",
+            Landmarks.PoolChest => "Pearl charm: +25 health",
             Landmarks.RopeChest => "Oilskin coat: +25 health",
             Landmarks.WorkingsChest => "The lunch box of Odo",
             Landmarks.ShaftChest => "Crystal charm: +25 health",
@@ -1234,7 +1355,7 @@ public sealed class Tale
             Potions++;
         }
 
-        if (mark.Name is Landmarks.GraveChest or Landmarks.PineChest or Landmarks.ShaftChest or Landmarks.RopeChest)
+        if (mark.Name is Landmarks.GraveChest or Landmarks.PineChest or Landmarks.ShaftChest or Landmarks.RopeChest or Landmarks.PoolChest)
         {
             Hero.MaxHealth = GetMaxHealth();
             Hero.Health += 25;
@@ -1248,6 +1369,8 @@ public sealed class Tale
             Landmarks.CampChest => "Letters",
             Landmarks.WorkingsChest => "Lunch",
             Landmarks.MarketChest => "Toy boat",
+            Landmarks.LensChest => "Lens",
+            Landmarks.BlanketChest => "Blanket",
             _ => mark.Name
         });
         Learn(15);
@@ -1300,7 +1423,7 @@ public sealed class Tale
         // keeps the walk to the last fight silent, and gives the way home its own words
         var isWalk = HasNeve && !IsFighting && _banter.Count == 0
             && Chapter is not (Chapter.TheChoirmaster or Chapter.TheEnd or Chapter.TheWarden or Chapter.TheLastLamp or Chapter.TheThaw
-                or Chapter.TheListener or Chapter.TheVerse or Chapter.TheChorus or Chapter.TheCaptain or Chapter.TheTide or Chapter.TheSail);
+                or Chapter.TheListener or Chapter.TheVerse or Chapter.TheChorus or Chapter.TheCaptain or Chapter.TheTide or Chapter.TheSail or >= Chapter.TheFirst);
         _calmTime = isWalk ? _calmTime + elapsed : 0;
         var isHome = Chapter == Chapter.TheWayHome;
         if (_calmTime > (isHome ? 4 : 12))
@@ -1308,6 +1431,7 @@ public sealed class Tale
             _calmTime = 0;
             var keys = isHome ? Story.HomeWalks : Land.Kind switch
             {
+                LandKind.Island => Story.NoonWalks,
                 LandKind.Harbour => Story.RainWalks,
                 LandKind.Deep => Story.DeepWalks,
                 LandKind.Road => Story.RoadWalks,
@@ -1319,7 +1443,7 @@ public sealed class Tale
             }
         }
 
-        if (Chapter is Chapter.TheChoirmaster or Chapter.TheWarden or Chapter.TheListener or Chapter.TheCaptain && Boss is { State: FighterState.Asleep }
+        if (Chapter is Chapter.TheChoirmaster or Chapter.TheWarden or Chapter.TheListener or Chapter.TheCaptain or Chapter.TheFirst && Boss is { State: FighterState.Asleep }
             && Vector2.Distance(Hero.Position, Land.Arena) < 9)
         {
             if (Has("Met"))
@@ -1331,7 +1455,14 @@ public sealed class Tale
                 Partner = Boss.Position;
                 Hero.Turn(Boss.Position);
                 Boss.Turn(Hero.Position);
-                Talk = Land.Kind switch { LandKind.Harbour => Story.MeetCaptain, LandKind.Deep => Story.MeetListener, LandKind.Road => Story.MeetWarden, _ => Story.MeetAldous };
+                Talk = Land.Kind switch
+                {
+                    LandKind.Island => Story.MeetSolenne,
+                    LandKind.Harbour => Story.MeetCaptain,
+                    LandKind.Deep => Story.MeetListener,
+                    LandKind.Road => Story.MeetWarden,
+                    _ => Story.MeetAldous
+                };
             }
         }
     }
@@ -1376,8 +1507,13 @@ public sealed class Tale
                 Add(TaleEventKind.Crescendo, Hero, Hero.Position);
                 foreach (var foe in FindFoes(Hero.Position, 9))
                 {
-                    Hurt(foe, Attack * 4);
+                    Hurt(foe, Attack * (Has(Duet) ? 5 : 4));
                     Stun(foe, 1.6f);
+                }
+
+                if (Has(Duet))
+                {
+                    Heal(Hero.MaxHealth * 2 / 5);
                 }
 
                 break;
@@ -1497,7 +1633,7 @@ public sealed class Tale
         ChimeTime = MathF.Max(0, ChimeTime - time);
         Shield = ShieldTime > 0 ? Shield : 0;
         // gives the breath back slowly, because the blows give much more
-        Breath = MathF.Min(MaxBreath, Breath + ((IsFighting ? 2 : 6) * time));
+        Breath = MathF.Min(MaxBreath, Breath + ((IsFighting ? 2 : 6) * (Has(Blanket) ? 2 : 1) * time));
         Hero.IsMoving = false;
         if (!Hero.IsAlive)
         {
@@ -1651,7 +1787,7 @@ public sealed class Tale
             Add(TaleEventKind.Block, foe, foe.Position);
         }
 
-        Hurt(foe, (int)(Attack * (_combo == 2 ? 1.6f : isStopped ? 0.25f : 1) * (0.9f + (0.2f * _random.NextSingle()))));
+        Hurt(foe, (int)(Attack * (_combo == 2 ? Has(SunSword) ? 2.2f : 1.6f : isStopped ? 0.25f : 1) * (0.9f + (0.2f * _random.NextSingle()))));
         if (ChimeTime > 0 || (_combo == 2 && SwordStone == StoneKind.Chime))
         {
             Hurt(foe, (int)(Attack * 0.6f));
@@ -1728,6 +1864,7 @@ public sealed class Tale
             Partner = boss.Position;
             Talk = Land.Kind switch
             {
+                LandKind.Island => Story.SolenneTruth,
                 LandKind.Harbour => Story.CaptainTruth,
                 LandKind.Deep => Story.ListenerTruth,
                 LandKind.Road => Story.WardenTruth,
@@ -1750,6 +1887,7 @@ public sealed class Tale
             Partner = boss.Position;
             Talk = Land.Kind switch
             {
+                LandKind.Island => Story.SolenneFarewell,
                 LandKind.Harbour => Story.CaptainFarewell,
                 LandKind.Deep => Story.ListenerFarewell,
                 LandKind.Road => Story.WardenFarewell,
@@ -1918,7 +2056,14 @@ public sealed class Tale
             if (!foe.IsBoss && Hero.IsAlive && distance < SightRange && (IsGateOpen || Hero.Position.Y > Land.RidgeY == foe.Position.Y > Land.RidgeY))
             {
                 WakeAround(foe);
-                Say(Land.Kind switch { LandKind.Harbour => "First rain fight", LandKind.Deep => "First deep fight", LandKind.Road => "First snow fight", _ => "First fight" });
+                Say(Land.Kind switch
+                {
+                    LandKind.Island => "First noon fight",
+                    LandKind.Harbour => "First rain fight",
+                    LandKind.Deep => "First deep fight",
+                    LandKind.Road => "First snow fight",
+                    _ => "First fight"
+                });
             }
             else if (foe.State != FighterState.Asleep && !foe.IsBoss)
             {
@@ -1953,6 +2098,12 @@ public sealed class Tale
                 break;
             case FighterState.Dash when foe.IsWhirling:
                 StepWhirl(foe, pace);
+                break;
+            case FighterState.Dash when foe.IsLeaping:
+                StepLeap(foe, pace);
+                break;
+            case FighterState.Dash when foe.IsShining:
+                StepRays(foe, pace);
                 break;
             case FighterState.Dash:
                 StepCharge(foe, pace);
@@ -2029,7 +2180,7 @@ public sealed class Tale
         {
             var move = foe.Kind switch
             {
-                FighterKind.Whisperer => FoeMove.Fan,
+                FighterKind.Whisperer or FighterKind.Dazzler => FoeMove.Fan,
                 FighterKind.Hummer => FoeMove.Ring,
                 FighterKind.Digger => FoeMove.Sweep,
                 FighterKind.Hauler => FoeMove.Smash,
@@ -2063,6 +2214,10 @@ public sealed class Tale
         if (boss.Kind == FighterKind.Listener && _isRepeating)
         {
             Repeat(boss, haste);
+        }
+        else if (boss.Kind == FighterKind.Solenne)
+        {
+            ChaseAsSolenne(boss, distance, haste, pace);
         }
         else if (_calls < calls && boss.Kind != FighterKind.Listener)
         {
@@ -2142,6 +2297,93 @@ public sealed class Tale
         else
         {
             Walk(boss, boss.Facing, 1, pace);
+        }
+    }
+
+    /// <summary>
+    /// Dances: three blows on the beat and then a rest, a leap to come near, and rays of light that turn like the hand of a dial.
+    /// </summary>
+    private void ChaseAsSolenne(Fighter boss, float distance, float haste, float pace)
+    {
+        Say("Solenne");
+        _whirlWait -= pace;
+        // stays away from the first stone, which would stand in the way of the one who walks along
+        if (_whirlWait <= 0 && distance < 9 && Vector2.Distance(boss.Position, Land.Arena) < 7)
+        {
+            _whirlWait = 11;
+            // starts with the hero in the middle of a gap, so that there is time to see where the light goes
+            var way = Hero.Position - boss.Position;
+            boss.Ray = MathF.Atan2(way.Y, way.X) + (MathHelper.Pi / RayCount);
+            boss.RaySide = _random.Next(2) == 0 ? 1 : -1;
+            Prepare(boss, FoeMove.Rays, 1.3f);
+        }
+        else if (distance < boss.Style.Reach + 0.4f)
+        {
+            boss.Beat = 0;
+            Prepare(boss, FoeMove.Waltz, boss.Style.PrepareTime * haste);
+        }
+        else if (distance > 5.5f && _random.NextSingle() < 1.3f * pace)
+        {
+            Prepare(boss, FoeMove.Leap, 0.8f);
+        }
+        else
+        {
+            Walk(boss, boss.Facing, 1, pace);
+        }
+    }
+
+    /// <summary>
+    /// Gets the number of rays, which grows when the evening comes near.
+    /// </summary>
+    private int RayCount => Has("Truth") ? 3 : 2;
+
+    /// <summary>
+    /// Gets the directions of the rays of light around somebody.
+    /// </summary>
+    public IEnumerable<Vector2> GetRays(Fighter foe)
+    {
+        return Enumerable.Range(0, RayCount).Select(i => Turn(Vector2.UnitX, foe.Ray + (i * MathHelper.TwoPi / RayCount)));
+    }
+
+    private void StepRays(Fighter foe, float pace)
+    {
+        // starts slowly, and never turns faster than somebody who walks around
+        foe.Ray += foe.RaySide * 0.75f * MathF.Min(1, foe.StateTime) * pace;
+        var way = Hero.Position - foe.Position;
+        foreach (var ray in GetRays(foe))
+        {
+            var along = Vector2.Dot(way, ray);
+            if (_wetTime <= 0 && along is > 0 and < RayLength && MathF.Abs((way.X * ray.Y) - (way.Y * ray.X)) < 0.6f && Hero.State != FighterState.Dash)
+            {
+                _wetTime = 1;
+                HurtHero(null, foe.Position, foe.Style.Damage * 3 / 5);
+            }
+        }
+
+        if (foe.StateTime >= foe.StateDuration)
+        {
+            foe.Enter(FighterState.Recover, 1.6f);
+        }
+    }
+
+    /// <summary>
+    /// Jumps to the place where the hero stood, so that a few steps are enough.
+    /// </summary>
+    private void StepLeap(Fighter foe, float pace)
+    {
+        var way = _leapPlace - foe.Position;
+        var rest = MathF.Max(foe.StateDuration - foe.StateTime, pace);
+        foe.Position = way.Length() > 1.2f ? Land.Move(foe.Position, way * MathF.Min(1, pace / rest), foe.Radius, IsGateOpen) : foe.Position;
+        if (foe.StateTime < foe.StateDuration)
+        {
+            return;
+        }
+
+        Add(TaleEventKind.Landed, foe, foe.Position);
+        foe.Enter(FighterState.Recover, 1.1f);
+        if (Distance(foe, Hero) < 2.8f)
+        {
+            HurtHero(foe, foe.Position, foe.Style.Damage);
         }
     }
 
@@ -2320,11 +2562,23 @@ public sealed class Tale
             {
                 foe.Position = Land.Move(foe.Position, foe.Facing * 1.6f * pace, foe.Radius, IsGateOpen);
             }
+            else if (foe.Attack == FoeMove.Waltz && Distance(foe, Hero) > 2.4f)
+            {
+                // goes forward with each blow, as in a dance
+                foe.Position = Land.Move(foe.Position, foe.Facing * 3.4f * pace, foe.Radius, IsGateOpen);
+            }
 
             return;
         }
 
         Deliver(foe);
+        if (foe is { State: FighterState.Prepare, Attack: FoeMove.Waltz, Beat: < 2 })
+        {
+            foe.Beat++;
+            Prepare(foe, FoeMove.Waltz, Has("Truth") ? 0.5f : 0.6f);
+            return;
+        }
+
         if (foe.State == FighterState.Prepare)
         {
             // goes from one repeated move to the next, and rests after the last one
@@ -2354,6 +2608,17 @@ public sealed class Tale
             case FoeMove.Charge:
                 foe.HasStruck = false;
                 foe.Enter(FighterState.Dash, foe.Kind == FighterKind.Lampwarden ? 0.85f : 0.45f);
+                break;
+            case FoeMove.Waltz when distance < foe.Style.Reach + 0.8f && front > 0.1f:
+                // strikes harder with the third blow, the one that can be seen from far away
+                HurtHero(foe, foe.Position, foe.Beat == 2 ? damage : damage * 3 / 5);
+                break;
+            case FoeMove.Leap:
+                _leapPlace = Hero.Position;
+                foe.Enter(FighterState.Dash, 0.65f);
+                break;
+            case FoeMove.Rays:
+                foe.Enter(FighterState.Dash, 5.6f);
                 break;
             case FoeMove.Whirl:
                 foe.Enter(FighterState.Dash, 2.6f);

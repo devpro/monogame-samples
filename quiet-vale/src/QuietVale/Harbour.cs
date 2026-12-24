@@ -10,15 +10,8 @@ public sealed record LostVoice(string Name, string Owner, Vector3 Color, string 
 /// <summary>
 /// Saltwick: a town on quays, in the sea and in the rain, with a breakwater that ends at a lighthouse.
 /// </summary>
-public sealed class Harbour : Land
+public sealed class Harbour : SeaLand
 {
-    private const float HalfQuay = 4.6f;
-
-    private static readonly (Vector2 Center, float Radius)[] s_halls =
-    [
-        (new(0, 54), 22), (new(-44, 15), 16), (new(46, 8), 17), (new(-36, -42), 15), (new(3, -6), 9), (new(1, -40), 9), (new(0, -66), 10), (new(0, -106), 17)
-    ];
-
     private readonly List<(Vector2 Place, Vector3 Color, float Reach)> _lights = [];
 
     public Harbour()
@@ -95,11 +88,15 @@ public sealed class Harbour : Land
         (FighterKind.Harpooner, -30, -34)
     ];
 
-    protected override bool HasWater => false;
+    protected override (Vector2 Center, float Radius)[] Halls { get; } =
+    [
+        (new(0, 54), 22), (new(-44, 15), 16), (new(46, 8), 17), (new(-36, -42), 15), (new(3, -6), 9), (new(1, -40), 9), (new(0, -66), 10), (new(0, -106), 17)
+    ];
 
-    public override bool IsOpen(Vector2 point, bool isGateOpen)
+    public override bool HasGrass(Vector2 place)
     {
-        return base.IsOpen(point, isGateOpen) && GetShore(point) < -0.7f;
+        // keeps the stones of the quays bare
+        return place.Y >= 72;
     }
 
     public override float GetHeight(Vector2 point)
@@ -134,7 +131,7 @@ public sealed class Harbour : Land
         var color = Vector3.Lerp(new Vector3(0.44f, 0.45f, 0.49f), new Vector3(0.52f, 0.52f, 0.54f), noise);
         var path = 1 - Smooth((GetPathDistance(place) - 1.2f) / 1.4f);
         color = Vector3.Lerp(color, new Vector3(0.5f, 0.45f, 0.4f), path * 0.6f);
-        var beach = 1 - Smooth((Vector2.Distance(place, s_halls[2].Center) - 13) / 6);
+        var beach = 1 - Smooth((Vector2.Distance(place, Halls[2].Center) - 13) / 6);
         color = Vector3.Lerp(color, new Vector3(0.66f, 0.6f, 0.48f) * (0.9f + (0.16f * noise)), beach);
         // paints still puddles, which show the color of the sky
         var puddle = Smooth((Noise((place / 2.7f) + new Vector2(40, 7)) - 0.66f) / 0.07f) * (1 - beach);
@@ -149,32 +146,6 @@ public sealed class Harbour : Land
         }
 
         return new Color(Vector3.Min(color, new Vector3(0.84f)));
-    }
-
-    /// <summary>
-    /// Gets the distance to the border of the quays: it is negative on the stones, and positive in the sea.
-    /// </summary>
-    private static float GetHalls(Vector2 point)
-    {
-        var best = float.MaxValue;
-        foreach (var (center, radius) in s_halls)
-        {
-            best = MathF.Min(best, Vector2.Distance(point, center) - radius);
-        }
-
-        return best + (Noise(point / 6) * 1.2f);
-    }
-
-    private float GetShore(Vector2 point)
-    {
-        // keeps the quay of the gate narrow, as the gate is
-        var quay = GetPathDistance(point) - (MathF.Abs(point.Y - RidgeY) < 9 ? 3.6f : HalfQuay);
-        var hall = GetHalls(point);
-        // rounds the corners, because a thin blade of water would hold the hero
-        const float round = 4;
-        var share = MathHelper.Clamp(0.5f + ((quay - hall) / (2 * round)), 0, 1);
-        var shore = MathHelper.Lerp(quay, hall, share) - (round * share * (1 - share));
-        return MathF.Min(shore, 69 + (3 * Noise(point / 8)) - point.Y);
     }
 
     private void AddTown()

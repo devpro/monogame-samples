@@ -141,7 +141,7 @@ public static partial class Story
                 (Neve, "Once. To a whole village. I said: see you on Sunday."),
                 (Rowan, "And then?"),
                 (Neve, "Then I had to live a long time without a Sunday. Come. It will not get any drier."))),
-            _ => null
+            _ => GetNoonRest(shrine, chapter)
         };
     }
 
@@ -158,13 +158,12 @@ public static partial class Story
         {
             Landmarks.Morwen when chapter == Chapter.TheSail => Tell(TalkEnd.Nothing,
                 (Morwen, "Dry! I have washed all that I own, and it is drying. I had forgotten that things do that."),
-                (Morwen, "The ship waits for the tide. The day after tomorrow, perhaps. Eat something first.")),
+                (Morwen, "The ship waits for you, by the lighthouse. Eat something first.")),
             Landmarks.Morwen when has(Tale.KnowsMorwen) => Tell(TalkEnd.Nothing,
                 (Morwen, "One is at the fish market, to the west. One is on the beach of the wreck, to the east. One is at the rope walk, further out."),
                 (Morwen, "Take one, and follow the color. You cannot carry two: they start to argue.")),
             Landmarks.Morwen => MeetMorwen,
-            Landmarks.Marrec when chapter == Chapter.TheSail => Tell(TalkEnd.Nothing,
-                (Marrec, "Seven years, and the sails have no hole. I must have mended them at night. I do not remember it.")),
+            Landmarks.Marrec when chapter == Chapter.TheSail => SailSouth,
             Landmarks.Marrec => Tell(TalkEnd.Nothing, (Marrec, "Go on. Turn it. I will hold on to something.")),
             Landmarks.Perrin when has(Tale.ToyBoat) => Tell(TalkEnd.Nothing,
                 (Perrin, "She said: hold my hand. So I hold it. You cannot see it, but I do.")),
@@ -244,7 +243,7 @@ public static partial class Story
             "Rain 3" => [new(Rowan, "I have never seen the sea."), new(Neve, "And? What do you think?"), new(Rowan, "It is a lot.")],
             "Rain 4" => [new(Neve, "Maud would say: put on a scarf."), new(Rowan, "Maud did say it. I put it in my bag."), new(Neve, "It is wet now."), new(Rowan, "Yes.")],
             "Rain 5" => [new(Rowan, "You are quiet."), new(Neve, "I am listening to the rain."), new(Rowan, "What does it say?"), new(Neve, "The same thing as I do.")],
-            _ => []
+            _ => GetNoonBanter(key)
         };
     }
 }

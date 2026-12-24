@@ -72,6 +72,42 @@ public class SongTest
     }
 
     [Fact]
+    public void EachDial_AddsToTheMusicOfTheIsland()
+    {
+        var volumes = Enumerable.Range(0, 4).Select(count =>
+        {
+            var flags = Dials.All.Take(count).Select(dial => dial.Name).Concat(count == 3 ? [Tale.Duet] : []);
+            var tale = new Tale(new Random(1), new TaleData { Chapter = Chapter.TheNoon, Flags = [.. flags], Stones = new() { [StoneKind.Ember] = 0 } });
+            return Enum.GetValues<Voice>().Sum(voice => ValeSounds.GetVolume(voice, tale, false));
+        }).ToList();
+
+        volumes.Should().BeInAscendingOrder().And.OnlyHaveUniqueItems();
+    }
+
+    [Fact]
+    public void LastSong_EndsOnce_AndBeginsAgain()
+    {
+        var tale = new Tale(new Random(1), new TaleData { Chapter = Chapter.TheFeast, Stones = new() { [StoneKind.Ember] = 0 } });
+        tale.Hero.Position = Landmarks.Get(Landmarks.Maud).Position + new Microsoft.Xna.Framework.Vector2(0, 1.2f);
+        tale.Step(new Orders(IsUsing: true), Player.Elapsed);
+        tale.Talk!.Lines[Story.SongIsOver].Text.Should().Contain("over");
+        for (var i = 0; i < Story.SongIsOver; i++)
+        {
+            GetVolume().Should().BeGreaterThan(0);
+            tale.Continue();
+        }
+
+        GetVolume().Should().Be(0);
+        tale.Continue();
+        GetVolume().Should().BeGreaterThan(0);
+
+        float GetVolume()
+        {
+            return Enum.GetValues<Voice>().Sum(voice => ValeSounds.GetVolume(voice, tale, false));
+        }
+    }
+
+    [Fact]
     public void Dark_TakesTheMelodyOfTheWardenAway()
     {
         var tale = new Tale(new Random(1), new TaleData { Chapter = Chapter.TheWarden, Flags = ["Met", "Truth"], Stones = new() { [StoneKind.Ember] = 0 } });

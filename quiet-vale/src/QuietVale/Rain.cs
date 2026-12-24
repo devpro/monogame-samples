@@ -4,7 +4,7 @@ using SampleKit;
 namespace QuietVale;
 
 /// <summary>
-/// The rain around the camera, and the sea around the quays.
+/// The rain around the camera, and the sea around the land.
 /// </summary>
 public sealed class Rain
 {
@@ -60,10 +60,10 @@ public sealed class Rain
     /// <summary>
     /// Draws the sea in cells around the camera, because the fog of one large plane would be wrong.
     /// </summary>
-    public static void DrawSea(Shapes shapes, Vector3 camera, Vector3 forward, float time, Look look)
+    public static void DrawSea(Shapes shapes, Vector3 camera, Vector3 forward, float time, Look look, (Vector3 Deep, Vector3 Light) colors)
     {
-        var deep = Vector3.Lerp(new Vector3(0.2f, 0.31f, 0.38f), look.Zenith, 0.35f);
-        var light = Vector3.Lerp(new Vector3(0.36f, 0.48f, 0.53f), look.Horizon, 0.45f);
+        var deep = Vector3.Lerp(colors.Deep, look.Zenith, 0.35f);
+        var light = Vector3.Lerp(colors.Light, look.Horizon, 0.45f);
         var first = new Point((int)MathF.Floor(camera.X / Cell), (int)MathF.Floor(camera.Z / Cell));
         for (var x = first.X - Cells; x < first.X + Cells; x++)
         {

@@ -23,7 +23,12 @@ public enum Place
     FishMarket,
     WreckBeach,
     RopeWalk,
-    Breakwater
+    Breakwater,
+    Landing,
+    WarmPools,
+    PalmGrove,
+    OldGarden,
+    FirstStone
 }
 
 public enum LandKind
@@ -31,7 +36,9 @@ public enum LandKind
     Vale,
     Road,
     Deep,
-    Harbour
+    Harbour,
+    Island,
+    Feast
 }
 
 public sealed record Area(Place Place, string Name, Vector2 Center, float Radius);
@@ -99,9 +106,19 @@ public abstract class Land
     public virtual bool IsSnowy => false;
 
     /// <summary>
-    /// Gets if the rain falls, and the sea lies around the ground.
+    /// Gets if the rain falls.
     /// </summary>
     public virtual bool IsRainy => false;
+
+    /// <summary>
+    /// Gets if the sea lies around the ground.
+    /// </summary>
+    public virtual bool HasSea => false;
+
+    /// <summary>
+    /// Gets the colors of the sea, in the hollow and on the top of its waves.
+    /// </summary>
+    public virtual (Vector3 Deep, Vector3 Light) SeaColors => (new(0.2f, 0.31f, 0.38f), new(0.36f, 0.48f, 0.53f));
 
     /// <summary>
     /// Gets if high walls stand around the paths, so that the camera must stay between them.
@@ -114,7 +131,8 @@ public abstract class Land
 
     public static Land Create(Chapter chapter)
     {
-        return chapter >= Chapter.TheRain ? new Harbour() : chapter >= Chapter.TheDeep ? new Galleries() : chapter >= Chapter.TheLamps ? new WhiteRoad() : new Valley();
+        return chapter >= Chapter.TheFeast ? new Valley(true) : chapter >= Chapter.TheNoon ? new Island() : chapter >= Chapter.TheRain ? new Harbour()
+            : chapter >= Chapter.TheDeep ? new Galleries() : chapter >= Chapter.TheLamps ? new WhiteRoad() : new Valley();
     }
 
     public abstract float GetHeight(Vector2 point);
@@ -125,6 +143,14 @@ public abstract class Land
     public virtual bool IsIce(Vector2 place)
     {
         return false;
+    }
+
+    /// <summary>
+    /// Tells if grass can grow somewhere.
+    /// </summary>
+    public virtual bool HasGrass(Vector2 place)
+    {
+        return true;
     }
 
     /// <summary>

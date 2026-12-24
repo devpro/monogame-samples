@@ -87,7 +87,8 @@ public sealed class Actor
             Follow(fighter);
             var yaw = GetYaw(fighter.Facing);
             Yaw += MathHelper.WrapAngle(yaw - Yaw) * (1 - MathF.Exp(-16 * elapsed * MathF.Max(pace, 0.1f)));
-            Position = new Vector3(fighter.Position.X, land.GetHeight(fighter.Position), fighter.Position.Y);
+            var jump = fighter.IsLeaping ? 2.8f * MathF.Sin(MathF.PI * MathHelper.Clamp(fighter.StateTime / fighter.StateDuration, 0, 1)) : 0;
+            Position = new Vector3(fighter.Position.X, land.GetHeight(fighter.Position) + jump, fighter.Position.Y);
             Presence = fighter.State == FighterState.Dead && fighter.IsFoe ? MathHelper.Clamp((3 - fighter.StateTime) / 1.2f, 0, 1) : 1;
         }
 
@@ -150,6 +151,14 @@ public sealed class Actor
             // turns slowly enough to follow with the eyes
             _animator.Play("2H_Melee_Attack_Spinning", true, 0.8f);
         }
+        else if (fighter.IsLeaping)
+        {
+            _animator.Play("Jump_Idle", true);
+        }
+        else if (fighter.IsShining)
+        {
+            _animator.Play("Spellcasting", true, 0.7f);
+        }
         else if (fighter.State == FighterState.Dash && fighter.IsFoe)
         {
             _animator.Play("Running_B", true, 1.5f);
@@ -201,7 +210,9 @@ public sealed class Actor
             case FighterState.Prepare:
                 var (clip, blow) = fighter.Attack switch
                 {
-                    FoeMove.Ring or FoeMove.Dark or FoeMove.Split or FoeMove.Mend => ("Spellcast_Raise", 0.7f),
+                    FoeMove.Waltz => (fighter.Beat switch { 0 => "2H_Melee_Attack_Slice", 1 => "2H_Melee_Attack_Spin", _ => "2H_Melee_Attack_Chop" }, 0.45f),
+                    FoeMove.Leap => ("Jump_Start", 0.95f),
+                    FoeMove.Rays or FoeMove.Ring or FoeMove.Dark or FoeMove.Split or FoeMove.Mend => ("Spellcast_Raise", 0.7f),
                     FoeMove.Swing => ("2H_Melee_Attack_Slice", 0.45f),
                     FoeMove.Smash => ("2H_Melee_Attack_Chop", 0.5f),
                     FoeMove.Charge => ("Dodge_Backward", 0.9f),

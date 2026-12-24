@@ -17,7 +17,9 @@ public enum LandmarkKind
     Bell,
     Crystal,
     Voice,
-    Wheel
+    Wheel,
+    Mirror,
+    First
 }
 
 /// <summary>
@@ -31,6 +33,11 @@ public sealed record Landmark(LandmarkKind Kind, string Name, Vector2 Position, 
     /// Gets the note of a crystal, which is the last sign of its name.
     /// </summary>
     public int Note => Name[^1] - '0';
+
+    /// <summary>
+    /// Gets the name to show, without the place that makes it different from the other names.
+    /// </summary>
+    public string Title => Name.Split(" at the ")[0];
 
     public float LampSize => Name == Landmarks.HighLamp ? 2.4f : Kind == LandmarkKind.Lamp ? 1.8f : 1.2f;
 }
@@ -79,6 +86,15 @@ public static class Landmarks
     public const string WreckChest = "Wreck chest";
     public const string RopeChest = "Rope chest";
     public const string TideStone = "Tide";
+    public const string Amma = "Amma";
+    public const string Bastian = "Bastian";
+    public const string Ilo = "Ilo";
+    public const string Solenne = "Solenne";
+    public const string BeachMarrec = "Marrec at the beach";
+    public const string LensChest = "Lens chest";
+    public const string BlanketChest = "Blanket chest";
+    public const string PoolChest = "Pool chest";
+    public const string FirstStone = "The first stone of all";
 
     public static IReadOnlyList<Landmark> OfValley { get; } =
     [
@@ -174,6 +190,44 @@ public static class Landmarks
         new(LandmarkKind.Wheel, "Wheel", Harbour.Mole + new Vector2(5.4f, -8), 3.3f)
     ];
 
+    public static IReadOnlyList<Landmark> OfIsland { get; } =
+    [
+        new(LandmarkKind.Person, Amma, new Vector2(4.4f, 48.8f)),
+        new(LandmarkKind.Person, Bastian, new Vector2(-9, 50)),
+        new(LandmarkKind.Person, Ilo, new Vector2(10, 58.6f)),
+        new(LandmarkKind.Person, BeachMarrec, new Vector2(-6, 66)),
+        new(LandmarkKind.Person, Solenne, Island.FirstStone + new Vector2(5.4f, 3.6f)),
+        new(LandmarkKind.Shrine, "Shrine of the beach", new Vector2(-6.6f, 54.6f)),
+        new(LandmarkKind.Shrine, "Shrine of the stair", new Vector2(4.2f, -67.6f)),
+        .. Dials.All.SelectMany(dial => dial.Mirrors.Select((place, index) => new Landmark(LandmarkKind.Mirror, dial.GetMirror(index), place, 2.7f))),
+        new(LandmarkKind.Chest, LensChest, new Vector2(35, -45)),
+        new(LandmarkKind.Chest, BlanketChest, new Vector2(-57.5f, 19)),
+        new(LandmarkKind.Chest, PoolChest, new Vector2(60.5f, 14)),
+        new(LandmarkKind.Gate, "Stair", new Vector2(0, Land.RidgeY + 2.4f), 3.2f),
+        new(LandmarkKind.First, FirstStone, Island.FirstStone, 3.6f)
+    ];
+
+    /// <summary>
+    /// Gets the people of the last evening. They come from all the lands.
+    /// </summary>
+    public static IReadOnlyList<Landmark> OfFeast { get; } =
+    [
+        new(LandmarkKind.Person, Maud, new Vector2(2.6f, 49.5f)),
+        new(LandmarkKind.Person, Brann, new Vector2(10, 46.5f)),
+        new(LandmarkKind.Person, Pim, new Vector2(-3.6f, 57)),
+        new(LandmarkKind.Person, Osk, new Vector2(-10.2f, 57.4f)),
+        new(LandmarkKind.Person, "Hild at the feast", new Vector2(-4.6f, 49.6f)),
+        new(LandmarkKind.Person, "Wend at the feast", new Vector2(-4.4f, 53)),
+        new(LandmarkKind.Person, "Tolla at the feast", new Vector2(-4, 40.6f)),
+        new(LandmarkKind.Person, "Odo at the feast", new Vector2(0.4f, 40.6f)),
+        new(LandmarkKind.Person, "Morwen at the feast", new Vector2(0.9f, 46.4f)),
+        new(LandmarkKind.Person, "Marrec at the feast", new Vector2(4.6f, 42.6f)),
+        new(LandmarkKind.Person, "Perrin at the feast", new Vector2(3.4f, 57)),
+        new(LandmarkKind.Person, "Ilo at the feast", new Vector2(3.4f, 60.4f)),
+        new(LandmarkKind.Person, "Solenne at the feast", new Vector2(6.2f, 63.8f)),
+        new(LandmarkKind.Shrine, "Shrine of the village", new Vector2(6.8f, 51.6f))
+    ];
+
     private static IEnumerable<Landmark> PlaceCrystals(string bell, Vector2 place)
     {
         const float side = 3.9f;
@@ -183,6 +237,6 @@ public static class Landmarks
 
     public static Landmark Get(string name)
     {
-        return OfValley.Concat(OfWhiteRoad).Concat(OfGalleries).Concat(OfHarbour).First(mark => mark.Name == name);
+        return OfValley.Concat(OfWhiteRoad).Concat(OfGalleries).Concat(OfHarbour).Concat(OfIsland).Concat(OfFeast).First(mark => mark.Name == name);
     }
 }

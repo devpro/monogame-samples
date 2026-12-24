@@ -16,6 +16,80 @@ public class BossTest
         warden.Should().Contain([FoeMove.Charge, FoeMove.Swing, FoeMove.Smash]);
         warden.Should().NotIntersectWith(choirmaster);
         Watch(Chapter.TheCaptain).Should().Contain([FoeMove.Harpoon, FoeMove.Whirl]).And.NotContain([FoeMove.Charge, FoeMove.Fan, FoeMove.Split]);
+        Watch(Chapter.TheFirst).Should().BeEquivalentTo([FoeMove.Waltz, FoeMove.Leap, FoeMove.Rays]);
+    }
+
+    [Fact]
+    public void Waltz_HasThreeBlows_AndThenARest()
+    {
+        var tale = Load(Chapter.TheFirst, 3);
+        var boss = tale.Boss!;
+        boss.Beat = 0;
+        boss.Attack = FoeMove.Waltz;
+        boss.Enter(FighterState.Prepare, 0.5f);
+
+        var blows = 1 + GetMoves(tale, 130, new Orders()).TakeWhile(move => move == FoeMove.Waltz).Count();
+
+        blows.Should().Be(3);
+        boss.State.Should().Be(FighterState.Recover);
+        boss.StateDuration.Should().BeGreaterThan(1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Rays_SpareTheOneWhoWalksAlong(bool isLate)
+    {
+        Shine(false, 5).Should().BeGreaterThan(0);
+        foreach (var distance in new[] { 2.5f, 5, 7 })
+        {
+            Shine(true, distance).Should().Be(0, $"one walks faster than the light at {distance}");
+        }
+
+        int Shine(bool isWalking, float distance)
+        {
+            var tale = Load(Chapter.TheFirst, distance, 1, isLate);
+            var boss = tale.Boss!;
+            // fights in the middle of the place, as the rules do before the rays come
+            boss.Position = tale.Land.Arena;
+            tale.Hero.Position = boss.Position + new Vector2(0, distance);
+            tale.GetRays(boss).Should().HaveCount(isLate ? 3 : 2);
+            var way = tale.Hero.Position - boss.Position;
+            boss.Ray = MathF.Atan2(way.Y, way.X) + (MathHelper.Pi / tale.GetRays(boss).Count());
+            boss.Attack = FoeMove.Rays;
+            boss.Enter(FighterState.Prepare, 0.4f);
+            tale.TakeEvents();
+            while (boss.State is FighterState.Prepare or FighterState.Dash)
+            {
+                var away = Vector2.Normalize(tale.Hero.Position - boss.Position);
+                // corrects the way as a person does, because the side of a circle leads away from it
+                var side = (new Vector2(-away.Y, away.X) * boss.RaySide) + (away * (distance - Vector2.Distance(tale.Hero.Position, boss.Position)));
+                // walks with the light, and only as far as it goes
+                var angle = MathF.Atan2(away.Y, away.X) - boss.Ray + (MathHelper.Pi / tale.GetRays(boss).Count());
+                Step(tale, new Orders(isWalking && MathHelper.WrapAngle(angle) * boss.RaySide < 0 ? side : Vector2.Zero));
+            }
+
+            return tale.TakeEvents().Count(item => item.Kind == TaleEventKind.Hit && item.Actor == tale.Hero);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Leap_ComesDownWhereTheHeroStood(bool isWalking)
+    {
+        var tale = Load(Chapter.TheFirst, 10);
+        var boss = tale.Boss!;
+        boss.Attack = FoeMove.Leap;
+        boss.Enter(FighterState.Prepare, 0.8f);
+        tale.TakeEvents();
+        while (boss.State is FighterState.Prepare or FighterState.Dash)
+        {
+            Step(tale, new Orders(isWalking && boss.State == FighterState.Dash ? new Vector2(1, 0) : Vector2.Zero));
+        }
+
+        boss.State.Should().Be(FighterState.Recover);
+        tale.TakeEvents().Any(item => item.Kind == TaleEventKind.Hit && item.Actor == tale.Hero).Should().Be(!isWalking);
     }
 
     [Fact]
@@ -207,12 +281,12 @@ public class BossTest
         tale.Step(orders, Player.Elapsed);
     }
 
-    private static Tale Load(Chapter chapter, float distance, int seed = 1)
+    private static Tale Load(Chapter chapter, float distance, int seed = 1, bool isLate = false)
     {
         var tale = new Tale(new Random(seed), new TaleData
         {
             Chapter = chapter,
-            Flags = ["Met", Tale.KnowsTolla],
+            Flags = isLate ? ["Met", "Truth", Tale.KnowsTolla] : ["Met", Tale.KnowsTolla],
             Level = 10,
             Stones = Enum.GetValues<StoneKind>().ToDictionary(stone => stone, _ => 0)
         });

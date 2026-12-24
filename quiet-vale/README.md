@@ -3,7 +3,7 @@
 ![A shrine in the village of Hearthmere](screenshot.png)
 
 In the Vale, the stones sing, and one night they stop.
-A role-playing tale in four lands, in a world made for this sample.
+A role-playing tale in five lands, in a world made for this sample.
 
 ## Goal
 
@@ -58,6 +58,19 @@ Tolla, in the galleries, sends Rowan and Neve after them.
 - Captain Marrec pulls Rowan near with a harpoon, unless the shield is up, and turns with a great axe until it is too heavy.
   The waves always leave a gap.
 
+## Longnoon
+
+![A sun dial in the palm grove](noon.png)
+
+Captain Marrec sails to an island where it has been noon for a very long time, and where the first stone stands.
+The tale ends after it, on an evening in Hearthmere.
+
+- Three sun dials hold the noon.
+  The light goes from mirror to mirror, and the gold mark shows the one to turn, until the light goes into the pale crystal.
+- With each dial that sleeps, the sun goes down a little, the shadows grow, and the music gets another voice.
+- Solenne fights with a great sword, in threes: one, two, three, then a rest.
+  When rays of light turn around her, a walk in the same direction is enough.
+
 ## Fights
 
 The fights go on in real time, and almost stop while the orders are open.
@@ -106,12 +119,16 @@ File               | Role
 `WhiteRoad.cs`     | Shapes the White Road and places its scenery
 `Galleries.cs`     | Shapes the Old Galleries, their rock and their crystals
 `Harbour.cs`       | Shapes Saltwick, its quays and its lanterns
-`Craft.cs`         | Builds the boats and the wheel from simple shapes
+`SeaLand.cs`       | Shapes the ground of a land in the sea
+`Island.cs`        | Shapes Longnoon and places its scenery
+`Dials.cs`         | Lists the sun dials, and follows the light over their mirrors
+`Craft.cs`         | Builds the boats, the palms and the dials from simple shapes
 `Landmarks.cs`     | Lists the people, the shrines, the stones and the chests
 `Story.cs`         | Holds every word of the Vale
 `RoadStory.cs`     | Holds every word of the White Road
 `DeepStory.cs`     | Holds every word of the Old Galleries
 `HarbourStory.cs`  | Holds every word of Saltwick
+`IslandStory.cs`   | Holds every word of Longnoon and of the last evening
 `Tunes.cs`         | Lists the tunes of the bells, with the color of each note
 `Tale.cs`          | Holds the rules: walk, fights, spells, chapters
 `Fighter.cs`       | Describes who fights, and how
@@ -121,12 +138,14 @@ File               | Role
 `RoadSong.cs`      | Holds the music of the White Road
 `DeepSong.cs`      | Holds the music of the Old Galleries
 `HarbourSong.cs`   | Holds the music of Saltwick
+`IslandSong.cs`    | Holds the music of Longnoon
 `ValeSounds.cs`    | Mixes the voices, and plays the sounds
 `Look.cs`          | Gives each place its light
 `Scenery.cs`       | Draws the land, and fades what hides the hero
 `Snow.cs`          | Draws the falling snow and the footprints
 `Rain.cs`          | Draws the falling rain and the sea
 `Paint.cs`         | Gives other colors to a texture
+`Faces.cs`         | Gives each person the same face in every land
 `Actor.cs`         | Shows somebody, with the right animation
 `ValeCamera.cs`    | Follows the hero, and finds a clear view for a talk
 `Sparks.cs`        | Moves the small lights and the numbers

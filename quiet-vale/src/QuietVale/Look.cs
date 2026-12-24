@@ -32,6 +32,12 @@ public readonly record struct Look(Vector3 Horizon, Vector3 Zenith, float FogSta
     public static Look RainSea { get; } = Create(new(94, 108, 126), new(62, 74, 98), 20, 115, 0.58f, new(0.28f, 0.29f, 0.34f), new(0.72f, 0.78f, 0.88f));
     public static Look HarbourDawn { get; } = Create(new(222, 186, 150), new(112, 142, 172), 50, 240, 0.68f, new(0.54f, 0.46f, 0.36f), new(1, 0.94f, 0.86f));
 
+    // stays under full white, because a noon that is as bright as a real one tires the eyes
+    public static Look Noon { get; } = Create(new(186, 210, 212), new(98, 148, 186), 44, 230, 0.7f, new(0.44f, 0.42f, 0.36f), new(0.96f, 0.95f, 0.9f));
+    public static Look Afternoon { get; } = Create(new(216, 192, 152), new(112, 146, 172), 44, 225, 0.66f, new(0.54f, 0.45f, 0.32f), new(0.97f, 0.89f, 0.77f));
+    public static Look Sunset { get; } = Create(new(218, 146, 112), new(92, 94, 142), 40, 220, 0.6f, new(0.52f, 0.36f, 0.26f), new(0.9f, 0.74f, 0.68f));
+    public static Look Feast { get; } = Create(new(148, 112, 130), new(48, 54, 98), 36, 190, 0.58f, new(0.42f, 0.34f, 0.32f), new(0.76f, 0.68f, 0.76f));
+
     public static Look DeepSong { get; } = Create(new(82, 74, 92), new(30, 28, 52), 30, 140, 0.8f, new(0.46f, 0.4f, 0.38f), new(1.1f, 1.06f, 1.04f));
 
     public static Look Lerp(Look from, Look to, float amount)

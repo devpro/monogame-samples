@@ -7,8 +7,11 @@ namespace QuietVale;
 /// </summary>
 public sealed class Valley : Land
 {
-    public Valley()
+    private readonly bool _isFeast;
+
+    public Valley(bool isFeast = false)
     {
+        _isFeast = isFeast;
         // always grows the same trees, because the player learns the way
         var random = new Random(11);
         AddVillage();
@@ -18,6 +21,11 @@ public sealed class Valley : Land
         AddGraveyard(random);
         AddTrees(random);
         AddMountains(random);
+        if (isFeast)
+        {
+            AddFeast();
+        }
+
         Close();
     }
 
@@ -25,7 +33,7 @@ public sealed class Valley : Land
 
     public static Vector2 Choir { get; } = new(-24, -42);
 
-    public override LandKind Kind => LandKind.Vale;
+    public override LandKind Kind => _isFeast ? LandKind.Feast : LandKind.Vale;
 
     public override Vector2 Start => new(0, 61);
 
@@ -39,7 +47,7 @@ public sealed class Valley : Land
 
     public override FighterKind BossKind => FighterKind.Choirmaster;
 
-    public override IReadOnlyList<Landmark> Marks => Landmarks.OfValley;
+    public override IReadOnlyList<Landmark> Marks => _isFeast ? Landmarks.OfFeast : Landmarks.OfValley;
 
     public override IReadOnlyList<Area> Areas { get; } =
     [
@@ -100,6 +108,11 @@ public sealed class Valley : Land
 
     public override Look GetLook(Vector2 place, Chapter chapter, int count)
     {
+        if (_isFeast)
+        {
+            return Look.Feast;
+        }
+
         if (chapter >= Chapter.TheWayHome)
         {
             // clears the sky of the whole valley, and most of all the one of the graves
@@ -161,6 +174,14 @@ public sealed class Valley : Land
         Add("halloween/pumpkin_orange_small", 26, 50, 0, 1, 0.3f);
         Add("halloween/pumpkin_orange", 28, 52, 70, 1, 0.5f);
         Add("halloween/pumpkin_orange_small", 30, 51, 130, 1, 0.3f);
+    }
+
+    private void AddFeast()
+    {
+        foreach (var (x, y, turn) in new[] { (-7.4f, 51.5f, 90), (-1.4f, 43.6f, 0), (6.4f, 58.6f, 90) })
+        {
+            Add("dungeon/table_long_decorated_A", x, y, turn, 1.05f, 1.6f);
+        }
     }
 
     private void AddPond()
@@ -249,7 +270,8 @@ public sealed class Valley : Land
             var margin = area is null || area.Place == Place.MurmurWood ? 3.4f : 100;
             if (margin > 50 || GetPathDistance(point) < margin || Vector2.Distance(point, Choir) < 12 || !IsOpen(point, true)
                 || Vector2.Distance(point, Lake) < LakeRadius + 3 || MathF.Abs(point.Y - RidgeY) < 9
-                || Marks.Any(mark => Vector2.Distance(mark.Position, point) < 6)
+                // looks at the first marks, so that the same trees stand there on the last evening
+                || Landmarks.OfValley.Any(mark => Vector2.Distance(mark.Position, point) < 6)
                 || trees.Exists(tree => Vector2.DistanceSquared(tree, point) < spacing * spacing)
                 || Props.Any(prop => prop.Solid > 0 && Vector2.Distance(prop.Position, point) < prop.Solid + 3))
             {

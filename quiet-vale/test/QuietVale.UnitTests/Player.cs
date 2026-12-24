@@ -69,7 +69,8 @@ internal sealed class Player(Tale tale, Random random, float skill)
 
             if (tale.Chapter is Chapter.TheQuiet || (tale.Chapter == Chapter.TheLamps && !tale.Has(Tale.KnowsHild))
                 || (tale.Chapter == Chapter.TheDeep && !tale.Has(Tale.KnowsTolla))
-                || (tale.Chapter == Chapter.TheRain && (!tale.Has(Tale.KnowsMorwen) || tale.Carried is not null)) || wishes.Count == 0)
+                || (tale.Chapter == Chapter.TheRain && (!tale.Has(Tale.KnowsMorwen) || tale.Carried is not null))
+                || (tale.Chapter == Chapter.TheNoon && !tale.Has(Tale.KnowsAmma)) || wishes.Count == 0)
             {
                 // knows the owner of a voice by its color
                 Go(tale.Carried is { } voice ? Landmarks.Get(voice.Owner).Position : tale.GetGoal().Targets[0], true);
@@ -215,7 +216,7 @@ internal sealed class Player(Tale tale, Random random, float skill)
             return;
         }
 
-        var threat = tale.Foes.FirstOrDefault(other => other.IsAlive && other.State == FighterState.Prepare && other.Attack is FoeMove.Strike or FoeMove.Sweep
+        var threat = tale.Foes.FirstOrDefault(other => other.IsAlive && other.State == FighterState.Prepare && other.Attack is FoeMove.Strike or FoeMove.Sweep or FoeMove.Waltz
             && Vector2.Distance(other.Position, hero.Position) < other.Style.Reach + 1.4f && other.StateDuration - other.StateTime < 0.3f);
         // reacts to a part of the blows only, like a person
         var isReady = threat is not null && Valley.Noise(new Vector2(threat.StateDuration * 977, tale.Experience + (hero.Health * 3.3f))) < skill;

@@ -37,7 +37,17 @@ public enum Voice
     StormBass,
     StormReed,
     StormPipe,
-    StormDrums
+    StormDrums,
+    Waves,
+    Lute,
+    Glow,
+    Reed,
+    Sing,
+    NoonDrums,
+    HourBass,
+    HourHarp,
+    HourLead,
+    HourDrums
 }
 
 /// <summary>
@@ -52,7 +62,9 @@ public enum Piece
     Deep,
     Mirror,
     Harbour,
-    Storm
+    Storm,
+    Noon,
+    Hours
 }
 
 /// <summary>
@@ -112,12 +124,13 @@ public static partial class Song
     /// </summary>
     public static bool IsBoss(Voice voice)
     {
-        return GetPiece(voice) is Piece.Choirmaster or Piece.Warden or Piece.Mirror or Piece.Storm;
+        return GetPiece(voice) is Piece.Choirmaster or Piece.Warden or Piece.Mirror or Piece.Storm or Piece.Hours;
     }
 
     public static Piece GetPiece(Voice voice)
     {
-        return voice >= Voice.StormBass ? Piece.Storm : voice >= Voice.Rain ? Piece.Harbour : voice >= Voice.MirrorBass ? Piece.Mirror : voice >= Voice.Drip ? Piece.Deep
+        return voice >= Voice.HourBass ? Piece.Hours : voice >= Voice.Waves ? Piece.Noon
+            : voice >= Voice.StormBass ? Piece.Storm : voice >= Voice.Rain ? Piece.Harbour : voice >= Voice.MirrorBass ? Piece.Mirror : voice >= Voice.Drip ? Piece.Deep
             : voice >= Voice.Toll ? Piece.Warden : voice >= Voice.Bells ? Piece.Road : voice >= Voice.Organ ? Piece.Choirmaster : Piece.Vale;
     }
 
@@ -125,7 +138,8 @@ public static partial class Song
     {
         var time = GetPiece(voice) switch
         {
-            Piece.Vale or Piece.Deep => Beats * BeatTime,
+            Piece.Hours => Beats * HourBeatTime,
+            Piece.Vale or Piece.Deep or Piece.Noon => Beats * BeatTime,
             Piece.Mirror => Beats * MirrorBeatTime,
             Piece.Harbour => HarbourBars * 3 * HarbourBeatTime,
             Piece.Storm => StormBars * 6 * StormBeatTime,
@@ -245,6 +259,36 @@ public static partial class Song
                 break;
             case Voice.StormDrums:
                 PlayStormDrums(sound);
+                break;
+            case Voice.Waves:
+                PlayWaves(sound);
+                break;
+            case Voice.Lute:
+                PlayLute(sound);
+                break;
+            case Voice.Glow:
+                PlayGlow(sound);
+                break;
+            case Voice.Reed:
+                PlayTune(sound, BrightMelody, BeatTime, CreateTable(1, 0.18f, 0.24f, 0.05f), 0.07f, 0.25f, 0);
+                break;
+            case Voice.Sing:
+                PlayTune(sound, BrightMelody, BeatTime, CreateTable(1, 0.6f, 0.34f, 0.1f, 0.05f), 0.22f, 0.5f, -12);
+                break;
+            case Voice.NoonDrums:
+                PlayNoonDrums(sound);
+                break;
+            case Voice.HourBass:
+                PlayHourBass(sound);
+                break;
+            case Voice.HourHarp:
+                PlayHourHarp(sound);
+                break;
+            case Voice.HourLead:
+                PlayTune(sound, s_melody, HourBeatTime, CreateTable(1, 0.42f, 0.2f, 0.06f), 0.03f, 0.1f, 0);
+                break;
+            case Voice.HourDrums:
+                PlayHourDrums(sound);
                 break;
             default:
                 PlayMelody(sound, voice);

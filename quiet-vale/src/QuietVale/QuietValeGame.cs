@@ -16,13 +16,18 @@ public sealed class QuietValeGame : SampleGame
     private const float MouseSpeed = 0.0026f;
 
     private static readonly Vector3 PostLantern = new(0, 2.4f, 1);
+    // lets the sun go down in the north-west, where the hero looks on the way to the first stone
+    private static readonly Vector2 s_sunWay = Vector2.Normalize(new Vector2(-0.5f, -1));
     private static readonly Color s_paper = new(232, 226, 212);
     private static readonly Color s_shade = new(10, 12, 20);
     private static readonly Color s_flame = new(248, 186, 108);
+    private static readonly Color s_sunRay = new(206, 150, 74);
+    private static readonly Color s_sunDisc = new(248, 204, 140);
 
     private readonly Dictionary<string, GltfModel> _models = [];
     private readonly Dictionary<Fighter, Actor> _actors = [];
-    private readonly Dictionary<string, Actor> _people = [];
+    private readonly Dictionary<Landmark, Actor> _people = [];
+    private readonly Dictionary<string, float> _mirrorYaws = [];
     private readonly List<Texture2D> _paints = [];
     private readonly ValeCamera _camera = new();
     private readonly SaveFile? _save;
@@ -58,6 +63,7 @@ public sealed class QuietValeGame : SampleGame
     private bool _isMenuOpen;
     private bool _hasChangedStone;
     private float _wheel;
+    private float _sunHeight;
 
     public QuietValeGame(SampleOptions options)
         : base("Quiet Vale", options)
@@ -105,7 +111,7 @@ public sealed class QuietValeGame : SampleGame
     /// </summary>
     private void ShowLand()
     {
-        if (_land?.GetType() == _tale.Land.GetType())
+        if (_land?.Kind == _tale.Land.Kind)
         {
             _land = _tale.Land;
             return;
@@ -118,43 +124,15 @@ public sealed class QuietValeGame : SampleGame
         _vale = new ValeHud(GraphicsDevice, Hud, _land);
         _look = GetLook();
         _scenery.IsDim = prop => _land.Kind == LandKind.Road && IsPost(prop) && !IsPostLit(prop);
+        // keeps the places of the lights, because the height of the rock takes long to compute
+        _lights = _land.Kind is LandKind.Harbour or LandKind.Deep or LandKind.Feast
+            ? [.. _land.Props.Where(prop => IsPost(prop) || Scenery.FindCrystal(prop.Model) is not null).Select(prop => (prop, ToWorld(prop.Position)))] : [];
+        _worms = _land.Kind == LandKind.Deep ? CreateWorms(_land) : [];
         _people.Clear();
-        if (_land.Kind == LandKind.Harbour)
+        foreach (var mark in _land.Marks.Where(mark => mark.Kind == LandmarkKind.Person && mark.Name != Landmarks.Neve))
         {
-            _lights = [.. _land.Props.Where(IsPost).Select(prop => (prop, ToWorld(prop.Position)))];
-            AddPerson(Landmarks.Morwen, "Rogue", 1.02f, new Vector3(1.12f, 0.92f, 0.78f), 0.35f);
-            AddPerson(Landmarks.Gorse, "Barbarian", 1.02f, new Vector3(0.96f, 0.98f, 1.06f), 0.25f);
-            AddPerson(Landmarks.Ysolt, "Rogue_Hooded", 1, new Vector3(1.3f, 1.26f, 1.2f), 0.15f);
-            AddPerson(Landmarks.Perrin, "Rogue_Hooded", 0.7f, new Vector3(1.3f, 1.1f, 0.6f), 0.4f);
-            AddPerson(Landmarks.Marrec, "Barbarian", 1.12f, new Vector3(0.94f, 0.98f, 1.08f), 0.6f);
-            return;
+            AddPerson(mark);
         }
-
-        if (_land.Kind == LandKind.Deep)
-        {
-            _worms = CreateWorms(_land);
-            // keeps the places of the lights, because the height of the rock takes long to compute
-            _lights = [.. _land.Props.Where(prop => IsPost(prop) || Scenery.FindCrystal(prop.Model) is not null).Select(prop => (prop, ToWorld(prop.Position)))];
-            AddPerson(Landmarks.Tolla, "Barbarian", 1.04f, new Vector3(1.1f, 0.96f, 0.84f), 0.6f);
-            AddPerson(Landmarks.Odo, "Barbarian", 0.96f, new Vector3(0.9f, 0.98f, 1.1f), 0.2f);
-            AddPerson(Landmarks.Sefa, "Rogue_Hooded", 1, new Vector3(1.1f, 0.84f, 0.92f), 0.35f);
-            return;
-        }
-
-        if (_land.IsSnowy)
-        {
-            AddPerson(Landmarks.Hild, "Rogue", 1, new Vector3(1.16f, 0.92f, 0.8f), 0.25f);
-            AddPerson(Landmarks.Juna, "Rogue_Hooded", 0.96f, new Vector3(0.88f, 0.88f, 1.2f), 0.3f);
-            AddPerson(Landmarks.Corin, "Barbarian", 1.04f, new Vector3(0.94f, 1, 1.06f), 0.25f);
-            AddPerson(Landmarks.Wend, "Rogue_Hooded", 1.08f, new Vector3(1.04f, 1, 0.92f), 0.2f);
-            AddPerson(Landmarks.Keeper, "Rogue_Hooded", 1.08f, new Vector3(1.04f, 1, 0.92f), 0.2f);
-            return;
-        }
-
-        AddPerson(Landmarks.Maud, "Rogue", 0.98f, new Vector3(1.02f, 0.98f, 0.98f), 0.3f);
-        AddPerson(Landmarks.Brann, "Barbarian", 1.08f, Vector3.One, 1);
-        AddPerson(Landmarks.Pim, "Rogue", 0.68f, new Vector3(1.06f, 1, 0.86f), 0.8f, "Sit_Floor_Idle");
-        AddPerson(Landmarks.Osk, "Rogue_Hooded", 1.02f, Vector3.One, 1);
     }
 
     protected override void UnloadContent()
@@ -200,13 +178,32 @@ public sealed class QuietValeGame : SampleGame
         }
 
         _look = Look.Lerp(_look, GetLook(), 1 - MathF.Exp(-0.9f * elapsed));
+        _sunHeight = MathHelper.Lerp(_sunHeight, GetSunHeight(), 1 - MathF.Exp(-0.6f * elapsed));
         Background = new Color(_look.Horizon);
         var isWalking = _screen == Screen.Walk && _tale.Talk is null && _tale.Hero.IsMoving;
         _sounds?.Update(_tale, _screen == Screen.Title, isWalking, elapsed);
     }
 
+    /// <summary>
+    /// Gets how high the sun of the island stands, as an angle over the sea. Each dial that sleeps lets it go down a little.
+    /// </summary>
+    private float GetSunHeight()
+    {
+        return _tale.Chapter == Chapter.TheEvening ? 0.09f : IsSunRed ? 0.2f : 1.45f - (0.36f * _tale.SleepingDials);
+    }
+
+    /// <summary>
+    /// Gets if the second half of the dance goes on, when the light turns red.
+    /// </summary>
+    private bool IsSunRed => _tale.Chapter == Chapter.TheFirst && _tale.Has("Truth");
+
     private Look GetLook()
     {
+        if (IsSunRed)
+        {
+            return Look.Lerp(Look.Afternoon, Look.Sunset, 0.7f);
+        }
+
         if (_tale.IsDark)
         {
             return Look.SnowDark;
@@ -251,17 +248,20 @@ public sealed class QuietValeGame : SampleGame
         {
             _snow.DrawPrints(Shapes);
         }
-        else if (_land.IsRainy)
+        else if (_land.HasSea)
         {
-            Rain.DrawSea(Shapes, _camera.Position, camera.Forward, _time, _look);
-            DrawGlass();
+            Rain.DrawSea(Shapes, _camera.Position, camera.Forward, _time, _look, _land.SeaColors);
+            if (_land.IsRainy)
+            {
+                DrawGlass();
+            }
         }
         else
         {
             DrawWater();
         }
 
-        if (_land.Kind != LandKind.Vale)
+        if (_land.Kind is not (LandKind.Vale or LandKind.Feast))
         {
             DrawFire(camera);
         }
@@ -270,7 +270,14 @@ public sealed class QuietValeGame : SampleGame
         foreach (var actor in actors)
         {
             var radius = 0.62f * actor.Height / 2.3f;
-            Shapes.Disc(actor.Position + new Vector3(0, 0.07f, 0), radius, Color.Black * (0.34f * actor.Presence), Color.Transparent);
+            // stays on the ground while Solenne leaps
+            var height = _land.Kind == LandKind.Island ? ToWorld(new Vector2(actor.Position.X, actor.Position.Z)).Y : actor.Position.Y;
+            var foot = new Vector3(actor.Position.X, height, actor.Position.Z);
+            Shapes.Disc(foot + new Vector3(0, 0.07f, 0), radius, Color.Black * (0.34f * actor.Presence), Color.Transparent);
+            if (_land.Kind == LandKind.Island && _sunHeight < 1.35f)
+            {
+                DrawLongShadow(foot, radius, actor.Presence);
+            }
         }
 
         Shapes.End();
@@ -288,6 +295,17 @@ public sealed class QuietValeGame : SampleGame
             Shapes.End();
             Shapes.BlendState = BlendState.Opaque;
         }
+    }
+
+    /// <summary>
+    /// Draws a shadow away from the sun, which grows when the sun goes down. The island has none before its first dial sleeps.
+    /// </summary>
+    private void DrawLongShadow(Vector3 foot, float radius, float presence)
+    {
+        var away = -new Vector3(s_sunWay.X, 0, s_sunWay.Y);
+        var length = radius * MathHelper.Clamp(1.1f / MathF.Tan(_sunHeight), 0.3f, 5);
+        var middle = foot + new Vector3(0, 0.08f, 0) + (away * length);
+        Shapes.Disc(middle, new Vector3(-away.Z, 0, away.X) * radius * 0.8f, away * (length + (radius * 0.6f)), Color.Black * (0.26f * presence), Color.Transparent);
     }
 
     private void DrawSnow(Matrix view, Matrix projection, Matrix camera)
@@ -417,6 +435,8 @@ public sealed class QuietValeGame : SampleGame
         _sparks = new Sparks();
         _snow = new Snow();
         _shownLine = null;
+        _sunHeight = GetSunHeight();
+        _mirrorYaws.Clear();
         _lastPlace = _tale.Hero.Position;
         _camera.Reset(ToWorld(_tale.Hero.Position), 0);
         MovePeople();
@@ -684,7 +704,13 @@ public sealed class QuietValeGame : SampleGame
                 Tell("The stone brings Rowan back");
                 break;
             case TaleEventKind.GateOpened:
-                Tell(_land.Kind switch { LandKind.Harbour => "The sea gate is open", LandKind.Deep => "The lower door is open", _ => "The pass is open" });
+                Tell(_land.Kind switch
+                {
+                    LandKind.Island => "The way to the first stone is open",
+                    LandKind.Harbour => "The sea gate is open",
+                    LandKind.Deep => "The lower door is open",
+                    _ => "The pass is open"
+                });
                 Save();
                 break;
             case TaleEventKind.AreaFound:
@@ -739,13 +765,28 @@ public sealed class QuietValeGame : SampleGame
             case TaleEventKind.Wave:
                 _sparks.Burst(place + new Vector3(0, 0.6f, 0), 26, 4, ValeHud.GetColor(StoneKind.Tide), 0.24f, 0.9f, 3);
                 break;
+            case TaleEventKind.Landed:
+                _sparks.Ring(place + new Vector3(0, 0.3f, 0), 9, new Color(226, 200, 150), 0.45f);
+                break;
+            case TaleEventKind.DialSleeps:
+                _sparks.Burst(place + new Vector3(0, 2, 0), 44, 2, ValeHud.Gold, 0.22f, 1.9f, -1);
+                Tell(item.Text);
+                Save();
+                break;
             case TaleEventKind.Split:
                 _sparks.Ring(place + new Vector3(0, 1.2f, 0), 8, new Color(130, 200, 220), 0.8f);
                 break;
             case TaleEventKind.Traveled:
                 _fade = 1.8f;
                 ShowTale();
-                Tell(_land.Kind switch { LandKind.Harbour => "Saltwick", LandKind.Deep => "The Old Galleries", _ => "The White Road" });
+                Tell(_land.Kind switch
+                {
+                    LandKind.Feast => "Hearthmere, in the evening",
+                    LandKind.Island => "Longnoon",
+                    LandKind.Harbour => "Saltwick",
+                    LandKind.Deep => "The Old Galleries",
+                    _ => "The White Road"
+                });
                 Save();
                 break;
             case TaleEventKind.Refused when item.Text.Length > 0:
@@ -818,7 +859,7 @@ public sealed class QuietValeGame : SampleGame
             _actors.Remove(gone);
         }
 
-        var people = _people.Where(person => _tale.IsThere(Landmarks.Get(person.Key))).Select(person => person.Value);
+        var people = _people.Where(person => _tale.IsThere(person.Key)).Select(person => person.Value);
         return _tale.Foes.Append(_tale.Hero).Append(_tale.Neve).Select(GetActor).Concat(people);
     }
 
@@ -843,16 +884,19 @@ public sealed class QuietValeGame : SampleGame
                 FighterKind.Harpooner => ("skeletons/Skeleton_Minion", "skeletons/Skeleton_Crossbow"),
                 FighterKind.Hauler => ("skeletons/Skeleton_Warrior", "skeletons/Skeleton_Axe"),
                 FighterKind.Captain => ("heroes/Barbarian", null),
+                FighterKind.Basker => ("skeletons/Skeleton_Minion", null),
+                FighterKind.Sentinel => ("skeletons/Skeleton_Warrior", "skeletons/Skeleton_Axe"),
+                FighterKind.Solenne => ("heroes/Rogue", "heroes/sword_2handed_color"),
                 _ => ("skeletons/Skeleton_Mage", (string?)"skeletons/Skeleton_Staff")
             };
             var shield = fighter.Kind switch
             {
-                FighterKind.Bearer => GetModel("skeletons/Skeleton_Shield_Large_A"),
+                FighterKind.Bearer or FighterKind.Sentinel => GetModel("skeletons/Skeleton_Shield_Large_A"),
                 FighterKind.Boarder => GetModel("skeletons/Skeleton_Blade"),
                 _ => null
             };
             actor = new Actor(GetModel(name), fighter, fighter.Style.Size, weapon is null ? null : GetModel(weapon), GetFrost(fighter, name),
-                fighter.Kind is FighterKind.Lampwarden or FighterKind.Captain ? "2H_Melee_Idle" : "Idle", shield,
+                fighter.Kind is FighterKind.Lampwarden or FighterKind.Captain or FighterKind.Solenne ? "2H_Melee_Idle" : "Idle", shield,
                 fighter.Kind == FighterKind.Lampwarden ? GetModel("halloween/lantern_standing") : null);
             actor.Update(_tale.Land, 0, 1);
             _actors[fighter] = actor;
@@ -884,6 +928,10 @@ public sealed class QuietValeGame : SampleGame
                 FighterKind.Boarder => (new Vector3(0.82f, 1.06f, 1.12f), 0.35f),
                 FighterKind.Harpooner => (new Vector3(1.1f, 1.04f, 0.82f), 0.3f),
                 FighterKind.Hauler => (new Vector3(0.8f, 0.98f, 0.84f), 0.35f),
+                FighterKind.Basker => (new Vector3(1.24f, 1.06f, 0.76f), 0.3f),
+                FighterKind.Dazzler => (new Vector3(1.3f, 1.16f, 0.72f), 0.35f),
+                FighterKind.Sentinel => (new Vector3(1.16f, 0.98f, 0.74f), 0.35f),
+                FighterKind.Solenne => (Faces.Get(Landmarks.Solenne).Paint, Faces.Get(Landmarks.Solenne).Saturation),
                 FighterKind.Captain => (new Vector3(0.84f, 0.95f, 1.1f), 0.5f),
                 _ => (new Vector3(0.78f, 0.98f, 1.22f), 0.3f)
             };
@@ -895,17 +943,18 @@ public sealed class QuietValeGame : SampleGame
         return texture;
     }
 
-    private void AddPerson(string name, string model, float scale, Vector3 paint, float saturation, string rest = "Idle")
+    private void AddPerson(Landmark mark)
     {
-        var body = GetModel($"heroes/{model}");
+        var face = Faces.Get(mark.Title);
+        var body = GetModel($"heroes/{face.Model}");
         Texture2D? texture = null;
-        if (paint != Vector3.One)
+        if (face.Paint != Vector3.One)
         {
-            texture = Paint.Apply(GraphicsDevice, _renderer.GetTexture(body.Parts.First(part => part.Image is not null).Image), paint, saturation);
+            texture = Paint.Apply(GraphicsDevice, _renderer.GetTexture(body.Parts.First(part => part.Image is not null).Image), face.Paint, face.Saturation);
             _paints.Add(texture);
         }
 
-        _people[name] = new Actor(body, null, scale, null, texture, rest);
+        _people[mark] = new Actor(body, null, face.Scale, null, texture, face.Rest);
     }
 
     /// <summary>
@@ -913,9 +962,9 @@ public sealed class QuietValeGame : SampleGame
     /// </summary>
     private void MovePeople()
     {
-        foreach (var (name, actor) in _people)
+        foreach (var (mark, actor) in _people)
         {
-            var place = Landmarks.Get(name).Position;
+            var (name, place) = (mark.Name, mark.Position);
             actor.Position = ToWorld(place);
             var way = _tale.Hero.Position - place;
             var yaw = way.Length() < 7 && _screen != Screen.Title ? Actor.GetYaw(way) : name == Landmarks.Pim ? 1.2f : name == Landmarks.Brann ? -1.4f : 0.3f;
@@ -964,7 +1013,56 @@ public sealed class QuietValeGame : SampleGame
             }
         }
 
+        if (_land.Kind == LandKind.Island)
+        {
+            DrawSun();
+        }
+
+        if (_land.Kind == LandKind.Feast || _tale.Chapter == Chapter.TheEvening)
+        {
+            DrawStars();
+        }
+
         Shapes.End();
+
+        void DrawSun()
+        {
+            var (sin, cos) = MathF.SinCos(_sunHeight);
+            var way = new Vector3(s_sunWay.X * cos, sin, s_sunWay.Y * cos);
+            var side = Vector3.Normalize(Vector3.Cross(way, Vector3.Up));
+            var up = Vector3.Cross(side, way);
+            var place = _camera.Position + (way * 200);
+            Shapes.BlendState = BlendState.AlphaBlend;
+            // stays pale gold and without a hard border, because a real sun would blind
+            Shapes.Disc(place, side * 46, up * 46, s_flame * 0.3f, Color.Transparent);
+            const int count = 48;
+            for (var i = 0; i < count; i++)
+            {
+                var (a, b) = (GetRim(i), GetRim(i + 1));
+                Shapes.Triangle(place, place + (a * 12), place + (b * 12), s_sunDisc, s_sunDisc, s_sunDisc);
+                Shapes.Triangle(place + (a * 12), place + (a * 14), place + (b * 14), s_sunDisc, Color.Transparent, Color.Transparent);
+                Shapes.Triangle(place + (a * 12), place + (b * 14), place + (b * 12), s_sunDisc, Color.Transparent, s_sunDisc);
+            }
+
+            Vector3 GetRim(int index)
+            {
+                var (y, x) = MathF.SinCos(index * MathHelper.TwoPi / count);
+                return (side * x) + (up * y);
+            }
+        }
+
+        void DrawStars()
+        {
+            var random = new Random(21);
+            for (var i = 0; i < 90; i++)
+            {
+                var (sin, cos) = MathF.SinCos(0.5f + (0.8f * random.NextSingle()));
+                var (z, x) = MathF.SinCos(random.NextSingle() * MathHelper.TwoPi);
+                var way = new Vector3(x * cos, sin, z * cos);
+                var side = Vector3.Normalize(Vector3.Cross(way, Vector3.Up)) * (0.7f + (0.5f * random.NextSingle()));
+                Shapes.Disc(_camera.Position + (way * 190), side, Vector3.Cross(side, way), new Color(236, 226, 210), new Color(_look.Zenith));
+            }
+        }
 
         Vector3 GetPlace((float Height, float Radius, Color Color) ring, int index)
         {
@@ -998,6 +1096,11 @@ public sealed class QuietValeGame : SampleGame
         // changes the model of the arch, because an open pass must look open
         var arch = ToWorld(_tale.Land.Gate + new Vector2(0, 1.2f));
         _scenery.DrawModel(_tale.IsGateOpen ? "halloween/arch" : "halloween/arch_gate", Matrix.CreateScale(1.35f) * Matrix.CreateTranslation(arch));
+        if (_land.Kind == LandKind.Island)
+        {
+            DrawDials();
+        }
+
         foreach (var mark in _tale.Land.Marks)
         {
             var place = ToWorld(mark.Position);
@@ -1021,6 +1124,38 @@ public sealed class QuietValeGame : SampleGame
                 };
                 _scenery.DrawModel(model, Matrix.CreateScale(scale) * Matrix.CreateTranslation(mark.IsLamp ? GetLampTop(mark) : place), mark.IsLamp && !IsLit(mark));
             }
+        }
+    }
+
+    private void DrawDials()
+    {
+        foreach (var dial in Dials.All)
+        {
+            var turns = _tale.GetTurns(dial);
+            for (var i = 0; i < dial.Mirrors.Count; i++)
+            {
+                var name = dial.GetMirror(i);
+                // a dial that sleeps keeps the light, so its mirrors stay as they were
+                var goal = Actor.GetYaw(Dial.Ways[_tale.Has(dial.Name) ? GetSolved(dial, i) : turns[i]]);
+                var yaw = _mirrorYaws.GetValueOrDefault(name, goal);
+                _mirrorYaws[name] = yaw += MathHelper.WrapAngle(goal - yaw) * 0.16f;
+                _scenery.DrawModel("craft/mirror", Matrix.CreateRotationY(yaw) * Matrix.CreateTranslation(ToWorld(dial.Mirrors[i]) + new Vector3(0, 0.9f, 0)));
+            }
+
+            _scenery.DrawModel("crystal/pale", Matrix.CreateScale(0.62f) * Matrix.CreateTranslation(ToWorld(dial.Crystal) + new Vector3(0, 0.95f, 0)));
+        }
+
+        if (_tale.Chapter == Chapter.TheEvening)
+        {
+            // leaves the great sword in the ground, where the dance ended
+            _scenery.DrawModel("heroes/sword_2handed_color",
+                Matrix.CreateRotationX(MathHelper.Pi - 0.08f) * Matrix.CreateScale(1.45f) * Matrix.CreateTranslation(ToWorld(_land.Arena) + new Vector3(0, 2.2f, 0)));
+        }
+
+        static int GetSolved(Dial dial, int index)
+        {
+            var next = index + 1 < dial.Mirrors.Count ? dial.Mirrors[index + 1] : dial.Crystal;
+            return Array.FindIndex(Dial.Ways, way => Vector2.Distance(Vector2.Normalize(next - dial.Mirrors[index]), way) < 0.01f);
         }
     }
 
@@ -1189,6 +1324,10 @@ public sealed class QuietValeGame : SampleGame
             {
                 Glow(place + new Vector3(0, 1.8f, 0), 2, ValeHud.Gold * (0.3f + (0.05f * wave)));
             }
+            else if (_tale.IsThere(mark) && mark.Kind == LandmarkKind.First)
+            {
+                Glow(place + new Vector3(0, 2.4f, 0), 3.4f, ValeHud.Gold * (0.4f + (0.04f * wave)));
+            }
             else if (_tale.IsThere(mark) && mark.Kind == LandmarkKind.Chest)
             {
                 Glow(place + new Vector3(0, 0.9f, 0), 0.9f, new Color(200, 160, 90) * (0.24f + (0.05f * wave)));
@@ -1206,6 +1345,17 @@ public sealed class QuietValeGame : SampleGame
         else if (_land.Kind == LandKind.Harbour)
         {
             DrawHarbour();
+        }
+        else if (_land.Kind == LandKind.Island)
+        {
+            DrawNoon();
+        }
+        else if (_land.Kind == LandKind.Feast)
+        {
+            foreach (var (prop, place) in _lights)
+            {
+                DrawLamp(place + Vector3.Transform(PostLantern * prop.Scale, Matrix.CreateRotationY(prop.Turn)), 0.8f, true);
+            }
         }
 
         foreach (var bolt in _tale.Bolts)
@@ -1229,6 +1379,7 @@ public sealed class QuietValeGame : SampleGame
             {
                 BoltKind.Ember => ValeHud.GetColor(StoneKind.Ember),
                 BoltKind.Neve => new Color(190, 180, 140),
+                _ when _land.Kind == LandKind.Island => new Color(222, 160, 84),
                 _ => new Color(150, 108, 186)
             };
             var place = ToWorld(bolt.Position) + new Vector3(0, 1.3f, 0);
@@ -1305,6 +1456,62 @@ public sealed class QuietValeGame : SampleGame
                 if (fade > 0)
                 {
                     Glow(place, 0.42f * worm.W, new Color(140, 214, 226) * (0.8f * fade));
+                }
+            }
+        }
+
+        void DrawNoon()
+        {
+            foreach (var dial in Dials.All.Where(dial => Vector2.Distance(dial.Center, _tale.Hero.Position) < 60))
+            {
+                var top = ToWorld(dial.Crystal) + new Vector3(0, 1.75f, 0);
+                if (_tale.Has(dial.Name))
+                {
+                    Glow(top, 1.9f, ValeHud.Gold * 0.6f);
+                    continue;
+                }
+
+                // shows where the light goes, which is all that one has to know about the mirrors
+                var points = dial.Trace(_tale.GetTurns(dial)).Points;
+                for (var i = 1; i < points.Count; i++)
+                {
+                    var height = ToWorld(dial.Center).Y + 1.76f;
+                    var isLost = i == points.Count - 1;
+                    DrawBeam(new Vector3(points[i - 1].X, height, points[i - 1].Y), new Vector3(points[i].X, height, points[i].Y), 0.17f,
+                        s_sunRay * 0.85f, s_sunRay * (isLost ? 0 : 0.85f));
+                    Glow(new Vector3(points[i - 1].X, height, points[i - 1].Y), 0.8f, s_sunRay * 0.5f);
+                }
+
+                Glow(top, 1.2f, new Color(150, 170, 220) * 0.3f);
+            }
+
+            if (_tale.Boss is not { IsAngry: true } boss || !(boss.IsShining || boss is { State: FighterState.Prepare, Attack: FoeMove.Rays }))
+            {
+                return;
+            }
+
+            // shows the rays before they turn, and lets them come and go softly
+            var strength = boss.IsShining ? MathHelper.Clamp((boss.StateDuration - boss.StateTime) * 2, 0, 1) : 0.45f * MathF.Min(1, boss.StateTime / boss.StateDuration);
+            var heart = ToWorld(boss.Position) + new Vector3(0, 1.3f, 0);
+            foreach (var ray in _tale.GetRays(boss))
+            {
+                var end = heart + (new Vector3(ray.X, 0, ray.Y) * Tale.RayLength);
+                DrawBeam(heart, end, 0.55f, s_sunRay * strength, s_sunRay * (0.25f * strength));
+            }
+
+            Glow(heart, 2.4f, s_sunRay * (0.5f * strength));
+        }
+
+        // draws two crossed ribbons, so that the light is seen from the side and from above
+        void DrawBeam(Vector3 from, Vector3 to, float half, Color start, Color end)
+        {
+            var way = Vector3.Normalize(to - from);
+            foreach (var side in new[] { Vector3.Up * half, Vector3.Normalize(Vector3.Cross(way, Vector3.Up)) * half })
+            {
+                foreach (var edge in new[] { side, -side })
+                {
+                    Shapes.Triangle(from, to, to + edge, start, end, Color.Transparent);
+                    Shapes.Triangle(from, to + edge, from + edge, start, Color.Transparent, Color.Transparent);
                 }
             }
         }
@@ -1523,7 +1730,7 @@ public sealed class QuietValeGame : SampleGame
         {
             var text = mark.Kind switch
             {
-                LandmarkKind.Person => $"Talk to {mark.Name}",
+                LandmarkKind.Person => $"Talk to {mark.Title}",
                 LandmarkKind.Shrine => "Rest, heal and save",
                 LandmarkKind.Stone => "Take the stone",
                 LandmarkKind.Chest => "Open",
@@ -1534,6 +1741,8 @@ public sealed class QuietValeGame : SampleGame
                 LandmarkKind.Crystal => "Play this note",
                 LandmarkKind.Voice => "Take the voice along",
                 LandmarkKind.Wheel => "Turn the wheel",
+                LandmarkKind.Mirror => "Turn the mirror",
+                LandmarkKind.First => "Put a hand on the stone",
                 LandmarkKind.Gate when _land.Kind == LandKind.Deep => "Touch the door",
                 _ => "Touch the gate"
             };
@@ -1603,6 +1812,19 @@ public sealed class QuietValeGame : SampleGame
 
     private IEnumerable<string> GetSideGoals()
     {
+        if (_land.Kind == LandKind.Feast)
+        {
+            yield break;
+        }
+
+        if (_land.Kind == LandKind.Island)
+        {
+            yield return _tale.Has(Tale.SunSword) ? "Bastian: a lens shines in the sword"
+                : _tale.Has(Landmarks.LensChest) ? "Bastian: bring the big lens" : "Bastian: a lens, in the north-east ruins";
+            yield return _tale.Has(Tale.Blanket) ? "Ilo: the blanket is back" : _tale.Has(Landmarks.BlanketChest) ? "Ilo: bring the blanket" : "Ilo: a blanket, in the palm grove";
+            yield break;
+        }
+
         if (_land.Kind == LandKind.Harbour)
         {
             yield return _tale.Has(Tale.ToyBoat) ? "Perrin: the boat sails again"
@@ -1689,6 +1911,7 @@ public sealed class QuietValeGame : SampleGame
         var center = ScreenWidth / 2f;
         var (title, walk) = _land.Kind switch
         {
+            LandKind.Feast => ("The end", "stay a while with everybody"),
             LandKind.Harbour => ("The rain has stopped", "walk in the harbour"),
             LandKind.Deep => ("The mountain sings", "walk in the galleries"),
             LandKind.Road => ("The White Road is open", "walk on the road"),
@@ -1698,7 +1921,8 @@ public sealed class QuietValeGame : SampleGame
         var words = new[]
         {
             $"{(int)(_tale.PlayTime / 60)} minutes of walk, level {_tale.Level}, {_tale.Echoes} echoes of 5",
-            _land.Kind == LandKind.Harbour ? "The chain is down, and the ship waits for the tide. Stay a while, it is dry."
+            _land.Kind == LandKind.Feast ? "Rowan came home, and stayed. Thank you for the walk."
+                : _land.Kind == LandKind.Harbour ? "The chain is down, and the ship is ready. Talk to Marrec to sail to the south."
                 : _land.Kind == LandKind.Deep ? "The mountain gave the voices back. Tolla knows where the others went."
                 : _land.IsSnowy ? "Twelve lamps burn, and there is soup at the inn. Wend has something to tell."
                 : "Listen as long as you like. Then go and see Maud: the first snow falls."

@@ -22,7 +22,13 @@ public enum Chapter
     TheChain,
     TheCaptain,
     TheTide,
-    TheSail
+    TheSail,
+    TheNoon,
+    TheStair,
+    TheFirst,
+    TheEvening,
+    TheFeast,
+    TheLastSong
 }
 
 public sealed record Line(string Speaker, string Text);
@@ -62,7 +68,15 @@ public enum TalkEnd
     GiveVoice,
     GiveBoat,
     CalmCaptain,
-    FinishRain
+    FinishRain,
+    SailSouth,
+    MeetAmma,
+    GiveDuet,
+    SetLens,
+    GiveBlanket,
+    CalmSolenne,
+    GoHome,
+    FinishTale
 }
 
 public sealed record Talk(IReadOnlyList<Line> Lines, TalkEnd End = TalkEnd.Nothing);
@@ -253,6 +267,8 @@ public static partial class Story
     {
         return name switch
         {
+            _ when chapter >= Chapter.TheFeast => GetFeastTalk(name, chapter),
+            Landmarks.Amma or Landmarks.Bastian or Landmarks.Ilo or Landmarks.BeachMarrec or Landmarks.Solenne => GetNoonTalk(name, chapter, has),
             Landmarks.Maud when chapter == Chapter.TheQuiet => MeetMaud,
             Landmarks.Maud when chapter == Chapter.TheWayHome => AtTheWell,
             Landmarks.Hild or Landmarks.Wend or Landmarks.Juna or Landmarks.Corin or Landmarks.Keeper => GetRoadTalk(name, chapter, has),
