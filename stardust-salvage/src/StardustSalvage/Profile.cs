@@ -114,6 +114,11 @@ public sealed class Profile
     }
 
     /// <summary>
+    /// Gets if there is another world to go to.
+    /// </summary>
+    public bool CanTravel => IsFinished || TaleChapter > 0;
+
+    /// <summary>
     /// Goes to a world, and remembers where the tale waits.
     /// </summary>
     public void Travel(int chapter)

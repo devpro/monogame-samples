@@ -18,6 +18,7 @@ public enum EventKind
     FoeHit,
     FoeDown,
     Burst,
+    Fire,
     CrateBroken,
     Cog,
     Health,
@@ -70,9 +71,12 @@ public sealed class Mission
 
     // closes the stall only for an enemy who could strike now, because the game waits while the stall is open
     private const float StallDanger = 9;
+    private const float ShipReach = 2.2f;
     private const float BossGift = 0.09f;
     private const float WaterDepth = 1.1f;
     private const float CoilReach = 6;
+
+    private static readonly Vector3 s_shipHalf = new(4, 2, 3);
 
     private readonly List<MissionEvent> _events = [];
     private readonly HashSet<int> _takenCells = [];
@@ -215,7 +219,15 @@ public sealed class Mission
     /// <summary>
     /// Gets if the stall can be opened: it is near, and no enemy is.
     /// </summary>
-    public bool IsStallOpen => IsNearStall && !(Boss is { IsAlive: true } boss && IsClose(boss))
+    public bool IsStallOpen => IsNearStall && IsCalm;
+
+    /// <summary>
+    /// Gets if the hero can take the ship to another world: he stands beside it, and no enemy is near.
+    /// </summary>
+    public bool IsShipOpen => Profile.CanTravel && !IsDown && IsCalm
+        && Vector3.Distance(Vector3.Clamp(Hero.Position, Zone.Ship - s_shipHalf, Zone.Ship + s_shipHalf), Hero.Position) < ShipReach;
+
+    private bool IsCalm => !(Boss is { IsAlive: true } boss && IsClose(boss))
         && !Foes.Exists(foe => foe is { IsAlive: true, IsAwake: true } && foe.Kind != FoeKind.Target && IsClose(foe));
 
     /// <summary>
@@ -836,6 +848,7 @@ public sealed class Mission
 
         if (target is Barrel)
         {
+            Tell(EventKind.Fire, target.Position);
             Burst(target.Center, BarrelReach, 60 * Zone.Strength, null);
             if (Vector3.Distance(Hero.Center, target.Center) < BarrelReach)
             {

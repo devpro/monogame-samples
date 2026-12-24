@@ -71,7 +71,7 @@ public sealed class BarrelTest
             {
                 mission.ClearEvents();
                 mission.Update(orders with { Look = Vector3.Normalize(way with { Y = 0 }) }, Elapsed);
-                isBurst |= mission.Events.Any(happening => happening.Kind == EventKind.Burst);
+                isBurst |= mission.Events.Any(happening => happening.Kind == EventKind.Fire);
             }
 
             barrel.IsAlive.Should().BeFalse($"the barrel at {barrel.Position} must burst");

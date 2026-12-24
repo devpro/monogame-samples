@@ -21,6 +21,7 @@ public sealed class StardustSalvageGame : SampleGame
     private const float TriggerLevel = 0.35f;
     private const float FadeTime = 0.6f;
     private const float FlightTime = 3.4f;
+    private const float TargetFade = 0.35f;
     private const float LettersPerSecond = 55;
 
     private readonly SaveFile _file;
@@ -63,6 +64,7 @@ public sealed class StardustSalvageGame : SampleGame
     private bool _isAiming;
     private float _hitStop;
     private bool _isFiring;
+    private float _targetLeft;
     private bool _wasTrigger;
     private bool _isDancing;
 
@@ -104,7 +106,7 @@ public sealed class StardustSalvageGame : SampleGame
 
     private bool HasTale => _profile.Weapons.Count > 0 || _profile.Step > 0 || _profile.Chapter > 0 || _profile.IsFinished;
 
-    private bool HasMap => _profile.IsFinished || _profile.TaleChapter > 0;
+    private bool HasMap => _profile.CanTravel;
 
     private bool IsPad => Input.Device == InputDevice.GamePad;
 
@@ -288,7 +290,7 @@ public sealed class StardustSalvageGame : SampleGame
                 DrawPause(width, height);
                 break;
             case Screen.Map:
-                _hud.DrawMap(_profile, _mapRow, Input, width, height);
+                _hud.DrawMap(_profile, _mapRow, _beforeMap == Screen.Play, Input, width, height);
                 break;
             case Screen.Flight:
                 _canvas.Rectangle(0, height - 150, width, 90, SalvageHud.Panel * 0.8f);
@@ -492,7 +494,7 @@ public sealed class StardustSalvageGame : SampleGame
                 Save();
                 ShowScreen(Screen.Flight);
             }
-            else if (_beforeMap == Screen.Pause)
+            else if (_beforeMap is Screen.Pause or Screen.Play)
             {
                 ShowScreen(Screen.Play);
             }
@@ -580,6 +582,8 @@ public sealed class StardustSalvageGame : SampleGame
 
         _isAiming = !isWheel && (Input.LeftTrigger > TriggerLevel || Input.IsRightMouseDown || Input.IsDown(Keys.C));
         _isFiring = !isWheel && (Input.RightTrigger > TriggerLevel || Input.IsMouseDown || Input.IsDown(Keys.F));
+        // fades slowly, so that the mark does not flicker between two short presses
+        _targetLeft = _isFiring && !_isAiming && _profile.Current is not null ? TargetFade : _isAiming ? 0 : _targetLeft - elapsed;
         var turn = isWheel ? Vector2.Zero : GetTurn(elapsed);
         _camera.Update(_mission, turn, _isAiming, _isFiring && _profile.Current is not null, IsPad, step);
 
@@ -588,6 +592,12 @@ public sealed class StardustSalvageGame : SampleGame
         {
             _shop = new Shop(_profile);
             ShowScreen(Screen.Shop);
+            return;
+        }
+
+        if (isUse && _mission.IsShipOpen && _mission.Hero.StrikeLeft <= 0)
+        {
+            OpenMap();
             return;
         }
 
@@ -987,7 +997,7 @@ public sealed class StardustSalvageGame : SampleGame
             ("Run, look", "Left stick, right stick", "ZQSD or WASD, mouse"),
             ("Jump, again, hold to glide", "A", "Space"),
             ("Dash through the shots", "B", "Shift"),
-            ("Hammer, three times or in the air; stall", "X", "E"),
+            ("Hammer, three times or in the air; stall, ship", "X", "E"),
             ("Fire", "Right trigger", "Left button or F"),
             ("Aim freely", "Hold left trigger", "Hold right button or C"),
             ("Weapons, time almost stops", "Hold Y", "Hold Tab"),
@@ -1014,9 +1024,10 @@ public sealed class StardustSalvageGame : SampleGame
             }
         }
 
-        if (_mission.Aimed is { } target && Project(target.Center, viewProjection) is { } aim)
+        // shows the target only while the hero fires without the cross, because a mark that is always there hides the world
+        if (_targetLeft > 0 && _mission.AimPoint is null && _mission.Aimed is { } target && Project(target.Center, viewProjection) is { } aim)
         {
-            _hud.DrawTarget(target, aim, _mission.AimPoint is not null);
+            _hud.DrawTarget(target, aim, MathF.Min(1, _targetLeft / TargetFade));
         }
 
         if (_mission.AimPoint is not null)
@@ -1042,6 +1053,10 @@ public sealed class StardustSalvageGame : SampleGame
         else if (_mission.IsNearStall)
         {
             _hud.DrawPrompt(_mission.IsStallOpen ? Name("X", "E") : "Stall", _mission.IsStallOpen ? "Open the stall" : "Closed while an enemy is near", width, height);
+        }
+        else if (_mission.IsShipOpen)
+        {
+            _hud.DrawPrompt(Name("X", "E"), "Take the ship", width, height);
         }
         else if (GetHint() is { } hint && _hints.IsShown(hint.Text))
         {

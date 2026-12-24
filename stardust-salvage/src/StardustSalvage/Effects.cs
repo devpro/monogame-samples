@@ -40,9 +40,16 @@ public sealed class Effects(Shapes shapes)
                 Sparks.Burst(place, 10, 3, new Color(110, 106, 126), 0.4f, 0.9f, -1);
                 break;
             case EventKind.Burst:
+                if (happening.Value > 2.5f)
+                {
+                    Sparks.Explode(place, happening.Value);
+                }
+
                 Sparks.Burst(place, 26, happening.Value * 2.2f, new Color(240, 158, 84), 0.26f, 0.6f);
-                Sparks.Burst(place, 12, happening.Value, new Color(128, 112, 120), 0.6f, 1, -1);
                 Sparks.Ring(place, happening.Value * 2.4f, new Color(240, 186, 120), 0.4f);
+                break;
+            case EventKind.Fire:
+                Sparks.Burn(place, 2.6f);
                 break;
             case EventKind.CrateBroken:
                 Sparks.Burst(place, 14, 5, new Color(176, 128, 82), 0.18f, 0.6f, 12);

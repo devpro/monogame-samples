@@ -127,14 +127,13 @@ public sealed class SalvageHud(Canvas hud, GraphicsDevice device) : IDisposable
         }
     }
 
-    public void DrawTarget(Target target, Vector2 place, bool isAiming)
+    public void DrawTarget(Target target, Vector2 place, float strength)
     {
         const float size = 15;
-        var color = Text * 0.75f;
+        var color = Text * (0.75f * strength);
         foreach (var x in new[] { -1, 1 })
         {
-            // leaves the marks out in the free aim, because they would look like a lock
-            foreach (var y in isAiming ? [] : new[] { -1, 1 })
+            foreach (var y in new[] { -1, 1 })
             {
                 hud.Rectangle(place.X + (x * size) - (x > 0 ? 7 : 0), place.Y + (y * size), 7, 2, color);
                 hud.Rectangle(place.X + (x * size), place.Y + (y * size) - (y > 0 ? 7 : 0), 2, 7, color);
@@ -143,7 +142,7 @@ public sealed class SalvageHud(Canvas hud, GraphicsDevice device) : IDisposable
 
         if (target is Foe { Kind: not FoeKind.Target } or Saucer.Pylon)
         {
-            hud.Bar(place.X - 24, place.Y - 32, 48, 4, target.Health / target.MaxHealth, new Color(206, 116, 100));
+            hud.Bar(place.X - 24, place.Y - 32, 48, 4, target.Health / target.MaxHealth, new Color(206, 116, 100) * strength);
         }
     }
 
@@ -170,12 +169,12 @@ public sealed class SalvageHud(Canvas hud, GraphicsDevice device) : IDisposable
     /// <summary>
     /// Draws the list of the worlds, with what the hero found in each one. The row is a rank in the tale.
     /// </summary>
-    public void DrawMap(Profile profile, int row, InputReader input, float width, float height)
+    public void DrawMap(Profile profile, int row, bool isInShip, InputReader input, float width, float height)
     {
         hud.Rectangle(0, 0, width, height, Color.Black * 0.45f);
         var place = GetMapPlace(width, height);
         hud.Rectangle(place.X - 30, place.Y - 76, 960, 640, Panel);
-        hud.Text("Worlds and treasures", place.X, place.Y - 52, Gold, 4);
+        hud.Text(isInShip ? "Where to fly?" : "Worlds and treasures", place.X, place.Y - 52, Gold, 4);
         for (var i = 0; i < Chapters.Count; i++)
         {
             var chapter = Chapters.Order[i];
@@ -215,7 +214,7 @@ public sealed class SalvageHud(Canvas hud, GraphicsDevice device) : IDisposable
         }
 
         DrawWorld(profile, Chapters.Order[row], place.X + 545, place.Y);
-        hud.CenteredText($"{Name(input, "A", "Space")}: travel    {Name(input, "B", "Escape")}: back", width / 2, place.Y + 520, Soft);
+        hud.CenteredText($"{Name(input, "A", "Space")}: {(isInShip ? "fly there" : "travel")}    {Name(input, "B", "Escape")}: back", width / 2, place.Y + 520, Soft);
     }
 
     private void DrawWorld(Profile profile, int chapter, float x, float y)

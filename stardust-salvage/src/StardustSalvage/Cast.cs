@@ -131,12 +131,7 @@ public sealed class Cast : IDisposable
 
         if (mission.Boss is { } boss and not Guardian)
         {
-            var animator = _animators.GetValue(boss, _ => boss switch
-            {
-                SandShark => new Animator(_shark.Model, "swimming"),
-                Saucer => new Animator(_saucer.Model, "hover"),
-                _ => new Animator(_titan.Model, "Walking")
-            });
+            var animator = GetAnimator(boss);
             Choose(animator, boss);
             animator.Update(elapsed);
         }
@@ -379,7 +374,7 @@ public sealed class Cast : IDisposable
         if (mission.Boss is { IsAlive: false, DownTime: > BossStand } boss and not Guardian && _broken.Add(boss))
         {
             var (rig, paint, world) = GetBoss(boss);
-            _wreck.Break(rig.Model, _animators.TryGetValue(boss, out var animator) ? animator.Matrices : rig.Model.RestMatrices, world, paint, GetPush(mission, boss) * 0.4f,
+            _wreck.Break(rig.Model, GetAnimator(boss).Matrices, world, paint, GetPush(mission, boss) * 0.4f,
                 6.5f, boss is Titan ? s_titanHidden : null);
         }
     }
@@ -430,7 +425,7 @@ public sealed class Cast : IDisposable
             return;
         }
 
-        var animator = _animators.GetValue(boss, _ => new Animator(_titan.Model, "Walking"));
+        var animator = GetAnimator(boss);
         var hit = MathF.Max(0, 1 - (boss.SinceHit * 7)) * 0.03f;
         var scale = Matrix.CreateScale(1 + hit, 1 - hit, 1 + hit);
         var (rig, paint, world) = GetBoss(boss, scale, time);
@@ -648,6 +643,19 @@ public sealed class Cast : IDisposable
         {
             return animator.ClipName == clip;
         }
+    }
+
+    /// <summary>
+    /// Gets the animator of a boss. It is created here only, because a saved game can draw a boss before its first move.
+    /// </summary>
+    private Animator GetAnimator(Boss boss)
+    {
+        return _animators.GetValue(boss, _ => boss switch
+        {
+            SandShark => new Animator(_shark.Model, "swimming"),
+            Saucer => new Animator(_saucer.Model, "hover"),
+            _ => new Animator(_titan.Model, "Walking")
+        });
     }
 
     private Animator CreateAnimator(Foe foe)

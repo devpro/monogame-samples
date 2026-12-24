@@ -27,6 +27,7 @@ The first one, in Lantern Yard, shows the stars and the treasures that are near.
 
 The page **Worlds and treasures**, in the menu and in the pause, shows what is found in each world.
 It also brings Tock back to a world that he knows, and the tale waits for him.
+The ship does the same: beside it, the strike button opens the list of the worlds.
 
 ## Weapons
 
@@ -45,7 +46,7 @@ Comet   | One slow shot with a very large blast
 
 The hammer waits on the back of Tock, and three presses in a row make a combo: a swing, a blow from above, and a turn that hits everybody around.
 In the air, the same button makes Tock turn over and slam the ground.
-A shot finds the nearest enemy by itself.
+A shot finds the nearest enemy by itself, and a mark shows it while Tock fires.
 A barrel explodes at the first hit, and hurts everybody near it, Tock too: it is safer to shoot it from far away.
 While the aim button is held, it goes where the cross is, and the player chooses the target.
 
@@ -59,7 +60,7 @@ W, A, S, D          | Left stick           | Run
 Mouse, left, right  | Right stick          | Turn the camera
 Space               | A                    | Jump, jump again in the air, then hold it to glide
 Shift               | B                    | Dash, which passes through the shots
-E                   | X                    | Strike with the hammer, or open the stall
+E                   | X                    | Strike with the hammer, open the stall or take the ship
 Left click, F       | Right trigger        | Fire, also while it is held
 Right click, C      | Left trigger         | Aim freely with the cross
 Tab, held           | Y, held              | Choose a weapon, while the time almost stops
