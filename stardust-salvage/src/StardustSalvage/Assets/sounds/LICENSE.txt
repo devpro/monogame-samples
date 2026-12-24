@@ -1,0 +1,3 @@
+Sounds made by Kenney, https://kenney.nl, converted from OGG to WAV
+Sources: https://github.com/KenneyNL/Starter-Kit-3D-Platformer and https://github.com/KenneyNL/Starter-Kit-FPS
+License: CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/

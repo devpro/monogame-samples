@@ -1,0 +1,620 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using SampleKit;
+
+namespace StardustSalvage;
+
+/// <summary>
+/// Draws the world. What never moves is colored once, with its light and its shadows, and kept on the video card.
+/// </summary>
+public sealed class ZoneView : IDisposable
+{
+    private const float Cell = 1.5f;
+
+    private readonly Zone _zone;
+    private readonly ColorMesh _ground;
+    private readonly ColorMesh _sky;
+    private readonly Vector3 _toSun;
+    private readonly Vector3 _ambient;
+
+    public ZoneView(GraphicsDevice device, Zone zone, bool hasWorkshop)
+    {
+        _zone = zone;
+        _toSun = -Vector3.Normalize(zone.Look.SunWay);
+        // stands in for the light that the sky and the ground send back
+        _ambient = zone.Look.Ambient * 0.92f;
+        _ground = new ColorMesh(device);
+        _sky = new ColorMesh(device);
+        BuildSky();
+        BuildGround();
+        foreach (var block in zone.Blocks.Where(block => block.Gate is null))
+        {
+            BuildBlock(block);
+        }
+
+        foreach (var (place, size, kind) in zone.Sights)
+        {
+            BuildTower(place, size, kind);
+        }
+
+        foreach (var rail in zone.Rails)
+        {
+            BuildRail(rail);
+        }
+
+        BuildPlants(hasWorkshop);
+        _ground.Close();
+        _sky.Close();
+        _ground.SetFog(zone.Look.Horizon, zone.Look.FogStart, zone.Look.FogEnd);
+    }
+
+    public void DrawSky(Matrix view, Matrix projection, Vector3 camera)
+    {
+        _sky.Draw(Matrix.CreateTranslation(camera), view, projection, DepthStencilState.None);
+    }
+
+    public void DrawGround(Matrix view, Matrix projection)
+    {
+        _ground.Draw(Matrix.Identity, view, projection, DepthStencilState.Default);
+    }
+
+    /// <summary>
+    /// Draws the platforms that move and the pillars of a fight.
+    /// </summary>
+    public void DrawMovers(Shapes shapes, float time, Boss? boss)
+    {
+        foreach (var mover in _zone.Movers)
+        {
+            var box = mover.GetBox(time);
+            var center = (box.Min + box.Max) / 2;
+            var size = box.Max - box.Min;
+            shapes.Box(center, size, new Color(110, 112, 136));
+            shapes.Box(center + new Vector3(0, size.Y / 2, 0), new Vector3(size.X * 0.86f, 0.06f, size.Z * 0.86f), new Color(136, 136, 156));
+            foreach (var side in new[] { -1, 1 })
+            {
+                shapes.Box(center + new Vector3(side * size.X / 2, 0.1f, 0), new Vector3(0.12f, 0.3f, size.Z), _zone.Look.Accent);
+                shapes.Box(center + new Vector3(0, 0.1f, side * size.Z / 2), new Vector3(size.X, 0.3f, 0.12f), _zone.Look.Accent);
+            }
+
+            shapes.Pyramid(Matrix.CreateScale(1, -1, 1) * Matrix.CreateTranslation(center - new Vector3(0, size.Y / 2, 0)), new Vector3(size.X * 0.7f, 1.3f, size.Z * 0.7f), new Color(74, 74, 98));
+        }
+
+        if (boss is SandShark shark)
+        {
+            foreach (var pillar in shark.Pillars.Where(pillar => pillar.IsUp))
+            {
+                var place = pillar.Place;
+                shapes.Box(place + new Vector3(0, 1.9f, 0), new Vector3(2.7f, 4.4f, 2.7f), new Color(158, 116, 94));
+                shapes.Box(place + new Vector3(0, 4.2f, 0), new Vector3(3.2f, 0.6f, 3.2f), new Color(178, 136, 108));
+                shapes.Box(place + new Vector3(0, 0.3f, 0), new Vector3(3.3f, 0.8f, 3.3f), new Color(140, 100, 84));
+                shapes.Box(place + new Vector3(0, 2.6f, 0), new Vector3(2.8f, 0.25f, 2.8f), _zone.Look.Accent);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Draws the gates that are closed, as a calm curtain of light.
+    /// </summary>
+    public void DrawGates(Shapes shapes, float time)
+    {
+        foreach (var block in _zone.Blocks.Where(block => block.Gate is not null && !_zone.OpenGates.Contains(block.Gate)))
+        {
+            var (min, max) = (block.Box.Min, block.Box.Max);
+            var z = (min.Z + max.Z) / 2;
+            const int lines = 9;
+            for (var i = 0; i < lines; i++)
+            {
+                var low = MathHelper.Lerp(min.Y, max.Y, i / (float)lines);
+                var high = MathHelper.Lerp(min.Y, max.Y, (i + 1) / (float)lines);
+                var strength = 0.3f + (0.08f * MathF.Sin((time * 0.9f) + (i * 0.8f)));
+                var color = block.Color * (strength * (1 - (i / (float)lines * 0.75f)));
+                shapes.Quad(new Vector3(min.X, low, z), new Vector3(max.X, low, z), new Vector3(max.X, high, z), new Vector3(min.X, high, z), color);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Draws the sea of clouds under the worlds in the air.
+    /// </summary>
+    public void DrawClouds(Shapes shapes, Vector3 camera, float time)
+    {
+        if (!_zone.Look.HasClouds)
+        {
+            return;
+        }
+
+        const float cell = 34;
+        var color = Color.Lerp(_zone.Look.Horizon, _zone.Look.Zenith, 0.15f);
+        var first = new Point((int)MathF.Floor(camera.X / cell), (int)MathF.Floor(camera.Z / cell));
+        for (var x = first.X - 6; x <= first.X + 6; x++)
+        {
+            for (var z = first.Y - 6; z <= first.Y + 6; z++)
+            {
+                var noise = MathF.Sin((x * 12.9f) + (z * 78.2f)) * 43758.5f;
+                noise -= MathF.Floor(noise);
+                var place = new Vector3((x + noise) * cell, camera.Y - 40 - (noise * 9), ((z + (noise * 0.7f)) * cell) + (MathF.Sin((time * 0.05f) + (noise * 9)) * 5));
+                var away = 1 - MathHelper.Clamp(new Vector2(place.X - camera.X, place.Z - camera.Z).Length() / (cell * 6), 0, 1);
+                shapes.Disc(place, 27 + (noise * 16), color * (0.42f * away), Color.Transparent);
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        _ground.Dispose();
+        _sky.Dispose();
+    }
+
+    private static float Noise(float x, float z)
+    {
+        return (MathF.Sin((x * 1.7f) + (z * 0.9f)) + MathF.Sin((x * 0.43f) - (z * 1.31f)) + MathF.Sin((x * 0.13f) + (z * 0.17f))) / 3;
+    }
+
+    private void BuildSky()
+    {
+        const int sides = 40;
+        const int rings = 12;
+        var look = _zone.Look;
+        for (var ring = -3; ring < rings; ring++)
+        {
+            for (var side = 0; side < sides; side++)
+            {
+                var (a, b, c, d) = (GetPoint(side, ring), GetPoint(side + 1, ring), GetPoint(side + 1, ring + 1), GetPoint(side, ring + 1));
+                _sky.Add(a, GetColor(ring), b, GetColor(ring), c, GetColor(ring + 1));
+                _sky.Add(a, GetColor(ring), c, GetColor(ring + 1), d, GetColor(ring + 1));
+            }
+        }
+
+        var random = new Random(4);
+        if (look.HasStars)
+        {
+            for (var i = 0; i < 420; i++)
+            {
+                var height = 0.12f + (0.88f * random.NextSingle());
+                var angle = random.NextSingle() * MathHelper.TwoPi;
+                var flat = MathF.Sqrt(1 - (height * height));
+                AddDisc(new Vector3(MathF.Cos(angle) * flat, height, MathF.Sin(angle) * flat), 0.0016f + (0.0022f * random.NextSingle()), Color.Lerp(GetColor((int)(height * rings)), new Color(226, 222, 236), 0.25f + (0.55f * random.NextSingle())), null, 4);
+            }
+        }
+
+        // shows the sun, a large planet and its moon
+        AddDisc(_toSun, 0.14f, Color.Lerp(look.Horizon, new Color(244, 214, 172), 0.45f), look.Horizon, 32);
+        AddDisc(_toSun, 0.05f, new Color(244, 222, 188), null, 32);
+        var planet = Vector3.Normalize(new Vector3(-0.62f, 0.4f, -0.9f));
+        AddPlanet(planet, 0.2f, Color.Lerp(look.Accent, look.Zenith, 0.45f), true);
+        AddPlanet(Vector3.Normalize(new Vector3(0.75f, 0.5f, -0.65f)), 0.055f, Color.Lerp(look.Horizon, look.Zenith, 0.35f), false);
+
+        Vector3 GetPoint(int side, int ring)
+        {
+            var angle = side * MathHelper.TwoPi / sides;
+            var height = ring * MathHelper.PiOver2 / rings;
+            return new Vector3(MathF.Cos(angle) * MathF.Cos(height), MathF.Sin(height), MathF.Sin(angle) * MathF.Cos(height)) * 10;
+        }
+
+        Color GetColor(int ring)
+        {
+            return Color.Lerp(look.Horizon, look.Zenith, MathF.Pow(MathHelper.Clamp(ring / (float)rings, 0, 1), 0.6f));
+        }
+    }
+
+    private void AddDisc(Vector3 way, float size, Color color, Color? border, int sides)
+    {
+        var right = Vector3.Normalize(Vector3.Cross(way, Vector3.Up));
+        var up = Vector3.Cross(right, way);
+        for (var i = 0; i < sides; i++)
+        {
+            _sky.Add(way * 10, color, GetPoint(i), border ?? color, GetPoint(i + 1), border ?? color);
+        }
+
+        Vector3 GetPoint(int index)
+        {
+            var angle = index * MathHelper.TwoPi / sides;
+            return (way + (((right * MathF.Cos(angle)) + (up * MathF.Sin(angle))) * size)) * 10;
+        }
+    }
+
+    private void AddPlanet(Vector3 way, float size, Color color, bool hasRing)
+    {
+        var right = Vector3.Normalize(Vector3.Cross(way, Vector3.Up));
+        var up = Vector3.Cross(right, way);
+        var light = new Vector2(Vector3.Dot(_toSun, right), Vector3.Dot(_toSun, up));
+        light = light == Vector2.Zero ? Vector2.UnitY : Vector2.Normalize(light);
+        const int count = 26;
+        for (var y = -count; y < count; y++)
+        {
+            for (var x = -count; x < count; x++)
+            {
+                var (a, b, c, d) = (new Vector2(x, y) / count, new Vector2(x + 1, y) / count, new Vector2(x + 1, y + 1) / count, new Vector2(x, y + 1) / count);
+                if (((a + c) / 2).Length() < 0.985f)
+                {
+                    _sky.Add(Place(a), GetColor(a), Place(b), GetColor(b), Place(c), GetColor(c));
+                    _sky.Add(Place(a), GetColor(a), Place(c), GetColor(c), Place(d), GetColor(d));
+                }
+            }
+        }
+
+        if (!hasRing)
+        {
+            return;
+        }
+
+        var ring = Color.Lerp(color, _zone.Look.Horizon, 0.5f);
+        for (var i = 0; i < 72; i++)
+        {
+            // leaves out the part of the ring that is behind the planet
+            var (from, to) = (GetRing(i, 1.35f), GetRing(i + 1, 1.35f));
+            var (farFrom, farTo) = (GetRing(i, 1.85f), GetRing(i + 1, 1.85f));
+            if (i is > 36 and < 72 && (from.Length() < 1 || to.Length() < 1))
+            {
+                continue;
+            }
+
+            _sky.Add(Place(from), ring, Place(to), ring, Place(farTo), color);
+            _sky.Add(Place(from), ring, Place(farTo), color, Place(farFrom), color);
+        }
+
+        static Vector2 GetRing(int index, float length)
+        {
+            var angle = -index * MathHelper.TwoPi / 72;
+            var point = new Vector2(MathF.Cos(angle) * length, MathF.Sin(angle) * length * 0.26f);
+            return Vector2.Transform(point, Matrix.CreateRotationZ(0.35f));
+        }
+
+        Vector3 Place(Vector2 point)
+        {
+            // rounds the edge of the squares
+            var length = point.Length();
+            point = length is > 0.94f and < 1.1f ? point / length : point;
+            return (way + (((right * point.X) + (up * point.Y)) * size)) * 10;
+        }
+
+        Color GetColor(Vector2 point)
+        {
+            var height = MathF.Sqrt(MathF.Max(0, 1 - point.LengthSquared()));
+            var shade = MathHelper.Clamp((Vector2.Dot(point, light) * 0.75f) + (height * 0.5f) + 0.15f, 0.06f, 1);
+            var bands = 1 + (0.1f * MathF.Sin((point.Y * 15) + (1.4f * MathF.Sin(point.X * 3))));
+            return Color.Lerp(_zone.Look.Zenith, new Color(color.ToVector3() * bands), shade);
+        }
+    }
+
+    private void BuildGround()
+    {
+        if (_zone.Ground is null)
+        {
+            return;
+        }
+
+        var (min, max) = _zone.Extent;
+        var (width, depth) = ((int)((max.X - min.X) / Cell), (int)((max.Y - min.Y) / Cell));
+        var points = new Vector3[width + 1, depth + 1];
+        var colors = new Color[width + 1, depth + 1];
+        Parallel.For(0, width + 1, x =>
+        {
+            for (var z = 0; z <= depth; z++)
+            {
+                var place = new Vector2(min.X + (x * Cell), min.Y + (z * Cell));
+                points[x, z] = new Vector3(place.X, _zone.GetGround(place.X, place.Y), place.Y);
+                if (!float.IsInfinity(points[x, z].Y))
+                {
+                    colors[x, z] = GetGroundColor(points[x, z]);
+                }
+            }
+        });
+        for (var x = 0; x < width; x++)
+        {
+            for (var z = 0; z < depth; z++)
+            {
+                Vector3[] corners = [points[x, z], points[x + 1, z], points[x + 1, z + 1], points[x, z + 1]];
+                Color[] tints = [colors[x, z], colors[x + 1, z], colors[x + 1, z + 1], colors[x, z + 1]];
+                var there = corners.Count(corner => !float.IsInfinity(corner.Y));
+                if (there == 4)
+                {
+                    _ground.Add(corners[0], tints[0], corners[1], tints[1], corners[2], tints[2]);
+                    _ground.Add(corners[0], tints[0], corners[2], tints[2], corners[3], tints[3]);
+                }
+                else if (there > 0)
+                {
+                    BuildEdge(corners, tints);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Lets the border of an island go down to a point under it.
+    /// </summary>
+    private void BuildEdge(Vector3[] corners, Color[] tints)
+    {
+        var middle = (corners[0] + corners[2]) / 2;
+        for (var i = 0; i < 4; i++)
+        {
+            if (float.IsInfinity(corners[i].Y))
+            {
+                var inside = new Vector2(corners[i].X, corners[i].Z) * 0.965f;
+                corners[i] = new Vector3(inside.X, -1.6f + Noise(corners[i].X, corners[i].Z), inside.Y);
+                tints[i] = new Color(_zone.Look.Slope.ToVector3() * 0.6f);
+            }
+        }
+
+        _ground.Add(corners[0], tints[0], corners[1], tints[1], corners[2], tints[2]);
+        _ground.Add(corners[0], tints[0], corners[2], tints[2], corners[3], tints[3]);
+        // hangs the rocks of the underside from the border
+        var flat = new Vector3(middle.X, 0, middle.Z) * 0.95f;
+        var side = Vector3.Normalize(new Vector3(-flat.Z, 0, flat.X)) * 2.4f;
+        var tip = (flat * 0.55f) + new Vector3(0, -17 - (5 * Noise(middle.X * 2, middle.Z)), 0);
+        var (top, dark) = (new Color(_zone.Look.Slope.ToVector3() * (0.5f + (0.1f * Noise(middle.Z, middle.X)))), new Color(_zone.Look.Slope.ToVector3() * 0.22f));
+        _ground.Add(flat + side + new Vector3(0, -0.8f, 0), top, flat - side + new Vector3(0, -0.8f, 0), top, tip, dark);
+    }
+
+    private Color GetGroundColor(Vector3 point)
+    {
+        const float step = 0.6f;
+        var x = Get(point.X + step, point.Z) - Get(point.X - step, point.Z);
+        var z = Get(point.X, point.Z + step) - Get(point.X, point.Z - step);
+        var normal = Vector3.Normalize(new Vector3(-x, 2 * step, -z));
+        var look = _zone.Look;
+        var steep = MathHelper.SmoothStep(0, 1, MathHelper.Clamp((0.86f - normal.Y) / 0.3f, 0, 1));
+        var color = Vector3.Lerp(look.Ground.ToVector3(), look.Slope.ToVector3(), steep);
+        // draws the layers of the rock on a cliff, and spots on the flat ground
+        color *= 1 + (steep * 0.13f * MathF.Sin(point.Y * 2.1f)) + ((1 - steep) * 0.09f * Noise(point.X * 0.5f, point.Z * 0.5f));
+        return Light(color, point, normal);
+
+        float Get(float px, float pz)
+        {
+            var height = _zone.GetGround(px, pz);
+            return float.IsInfinity(height) ? point.Y : height;
+        }
+    }
+
+    private Color Light(Vector3 color, Vector3 point, Vector3 normal)
+    {
+        var sun = MathF.Max(0, Vector3.Dot(normal, _toSun));
+        if (sun > 0 && _zone.GetFreeWay(point + (normal * 0.12f), _toSun, 34) < 33.9f)
+        {
+            sun *= 0.12f;
+        }
+
+        // darkens the ground near the foot of a block, where less light arrives
+        var near = 1f;
+        foreach (var block in _zone.Blocks)
+        {
+            if (block.Gate is not null || point.Y >= block.Box.Max.Y - 0.1f || point.Y < block.Box.Min.Y - 1)
+            {
+                continue;
+            }
+
+            var closest = Vector3.Clamp(point, block.Box.Min, block.Box.Max);
+            near = MathF.Min(near, 0.62f + (0.38f * MathF.Min(1, Vector3.Distance(closest, point) / 1.8f)));
+        }
+
+        var light = (_ambient * near * (0.8f + (0.2f * normal.Y))) + (_zone.Look.Sun * (sun * 1.25f));
+        return new Color(Vector3.Clamp(color * light * 1.12f, Vector3.Zero, Vector3.One));
+    }
+
+    private void BuildBlock(Block block)
+    {
+        var (min, max) = (block.Box.Min, block.Box.Max);
+        var size = max - min;
+        var color = block.Color.ToVector3();
+        var isRock = block.Stuff == Stuff.Rock;
+        var count = new Point(Math.Max(1, (int)(size.X / 1.6f)), Math.Max(1, (int)(size.Z / 1.6f)));
+        for (var x = 0; x < count.X; x++)
+        {
+            for (var z = 0; z < count.Y; z++)
+            {
+                // sets large plates apart by their shade
+                var plate = isRock ? 1 + (0.08f * Noise(min.X + x, min.Z + z)) : 1 + ((((x / 2) + (z / 2)) % 2 == 0 ? 0.035f : -0.035f) + (0.02f * Noise(x * 3, z * 5)));
+                AddFace(GetTop(x, z), GetTop(x + 1, z), GetTop(x + 1, z + 1), GetTop(x, z + 1), Vector3.Up, color * 1.12f * plate, color * 1.12f * plate);
+            }
+        }
+
+        // makes the foot of a rock wider than its top, but keeps the top where the hero walks
+        var wide = isRock ? 0.16f : 0;
+        foreach (var normal in new[] { Vector3.Left, Vector3.Right, Vector3.Forward, Vector3.Backward })
+        {
+            var side = new Vector3(-normal.Z, 0, normal.X);
+            var width = MathF.Abs(Vector3.Dot(size, side));
+            var center = new Vector3((min.X + max.X) / 2, 0, (min.Z + max.Z) / 2) + (normal * MathF.Abs(Vector3.Dot(size, normal)) / 2);
+            var columns = Math.Max(1, (int)(width / 2.2f));
+            var rows = Math.Max(1, (int)MathF.Ceiling(size.Y / 1.5f));
+            for (var column = 0; column < columns; column++)
+            {
+                for (var row = 0; row < rows; row++)
+                {
+                    var band = isRock ? 1 + (0.12f * MathF.Sin((max.Y - (row * 1.5f)) * 1.9f)) : 0.9f - (0.05f * ((column + row) % 2));
+                    var (dark, darker) = (1 - (0.35f * row / rows), 1 - (0.35f * (row + 1) / rows));
+                    AddFace(GetSide(column, row), GetSide(column + 1, row), GetSide(column + 1, row + 1), GetSide(column, row + 1), normal, color * band * dark, color * band * darker);
+                }
+            }
+
+            Vector3 GetSide(int column, int row)
+            {
+                var down = row / (float)rows;
+                var spread = isRock && row > 0 ? wide * size.Y * 0.35f * down * (1 + (0.7f * Noise((column * 2) + min.X, row + min.Z))) : 0;
+                var along = ((column / (float)columns) - 0.5f) * (width + (2 * spread));
+                return center + (side * along) + (normal * spread) + new Vector3(0, max.Y - (down * size.Y), 0);
+            }
+
+            if (!isRock)
+            {
+                // runs a colored strip along the edge, so that the end of a deck is easy to see
+                var strip = block.Stuff == Stuff.Deck ? _zone.Look.Accent.ToVector3() * 0.85f : color * 1.25f;
+                var (low, high) = (new Vector3(0, max.Y - 0.32f, 0) + (normal * 0.07f), new Vector3(0, max.Y - 0.06f, 0) + (normal * 0.07f));
+                AddFace(center + (side * width / 2) + high, center - (side * width / 2) + high, center - (side * width / 2) + low, center + (side * width / 2) + low, normal, strip, strip * 0.8f);
+            }
+        }
+
+        if (_zone.Ground is null && block.Stuff == Stuff.Deck)
+        {
+            BuildHull(min, max, color * 0.55f);
+        }
+
+        Vector3 GetTop(int x, int z)
+        {
+            return new Vector3(MathHelper.Lerp(min.X, max.X, x / (float)count.X), max.Y, MathHelper.Lerp(min.Z, max.Z, z / (float)count.Y));
+        }
+    }
+
+    /// <summary>
+    /// Draws the body under a deck that floats.
+    /// </summary>
+    private void BuildHull(Vector3 min, Vector3 max, Vector3 color)
+    {
+        var center = (min + max) / 2;
+        var depth = MathF.Min(max.X - min.X, max.Z - min.Z) * 0.32f;
+        Vector3[] top = [min, new(max.X, min.Y, min.Z), new(max.X, min.Y, max.Z), new(min.X, min.Y, max.Z)];
+        Vector3[] low = [.. top.Select(corner => new Vector3(MathHelper.Lerp(center.X, corner.X, 0.5f), min.Y - depth, MathHelper.Lerp(center.Z, corner.Z, 0.5f)))];
+        var tip = new Vector3(center.X, min.Y - (depth * 1.9f), center.Z);
+        for (var i = 0; i < 4; i++)
+        {
+            var next = (i + 1) % 4;
+            var normal = Vector3.Normalize(((top[i] + top[next]) / 2) - center - new Vector3(0, 1, 0));
+            var (light, dark) = (new Color(color * _ambient), new Color(color * _ambient * 0.5f));
+            _ground.Add(top[i], light, top[next], light, low[next], dark);
+            _ground.Add(top[i], light, low[next], dark, low[i], dark);
+            _ground.Add(low[i], dark, low[next], dark, tip, new Color(_zone.Look.Accent.ToVector3() * (0.5f + (0.1f * normal.X))));
+        }
+    }
+
+    private void AddFace(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal, Vector3 high, Vector3 low)
+    {
+        var (first, second, third, fourth) = (Light(high, a, normal), Light(high, b, normal), Light(low, c, normal), Light(low, d, normal));
+        _ground.Add(a, first, b, second, c, third);
+        _ground.Add(a, first, c, third, d, fourth);
+    }
+
+    private void AddBox(Vector3 foot, Vector3 size, Vector3 color, Vector3 topColor)
+    {
+        var (min, max) = (foot - new Vector3(size.X / 2, 0, size.Z / 2), foot + new Vector3(size.X / 2, size.Y, size.Z / 2));
+        Vector3[] corners = [new(min.X, 0, min.Z), new(max.X, 0, min.Z), new(max.X, 0, max.Z), new(min.X, 0, max.Z)];
+        Vector3[] normals = [Vector3.Forward, Vector3.Right, Vector3.Backward, Vector3.Left];
+        var (low, high) = (new Vector3(0, min.Y, 0), new Vector3(0, max.Y, 0));
+        for (var i = 0; i < 4; i++)
+        {
+            var (a, b) = (corners[i], corners[(i + 1) % 4]);
+            var light = _ambient + (_zone.Look.Sun * MathF.Max(0, Vector3.Dot(normals[i], _toSun)));
+            var (bright, dark) = (new Color(topColor * light), new Color(color * light));
+            _ground.Add(a + high, bright, b + high, bright, b + low, dark);
+            _ground.Add(a + high, bright, b + low, dark, a + low, dark);
+        }
+
+        var top = new Color(topColor * (_ambient + (_zone.Look.Sun * MathF.Max(0, _toSun.Y))));
+        _ground.Add(corners[0] + high, corners[1] + high, corners[2] + high, top);
+        _ground.Add(corners[0] + high, corners[2] + high, corners[3] + high, top);
+    }
+
+    /// <summary>
+    /// Builds a tower of the city, or a chimney of the factory, far from the way.
+    /// </summary>
+    private void BuildTower(Vector3 place, float size, int kind)
+    {
+        var random = new Random((int)(place.X * 100) + (int)place.Z);
+        var wide = 9 + (random.NextSingle() * 9);
+        var look = _zone.Look;
+        var wall = Vector3.Lerp(look.Zenith.ToVector3(), new Vector3(0.62f, 0.58f, 0.7f), kind == 2 ? 0.6f : 0.25f);
+        var foot = place;
+        var parts = 3 + random.Next(2);
+        for (var i = 0; i < parts; i++)
+        {
+            var height = size / parts;
+            AddBox(foot, new Vector3(wide, height, wide), wall * (0.55f + (0.2f * i / parts)), wall);
+            // lights a few rows of windows
+            for (var row = 1; row < height / 3.2f; row++)
+            {
+                if (random.NextSingle() < 0.45f)
+                {
+                    var toWay = place.X > 0 ? -1 : 1;
+                    var x = foot.X + (toWay * ((wide / 2) + 0.1f));
+                    var (from, to) = (foot.Z - (wide * 0.38f), foot.Z - (wide * 0.38f) + (wide * 0.76f * (0.3f + (0.7f * random.NextSingle()))));
+                    var y = foot.Y + (row * 3.2f);
+                    var glow = new Color(Vector3.Lerp(look.Accent.ToVector3(), look.Horizon.ToVector3(), 0.3f) * 0.85f);
+                    _ground.Add(new(x, y, from), new(x, y, to), new(x, y + 0.9f, to), glow);
+                    _ground.Add(new(x, y, from), new(x, y + 0.9f, to), new(x, y + 0.9f, from), glow);
+                }
+            }
+
+            foot.Y += height;
+            wide *= 0.68f;
+        }
+    }
+
+    private void BuildRail(Rail rail)
+    {
+        var color = _zone.Look.Accent.ToVector3();
+        for (var i = 0; i + 2 < rail.Points.Count; i += 2)
+        {
+            var (from, to) = (rail.Points[i], rail.Points[i + 2]);
+            var side = Vector3.Normalize(Vector3.Cross(to - from, Vector3.Up)) * 0.13f;
+            var down = new Vector3(0, -0.26f, 0);
+            var (top, wall) = (new Color(color * 0.95f), new Color(color * 0.55f));
+            AddQuad(from - side, from + side, to + side, to - side, top);
+            AddQuad(from + side, from + side + down, to + side + down, to + side, wall);
+            AddQuad(from - side, from - side + down, to - side + down, to - side, wall);
+            if (i % 16 == 0)
+            {
+                // holds the rail with a small motor
+                AddBox(from + new Vector3(0, -1.1f, 0), new Vector3(0.8f, 0.8f, 0.8f), new Vector3(0.24f, 0.24f, 0.34f), new Vector3(0.38f, 0.38f, 0.48f));
+            }
+        }
+
+        void AddQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color tint)
+        {
+            _ground.Add(a, b, c, tint);
+            _ground.Add(a, c, d, tint);
+        }
+    }
+
+    private void BuildPlants(bool hasWorkshop)
+    {
+        if (_zone.Ground is null)
+        {
+            return;
+        }
+
+        var random = new Random(9);
+        var (min, max) = _zone.Extent;
+        for (var i = 0; i < (hasWorkshop ? 520 : 900); i++)
+        {
+            var place = _zone.Drop(MathHelper.Lerp(min.X, max.X, random.NextSingle()), MathHelper.Lerp(min.Y, max.Y, random.NextSingle()));
+            var isFree = !float.IsInfinity(place.Y) && place.Y < 5 && !_zone.IsTooSteep(place, Vector3.Right, 0.7f) && !_zone.IsTooSteep(place, Vector3.Forward, 0.7f)
+                && Vector3.Distance(place, _zone.Arena) > _zone.ArenaRadius && !_zone.Blocks.Exists(block => Vector3.Distance(Vector3.Clamp(place, block.Box.Min, block.Box.Max), place) < 0.6f);
+            if (!isFree)
+            {
+                continue;
+            }
+
+            var size = 0.5f + random.NextSingle();
+            if (i % 9 == 0)
+            {
+                // grows a few crystals, which have the color of the world
+                AddSpike(place, new Vector3(0.28f, 1.3f * size, 0.28f), _zone.Look.Accent.ToVector3() * 0.75f, (random.NextSingle() - 0.5f) * 0.6f);
+                AddSpike(place + new Vector3(0.3f, 0, 0.1f), new Vector3(0.2f, 0.8f * size, 0.2f), _zone.Look.Accent.ToVector3() * 0.6f, 0.4f);
+                continue;
+            }
+
+            for (var blade = 0; blade < 4; blade++)
+            {
+                var angle = random.NextSingle() * MathHelper.TwoPi;
+                var foot = place + new Vector3(MathF.Cos(angle) * 0.2f, -0.05f, MathF.Sin(angle) * 0.2f);
+                AddSpike(foot, new Vector3(0.09f, 0.55f * size, 0.09f), Vector3.Lerp(_zone.Look.Ground.ToVector3(), _zone.Look.Slope.ToVector3(), 0.5f + (0.4f * random.NextSingle())), (random.NextSingle() - 0.5f) * 0.9f);
+            }
+        }
+    }
+
+    private void AddSpike(Vector3 foot, Vector3 size, Vector3 color, float lean)
+    {
+        var top = foot + new Vector3(lean * size.Y, size.Y, lean * size.Y * 0.6f);
+        for (var i = 0; i < 4; i++)
+        {
+            var (a, b) = (GetCorner(i), GetCorner(i + 1));
+            var shade = 0.7f + (0.3f * MathF.Cos(i * MathHelper.PiOver2));
+            _ground.Add(a, new Color(color * _ambient * shade), b, new Color(color * _ambient * shade), top, new Color(color * 1.1f));
+        }
+
+        Vector3 GetCorner(int index)
+        {
+            var angle = index * MathHelper.PiOver2;
+            return foot + new Vector3(MathF.Cos(angle) * size.X, 0, MathF.Sin(angle) * size.Z);
+        }
+    }
+}

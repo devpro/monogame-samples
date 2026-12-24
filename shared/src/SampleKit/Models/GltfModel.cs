@@ -15,17 +15,22 @@ public sealed record ModelSkin(int[] Joints, Matrix[] InverseBinds);
 /// The triangles of one mesh that share a material. A part without a skin follows its node.
 /// </summary>
 public sealed record ModelPart(
-    string Name, int Node, ModelSkin? Skin, ModelVertex[] Vertices, ushort[] Indices, byte[]? Image, Vector3 Color, Vector3 Emissive);
+    string Name, int Node, ModelSkin? Skin, ModelVertex[] Vertices, ushort[] Indices, byte[]? Image, Vector3 Color, Vector3 Emissive,
+    string Material = "");
 
 /// <summary>
 /// Reads a glTF 2.0 file, without a graphics device.
-/// Covers what the models of the samples use: float attributes, indices up to 16 bits and linear animations.
+/// Covers what the models of the samples use: float attributes, parts up to 65536 vertices and linear animations.
 /// </summary>
 public sealed class GltfModel
 {
     private const uint BinaryMagic = 0x46546C67;
     private const int UnsignedByte = 5121;
     private const int UnsignedShort = 5123;
+    private const int UnsignedInt = 5125;
+    private const string OldMaterial = "KHR_materials_pbrSpecularGlossiness";
+
+    private static readonly JsonElement s_empty = JsonDocument.Parse("{}").RootElement;
 
     private readonly JsonElement _root;
     private readonly byte[][] _buffers;
@@ -150,6 +155,27 @@ public sealed class GltfModel
         }
     }
 
+    /// <summary>
+    /// Gives each vertex the direction of its triangle, as glTF asks for a file without normals.
+    /// </summary>
+    private static Vector3[] ComputeNormals(Vector3[] positions, ushort[] indices)
+    {
+        var normals = new Vector3[positions.Length];
+        for (var i = 0; i + 2 < indices.Length; i += 3)
+        {
+            var (a, b, c) = (positions[indices[i]], positions[indices[i + 1]], positions[indices[i + 2]]);
+            var normal = Vector3.Cross(b - a, c - a);
+            normals[indices[i]] = normals[indices[i + 1]] = normals[indices[i + 2]] = normal == Vector3.Zero ? Vector3.Up : Vector3.Normalize(normal);
+        }
+
+        return normals;
+    }
+
+    private static bool IsMove(JsonElement channel)
+    {
+        return channel.GetProperty("target").GetProperty("path").GetString() != "weights";
+    }
+
     private int CountParents(int node)
     {
         var count = 0;
@@ -213,7 +239,10 @@ public sealed class GltfModel
     {
         var attributes = primitive.GetProperty("attributes");
         var positions = Read<Vector3>(attributes.GetProperty("POSITION").GetInt32());
-        var normals = Read<Vector3>(attributes.GetProperty("NORMAL").GetInt32());
+        var indices = primitive.TryGetProperty("indices", out var accessor)
+            ? ReadIndices(accessor.GetInt32())
+            : [.. Enumerable.Range(0, positions.Length).Select(index => (ushort)index)];
+        var normals = attributes.TryGetProperty("NORMAL", out var normal) ? Read<Vector3>(normal.GetInt32()) : ComputeNormals(positions, indices);
         var coordinates = attributes.TryGetProperty("TEXCOORD_0", out var coordinate)
             ? Read<Vector2>(coordinate.GetInt32())
             : new Vector2[positions.Length];
@@ -227,18 +256,32 @@ public sealed class GltfModel
             vertices[i] = new ModelVertex(positions[i], normals[i], coordinates[i], joints?[i] ?? default, weights?[i] ?? Vector4.UnitX);
         }
 
-        var material = _root.GetProperty("materials")[primitive.GetProperty("material").GetInt32()];
-        var surface = material.GetProperty("pbrMetallicRoughness");
+        if (!primitive.TryGetProperty("material", out var materialIndex))
+        {
+            return new ModelPart(Nodes[node].Name, node, skin, vertices, indices, null, Vector3.One, Vector3.Zero);
+        }
+
+        var material = _root.GetProperty("materials")[materialIndex.GetInt32()];
+        // reads the older kind of material too, whose color has other names
+        var isOld = material.TryGetProperty("extensions", out var extensions) && extensions.TryGetProperty(OldMaterial, out _);
+        var surface = isOld ? extensions.GetProperty(OldMaterial) : material.TryGetProperty("pbrMetallicRoughness", out var plain) ? plain : s_empty;
         byte[]? image = null;
-        if (surface.TryGetProperty("baseColorTexture", out var texture))
+        if (surface.TryGetProperty(isOld ? "diffuseTexture" : "baseColorTexture", out var texture))
         {
             image = ReadImage(texture.GetProperty("index").GetInt32());
             MoveTexture(vertices, texture);
         }
+        else if (material.TryGetProperty("emissiveTexture", out var glow))
+        {
+            // shows a face that is only drawn with light, as on a screen
+            image = ReadImage(glow.GetProperty("index").GetInt32());
+            MoveTexture(vertices, glow);
+        }
 
         return new ModelPart(
-            Nodes[node].Name, node, skin, vertices, ReadIndices(primitive.GetProperty("indices").GetInt32()), image,
-            ReadColor(surface, "baseColorFactor", Vector3.One), ReadColor(material, "emissiveFactor", Vector3.Zero));
+            Nodes[node].Name, node, skin, vertices, indices, image,
+            ReadColor(surface, isOld ? "diffuseFactor" : "baseColorFactor", Vector3.One), ReadColor(material, "emissiveFactor", Vector3.Zero),
+            material.TryGetProperty("name", out var name) ? name.GetString()! : "");
     }
 
     private ModelSkin ReadSkin(int index)
@@ -254,7 +297,7 @@ public sealed class GltfModel
     {
         return GetComponentType(accessor) == UnsignedByte
             ? Read<Byte4>(accessor)
-            : throw new NotSupportedException("Joints must be stored as bytes");
+            : [.. Read<Short4>(accessor).Select(joint => new Byte4(joint.ToVector4()))];
     }
 
     private byte[] ReadImage(int texture)
@@ -278,7 +321,8 @@ public sealed class GltfModel
             var samplers = animation.GetProperty("samplers");
             return new ModelClip(name,
             [
-                .. animation.GetProperty("channels").EnumerateArray().Select(channel =>
+                // leaves out the shapes of a face, which are not drawn
+                .. animation.GetProperty("channels").EnumerateArray().Where(IsMove).Select(channel =>
                 {
                     var sampler = samplers[channel.GetProperty("sampler").GetInt32()];
                     var target = channel.GetProperty("target");
@@ -302,7 +346,8 @@ public sealed class GltfModel
         {
             UnsignedByte => [.. Read<byte>(accessor).Select(index => (ushort)index)],
             UnsignedShort => Read<ushort>(accessor),
-            _ => throw new NotSupportedException("Indices must be stored on 16 bits at most")
+            UnsignedInt => [.. Read<uint>(accessor).Select(index => checked((ushort)index))],
+            _ => throw new NotSupportedException("Indices must be whole numbers")
         };
     }
 

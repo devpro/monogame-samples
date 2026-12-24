@@ -1,0 +1,360 @@
+using Microsoft.Xna.Framework;
+
+namespace StardustSalvage;
+
+/// <summary>
+/// The orders for one step. The move is a direction on the ground, not longer than 1, and the look is where the player aims.
+/// </summary>
+public readonly record struct Orders(
+    Vector2 Move, bool IsJumpPressed = false, bool IsJumpHeld = false, bool IsDashPressed = false, bool IsStrikePressed = false,
+    bool IsFiring = false, bool IsAiming = false, Vector3 Look = default);
+
+/// <summary>
+/// Moves the hero: runs, jumps twice, glides, dashes, strikes and rides the rails.
+/// </summary>
+public sealed class Hero(Vector3 position)
+{
+    public const float HalfWidth = 0.4f;
+    public const float Height = 1.6f;
+    public const float Speed = 8.6f;
+    public const float RailSpeed = 17;
+    public const float StrikeTime = 0.42f;
+    public const float DashTime = 0.2f;
+
+    private const float RiseGravity = 30;
+    private const float FallGravity = 42;
+    private const float JumpSpeed = 11.8f;
+    private const float SecondJumpSpeed = 10.6f;
+    private const float GlideSpeed = 2.4f;
+    private const float MaxFallSpeed = 26;
+    private const float DashSpeed = 24;
+    private const float DashPause = 0.55f;
+    private const float RailReach = 1.8f;
+
+    // accepts a jump a little after an edge and a little before the ground, which feels fair to the player
+    private const float LateJumpTime = 0.11f;
+    private const float EarlyJumpTime = 0.13f;
+
+    // is steeper than the dunes and less steep than the cliffs
+    private const float SteepestSlope = 1.15f;
+
+    private Vector3 _velocity;
+    private Vector2 _dashWay;
+    private float _airTime;
+    private float _wishTime = float.MaxValue;
+    private float _dashPause;
+    private float _railPause;
+    private float _pushTime;
+    private bool _hasSecondJump = true;
+    private bool _isRising;
+
+    /// <summary>
+    /// Gets the middle of the feet.
+    /// </summary>
+    public Vector3 Position { get; private set; } = position;
+
+    public Vector3 Center => Position + new Vector3(0, Height / 2, 0);
+
+    public Vector3 Velocity => _velocity;
+
+    /// <summary>
+    /// Gets the direction of the hero. Zero looks at -Z, and a positive angle turns left.
+    /// </summary>
+    public float Heading { get; set; }
+
+    public Vector3 Facing => new(-MathF.Sin(Heading), 0, -MathF.Cos(Heading));
+
+    public bool IsGrounded { get; private set; } = true;
+
+    public bool IsGliding { get; private set; }
+
+    public float DashLeft { get; private set; }
+
+    public float StrikeLeft { get; private set; }
+
+    public Rail? Rail { get; private set; }
+
+    /// <summary>
+    /// Gets the distance from the start of the rail that the hero rides.
+    /// </summary>
+    public float RailPlace { get; private set; }
+
+    public bool HasJumped { get; private set; }
+
+    public bool HasDashed { get; private set; }
+
+    public bool HasStruck { get; private set; }
+
+    /// <summary>
+    /// Gets the speed of the fall that ended in the last step, or zero.
+    /// </summary>
+    public float LandingSpeed { get; private set; }
+
+    public void Place(Vector3 position, float heading)
+    {
+        (Position, Heading, _velocity, IsGrounded, IsGliding, _hasSecondJump) = (position, heading, Vector3.Zero, true, false, true);
+        (Rail, DashLeft, StrikeLeft, _pushTime) = (null, 0, 0, 0);
+    }
+
+    /// <summary>
+    /// Throws the hero, who cannot steer for a short time.
+    /// </summary>
+    public void Push(Vector3 velocity)
+    {
+        (_velocity, _pushTime, _isRising, IsGrounded, Rail) = (velocity, 0.2f, false, false, null);
+    }
+
+    /// <summary>
+    /// Moves the hero with the platform under the feet.
+    /// </summary>
+    public void Carry(Vector3 move)
+    {
+        Position += move;
+    }
+
+    public void Update(Orders orders, Zone zone, bool canRide, float elapsed)
+    {
+        (HasJumped, HasDashed, HasStruck, LandingSpeed) = (false, false, false, 0);
+        _wishTime = orders.IsJumpPressed ? 0 : MathF.Min(_wishTime + elapsed, 1);
+        _dashPause -= elapsed;
+        _railPause -= elapsed;
+        _pushTime -= elapsed;
+        StrikeLeft = MathF.Max(0, StrikeLeft - elapsed);
+        if (orders.IsStrikePressed && StrikeLeft <= 0)
+        {
+            (StrikeLeft, HasStruck) = (StrikeTime, true);
+        }
+
+        if (Rail is not null)
+        {
+            Ride(orders, elapsed);
+            return;
+        }
+
+        _airTime = IsGrounded ? 0 : _airTime + elapsed;
+        StartDash(orders);
+        if (_pushTime <= 0)
+        {
+            Run(orders, elapsed);
+        }
+
+        Jump(orders);
+
+        // averages the speed over the step, so that a jump is as high at any frame rate
+        var before = _velocity.Y;
+        // waits after a press, because the press may ask for a jump from the ground that is near
+        IsGliding = orders.IsJumpHeld && !IsGrounded && !_hasSecondJump && _velocity.Y < 0 && _wishTime > EarlyJumpTime;
+        _velocity.Y = MathF.Max(_velocity.Y - ((_velocity.Y > 0 ? RiseGravity : FallGravity) * elapsed), IsGliding ? -GlideSpeed : -MaxFallSpeed);
+        if (DashLeft > 0)
+        {
+            (_velocity.Y, before) = (0, 0);
+        }
+
+        DashLeft = MathF.Max(0, DashLeft - elapsed);
+        MoveAside(new Vector3(_velocity.X * elapsed, 0, 0), zone);
+        MoveAside(new Vector3(0, 0, _velocity.Z * elapsed), zone);
+        MoveUp((before + _velocity.Y) / 2 * elapsed, zone);
+        if (canRide && _railPause <= 0 && !IsGrounded && _velocity.Y <= 2)
+        {
+            FindRail(zone);
+        }
+    }
+
+    private static BoundingBox GetBounds(Vector3 position)
+    {
+        return new BoundingBox(position - new Vector3(HalfWidth, 0, HalfWidth), position + new Vector3(HalfWidth, Height, HalfWidth));
+    }
+
+    private static bool IsOver(BoundingBox a, BoundingBox b)
+    {
+        return a.Min.X < b.Max.X && a.Max.X > b.Min.X && a.Min.Z < b.Max.Z && a.Max.Z > b.Min.Z;
+    }
+
+    private void StartDash(Orders orders)
+    {
+        if (!orders.IsDashPressed || _dashPause > 0)
+        {
+            return;
+        }
+
+        _dashWay = orders.Move.LengthSquared() > 0.04f ? Vector2.Normalize(orders.Move) : new Vector2(Facing.X, Facing.Z);
+        (DashLeft, _dashPause, HasDashed, _pushTime) = (DashTime, DashTime + DashPause, true, 0);
+    }
+
+    private void Run(Orders orders, float elapsed)
+    {
+        var move = orders.Move;
+        if (move.LengthSquared() > 1)
+        {
+            move.Normalize();
+        }
+
+        if (DashLeft > 0)
+        {
+            (_velocity.X, _velocity.Z) = (_dashWay.X * DashSpeed, _dashWay.Y * DashSpeed);
+        }
+        else
+        {
+            var speed = Speed * (orders.IsAiming ? 0.72f : 1);
+            var answer = 1 - MathF.Exp(-(IsGliding || IsGrounded ? 14 : 7) * elapsed);
+            _velocity.X = MathHelper.Lerp(_velocity.X, move.X * speed, answer);
+            _velocity.Z = MathHelper.Lerp(_velocity.Z, move.Y * speed, answer);
+        }
+
+        // looks where the shots go, so that the hero can run aside while it fires
+        var isFacingLook = (orders.IsFiring || orders.IsAiming) && orders.Look != Vector3.Zero;
+        var way = isFacingLook ? new Vector2(orders.Look.X, orders.Look.Z) : move;
+        if (way.LengthSquared() > 0.01f)
+        {
+            Turn(way, isFacingLook ? 26 : 14, elapsed);
+        }
+    }
+
+    private void Turn(Vector2 way, float speed, float elapsed)
+    {
+        var turn = MathHelper.WrapAngle(MathF.Atan2(-way.X, -way.Y) - Heading);
+        Heading = MathHelper.WrapAngle(Heading + (turn * (1 - MathF.Exp(-speed * elapsed))));
+    }
+
+    private void Jump(Orders orders)
+    {
+        var canJump = IsGrounded || (_airTime < LateJumpTime && !_isRising);
+        if (canJump && _wishTime < EarlyJumpTime)
+        {
+            Leap(JumpSpeed);
+        }
+        else if (orders.IsJumpPressed && _hasSecondJump)
+        {
+            _hasSecondJump = false;
+            Leap(SecondJumpSpeed);
+        }
+        else if (_isRising && !orders.IsJumpHeld && _velocity.Y > 0)
+        {
+            // makes a short press a small jump
+            _velocity.Y *= 0.45f;
+            _isRising = false;
+        }
+    }
+
+    private void Leap(float speed)
+    {
+        _velocity.Y = speed;
+        (_isRising, HasJumped, IsGrounded, _wishTime, DashLeft) = (true, true, false, float.MaxValue, 0);
+    }
+
+    private void FindRail(Zone zone)
+    {
+        foreach (var rail in zone.Rails)
+        {
+            var (place, distance) = rail.FindNearest(Position);
+            // does not catch the last meters, because the hero would leave them at once
+            if (distance < RailReach && place < rail.Length - 3)
+            {
+                (Rail, RailPlace, _hasSecondJump, IsGliding, DashLeft) = (rail, place, true, false, 0);
+                LandingSpeed = 6;
+                return;
+            }
+        }
+    }
+
+    private void Ride(Orders orders, float elapsed)
+    {
+        var rail = Rail!;
+        RailPlace += RailSpeed * elapsed;
+        var way = rail.GetWay(RailPlace);
+        Position = rail.GetPoint(RailPlace);
+        _velocity = way * RailSpeed;
+        var look = (orders.IsFiring || orders.IsAiming) && orders.Look != Vector3.Zero ? new Vector2(orders.Look.X, orders.Look.Z) : new Vector2(way.X, way.Z);
+        Turn(look, 16, elapsed);
+        var isOver = RailPlace >= rail.Length;
+        if (!orders.IsJumpPressed && !isOver)
+        {
+            return;
+        }
+
+        (Rail, _railPause, IsGrounded, _isRising, _airTime) = (null, 0.45f, false, true, LateJumpTime);
+        _velocity = new Vector3(way.X * Speed * 1.3f, isOver ? 7 : JumpSpeed, way.Z * Speed * 1.3f);
+        HasJumped = !isOver;
+        // keeps the speed of the rail for the way through the air
+        _pushTime = isOver ? 0.35f : 0;
+        _wishTime = float.MaxValue;
+    }
+
+    private void MoveAside(Vector3 move, Zone zone)
+    {
+        var bounds = GetBounds(Position + move);
+        foreach (var solid in zone.Solids)
+        {
+            // ignores the ground under the feet, and the small steps
+            if (!IsOver(bounds, solid) || bounds.Min.Y >= solid.Max.Y - 0.35f || bounds.Max.Y <= solid.Min.Y || IsOver(GetBounds(Position), solid))
+            {
+                continue;
+            }
+
+            Stop(move);
+            return;
+        }
+
+        if (move != Vector3.Zero && zone.IsTooSteep(Position, Vector3.Normalize(move), SteepestSlope))
+        {
+            Stop(move);
+            return;
+        }
+
+        Position += move;
+    }
+
+    private void Stop(Vector3 move)
+    {
+        if (move.X != 0)
+        {
+            _velocity.X = 0;
+        }
+        else
+        {
+            _velocity.Z = 0;
+        }
+    }
+
+    private void MoveUp(float move, Zone zone)
+    {
+        var wasGrounded = IsGrounded;
+        var target = Position.Y + move;
+        IsGrounded = false;
+        var bounds = GetBounds(Position);
+        foreach (var solid in zone.Solids)
+        {
+            if (!IsOver(bounds, solid))
+            {
+                continue;
+            }
+
+            // looks at the whole way down, because a fast fall could pass through a thin platform
+            if (move <= 0 && Position.Y >= solid.Max.Y - 0.36f && target <= solid.Max.Y)
+            {
+                target = solid.Max.Y;
+                IsGrounded = true;
+            }
+            else if (move > 0 && Position.Y + Height <= solid.Min.Y + 0.05f && target + Height > solid.Min.Y)
+            {
+                target = MathF.Max(Position.Y, solid.Min.Y - Height);
+                _velocity.Y = 0;
+            }
+        }
+
+        // holds the feet on a slope that goes down, instead of a small fall at each step
+        var ground = zone.GetGround(Position.X, Position.Z);
+        if (target <= ground || (wasGrounded && !IsGrounded && move <= 0 && target - ground < 0.3f))
+        {
+            (target, IsGrounded) = (ground, true);
+        }
+
+        Position = new Vector3(Position.X, target, Position.Z);
+        if (IsGrounded)
+        {
+            LandingSpeed = wasGrounded ? 0 : MathF.Max(0, -_velocity.Y);
+            _velocity.Y = 0;
+            (_hasSecondJump, _isRising, IsGliding) = (true, false, false);
+        }
+    }
+}

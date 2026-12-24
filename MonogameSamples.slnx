@@ -47,6 +47,10 @@
     <Project Path="space-shooter/src/SpaceShooter/SpaceShooter.csproj" />
     <Project Path="space-shooter/test/SpaceShooter.UnitTests/SpaceShooter.UnitTests.csproj" />
   </Folder>
+  <Folder Name="/stardust-salvage/">
+    <Project Path="stardust-salvage/src/StardustSalvage/StardustSalvage.csproj" />
+    <Project Path="stardust-salvage/test/StardustSalvage.UnitTests/StardustSalvage.UnitTests.csproj" />
+  </Folder>
   <Folder Name="/tiny-civilization/">
     <Project Path="tiny-civilization/src/TinyCivilization/TinyCivilization.csproj" />
     <Project Path="tiny-civilization/test/TinyCivilization.UnitTests/TinyCivilization.UnitTests.csproj" />

@@ -16,6 +16,7 @@ Sample                                           | Game                         
 [Planet hopper](planet-hopper/README.md)         | Platform game over floating islands          | Third-person camera, jumps, glide, falling platforms
 [Quiet Vale](quiet-vale/README.md)               | Role-playing tale in five lands              | Open world, talks, slowed time, music made by the code
 [Space shooter](space-shooter/README.md)         | Waves of enemies                             | Collisions, particles, difficulty that rises
+[Stardust Salvage](stardust-salvage/README.md)   | Adventure of two robots in four worlds       | Weapons that grow, bosses, rails, layered music
 [Tiny civilization](tiny-civilization/README.md) | Cities, units and research against one rival | Generated map, mouse picking, computer player
 [War of Realms](war-of-realms/README.md)         | War of armies and heroes against a shadow    | Hexagons, turns with allies, computer players, saves
 [Dungeon Slime](dungeon-slime/README.md)         | The official 2D tutorial, in progress        | Project structure, content pipeline
@@ -33,6 +34,7 @@ dotnet run --project night-shift/src/NightShift
 dotnet run --project planet-hopper/src/PlanetHopper
 dotnet run --project quiet-vale/src/QuietVale
 dotnet run --project space-shooter/src/SpaceShooter
+dotnet run --project stardust-salvage/src/StardustSalvage
 dotnet run --project tiny-civilization/src/TinyCivilization
 dotnet run --project war-of-realms/src/WarOfRealms
 ```

@@ -39,6 +39,8 @@ public sealed class Animator
     /// </summary>
     public float Time => _clip.Duration == 0 ? 0 : _isLooping ? _time % _clip.Duration : MathF.Min(_time, _clip.Duration);
 
+    public string ClipName => _clip.Name;
+
     public bool IsFinished => !_isLooping && _time >= _clip.Duration;
 
     /// <summary>

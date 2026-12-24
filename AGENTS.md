@@ -13,6 +13,7 @@ Path                | Role
 `planet-hopper`     | Third-person platform game over floating islands
 `quiet-vale`        | Role-playing game: a valley, a snowy road, old galleries, a harbour in the rain, a sunny island, a companion, stones that give spells
 `space-shooter`     | Shooter with waves of enemies
+`stardust-salvage`  | Third-person adventure with a tale: six weapons that grow, a stall, three bosses, four worlds
 `tiny-civilization` | Turn-based strategy against one rival
 `war-of-realms`     | Turn-based war on hexagons, with allies and a group of heroes
 `shared`            | `SampleKit`: window, input, 3D shapes, animated models, text and screenshots, for every sample except `dungeon-slime`
@@ -90,8 +91,9 @@ Applies to Markdown, code comments, commit messages, command output, input descr
 - The samples on `SampleKit` need no content pipeline: they draw with `Shapes` and `Hud`,
   or with glTF models that `SampleKit.Models` reads at runtime.
 - A model goes in `<sample>/src/<Project>/Assets`, unchanged, next to the licence of its pack.
-  Only CC0 packs are used, and only the models that a sample draws are added.
-  The pack and its author are named in the `README.md` of the sample.
+  Its licence must allow free sharing without a sale, such as CC0, CC-BY, CC-BY-SA, CC-BY-NC or GPL.
+  A model without a known licence is not used, and only the models that a sample draws are added.
+  The model, its author and its licence are named in the `README.md` of the sample.
 - A package version is set in `Directory.Packages.props` only, never in a project file.
 - The samples run on Windows and Linux, with the `DesktopGL` platform of MonoGame.
 

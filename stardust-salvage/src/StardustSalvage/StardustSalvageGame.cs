@@ -1,0 +1,925 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+using SampleKit;
+
+namespace StardustSalvage;
+
+/// <summary>
+/// Reads the input, steps the mission and draws it, with the menu, the talks and the shop.
+/// </summary>
+public sealed class StardustSalvageGame : SampleGame
+{
+    private const float MouseTurn = 0.0026f;
+    private const float StickTurn = 3;
+    private const float TriggerLevel = 0.35f;
+    private const float FadeTime = 0.6f;
+    private const float FlightTime = 3.4f;
+    private const float LettersPerSecond = 55;
+
+    private readonly SaveFile _file;
+    private readonly bool _isScripted;
+    private readonly ChaseCamera _camera = new();
+
+    private Profile _profile;
+    private Mission _mission = null!;
+    private ZoneView _zone = null!;
+    private Cast _cast = null!;
+    private Effects _effects = null!;
+    private SalvageHud _hud = null!;
+    private SalvageSounds? _sounds;
+    private Screen _screen = Screen.Title;
+    private bool _isLoaded;
+    private float _time;
+    private float _sinceScreen;
+    private float _fade = 1;
+    private float _sinceGain = 9;
+    private float _noticeLeft;
+    private string _notice = "";
+    private Color _noticeColor;
+    private IReadOnlyList<Line> _talk = [];
+    private int _line;
+    private float _letters;
+    private Action? _afterTalk;
+    private int _choice;
+    private int _shopRow;
+    private int _shopColumn;
+    private WeaponKind _wheel;
+    private bool _isAiming;
+    private bool _isFiring;
+    private bool _wasTrigger;
+    private bool _isDancing;
+
+    public StardustSalvageGame(SampleOptions options)
+        : base("Stardust Salvage", options)
+    {
+        _isScripted = options.IsScripted;
+        // never touches the tale of the player when a script plays
+        _file = _isScripted ? new SaveFile(Path.Combine(Path.GetTempPath(), $"stardust-salvage-{Environment.ProcessId}.json")) : SaveFile.CreateDefault();
+        _profile = _isScripted ? CreateScriptProfile(options.Seed) : _file.Load();
+        LeavesOnEscape = false;
+        Input.Map(Buttons.A, Keys.Space);
+        Input.Map(Buttons.B, Keys.LeftShift);
+        Input.Map(Buttons.X, Keys.E);
+        Input.Map(Buttons.Y, Keys.Tab);
+        Input.Map(Buttons.LeftShoulder, Keys.Q);
+        Input.Map(Buttons.RightShoulder, Keys.R);
+    }
+
+    private enum Screen
+    {
+        Title,
+        Play,
+        Talk,
+        Shop,
+        Pause,
+        Flight,
+        Ending
+    }
+
+    private bool HasTale => _profile.Weapons.Count > 0 || _profile.Step > 0 || _profile.Chapter > 0;
+
+    private bool IsPad => Input.Device == InputDevice.GamePad;
+
+    private string[] Choices => _screen == Screen.Pause
+        ? ["Go on", "Back to the menu"]
+        : HasTale ? ["Go on", .. _profile.IsFinished ? new[] { "Choose a world" } : [], "New tale", "Quit"] : ["New tale", "Quit"];
+
+    protected override void LoadContent()
+    {
+        base.LoadContent();
+        _cast = new Cast(GraphicsDevice, Path.Combine(AppContext.BaseDirectory, "Assets"));
+        _effects = new Effects(Shapes);
+        _hud = new SalvageHud(Hud, GraphicsDevice);
+        if (!_isScripted)
+        {
+            _sounds = new SalvageSounds(Path.Combine(AppContext.BaseDirectory, "Assets", "sounds"));
+        }
+
+        StartMission();
+        _isLoaded = true;
+        ShowScreen(Screen.Title);
+    }
+
+    protected override void UnloadContent()
+    {
+        _zone.Dispose();
+        _cast.Dispose();
+        _hud.Dispose();
+        _sounds?.Dispose();
+        base.UnloadContent();
+    }
+
+    protected override void OnExiting(object sender, ExitingEventArgs args)
+    {
+        if (_isLoaded && HasTale)
+        {
+            Save();
+        }
+
+        base.OnExiting(sender, args);
+    }
+
+    protected override void Step(float elapsed)
+    {
+        _time += elapsed;
+        _sinceScreen += elapsed;
+        _sinceGain += elapsed;
+        _noticeLeft -= elapsed;
+        _fade = MathF.Max(0, _fade - (elapsed / FadeTime));
+        HoldsMouse = _screen == Screen.Play;
+        switch (_screen)
+        {
+            case Screen.Title:
+                StepTitle(elapsed);
+                break;
+            case Screen.Play:
+                StepPlay(elapsed);
+                break;
+            case Screen.Talk:
+                StepTalk(elapsed);
+                break;
+            case Screen.Shop:
+                StepShop();
+                break;
+            case Screen.Pause:
+                StepPause();
+                break;
+            case Screen.Flight:
+                StepFlight(elapsed);
+                break;
+            case Screen.Ending:
+                _cast.Pose("Dance", "VictorySign", elapsed);
+                _camera.Orbit(GetShip() + new Vector3(0, 1.4f, 5.5f), 0.25f + (0.2f * MathF.Sin(_time * 0.2f)), 0.12f, 7.5f);
+                if (_sinceScreen > 1.5f && IsConfirmed())
+                {
+                    ShowScreen(Screen.Title);
+                }
+
+                break;
+        }
+
+        var isFight = _screen is Screen.Play && _mission.IsFighting;
+        var piece = _screen == Screen.Title ? 0 : _mission.Boss is { IsAlive: true } && _screen == Screen.Play ? Score.Boss : _mission.Chapter;
+        _sounds?.UpdateMusic(piece, isFight, _screen is Screen.Pause or Screen.Shop ? 0.5f : _screen == Screen.Talk ? 0.7f : 1, elapsed);
+        _sounds?.Update(_screen == Screen.Play ? _mission : null, elapsed);
+    }
+
+    protected override void DrawWorld()
+    {
+        var look = _mission.Zone.Look;
+        Background = look.Horizon;
+        var view = _camera.View;
+        var projection = CreateProjection(62, 0.15f, 700);
+        _zone.DrawSky(view, projection, _camera.Position);
+        _zone.DrawGround(view, projection);
+
+        Shapes.BlendState = BlendState.Opaque;
+        Shapes.Begin(view, projection, look.Horizon, look.FogStart, look.FogEnd);
+        _zone.DrawMovers(Shapes, _mission.Time, _mission.Boss);
+        _effects.DrawSolid(_mission, _time);
+        var hearths = GetHearths();
+        foreach (var hearth in hearths)
+        {
+            _effects.DrawHearth(hearth, _time);
+        }
+
+        Shapes.End();
+        DrawCast(view, projection, look);
+
+        Shapes.BlendState = BlendState.AlphaBlend;
+        Shapes.Begin(view, projection);
+        _zone.DrawClouds(Shapes, _camera.Position, _time);
+        _zone.DrawGates(Shapes, _time);
+        if (_screen == Screen.Play && _mission.Boss is null)
+        {
+            _effects.DrawMarker(_mission.Marker, SalvageHud.Teal, _time);
+        }
+
+        _effects.DrawSoft(_mission, view, _time, false);
+        foreach (var hearth in hearths)
+        {
+            _effects.DrawHearthLight(hearth, new Vector3(view.M11, view.M21, view.M31), new Vector3(view.M12, view.M22, view.M32), _time);
+        }
+
+        Shapes.End();
+        Shapes.BlendState = BlendState.Opaque;
+        if (_screen == Screen.Talk && _talk[_line].Speaker != Speaker.Narrator)
+        {
+            DrawPortrait(_talk[_line].Speaker);
+        }
+    }
+
+    protected override void DrawHud()
+    {
+        var (width, height) = (ScreenWidth, ScreenHeight);
+        switch (_screen)
+        {
+            case Screen.Title:
+                DrawTitle(width, height);
+                break;
+            case Screen.Play:
+                DrawPlayHud(width, height);
+                break;
+            case Screen.Talk:
+                _hud.DrawTalk(_talk[_line], (int)_letters, Input, width, height);
+                break;
+            case Screen.Shop:
+                _hud.DrawShop(_mission, _shopRow, _shopColumn, Input, width, height);
+                break;
+            case Screen.Pause:
+                DrawPause(width, height);
+                break;
+            case Screen.Flight:
+                Hud.Rectangle(0, height - 150, width, 90, SalvageHud.Panel * 0.8f);
+                Hud.CenteredText($"To {Chapters.GetName(_profile.Chapter)}", width / 2f, height - 122, SalvageHud.Gold, 5);
+                break;
+            case Screen.Ending:
+                Hud.Rectangle(0, 40, width, 110, SalvageHud.Panel * 0.8f);
+                Hud.CenteredText("The hearths are home", width / 2f, 62, SalvageHud.Gold, 5);
+                Hud.CenteredText($"Hidden stars: {_profile.Found.Count}/12", width / 2f, 116, SalvageHud.Text);
+                _hud.DrawPrompt(Name("A", "Space"), "Thank you for playing", width, height + 60);
+                break;
+        }
+
+        if (_fade > 0)
+        {
+            Hud.Rectangle(0, 0, width, height, new Color(14, 12, 24) * MathHelper.SmoothStep(0, 1, _fade));
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _cast?.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
+
+    /// <summary>
+    /// Starts a script at the chapter and the goal that the seed names: 23 is the world 2 and its goal 3, both from zero.
+    /// </summary>
+    private static Profile CreateScriptProfile(int seed)
+    {
+        var profile = new Profile { Chapter = Math.Clamp(seed / 10 % 10, 0, Chapters.Last), Step = seed % 10, Cogs = 900, Glass = 4 };
+        if (seed / 10 % 10 > 0 || seed % 10 > 1)
+        {
+            foreach (var spec in WeaponSpec.All.Where(spec => spec.Chapter <= profile.Chapter && (profile.Chapter > 0 || spec.Price == 0)))
+            {
+                profile.Give(spec.Kind).Level = Math.Min(Weapon.LastLevel, 1 + profile.Chapter);
+            }
+
+            // lets the hundreds choose the weapon in the hand
+            profile.Current = profile.Get((WeaponKind)(seed / 100 % 10)) ?? profile.Weapons[0];
+        }
+
+        return profile;
+    }
+
+    private void Save()
+    {
+        if (!_isScripted)
+        {
+            _file.Save(_profile);
+        }
+    }
+
+    private string Name(string pad, string keyboard)
+    {
+        return SalvageHud.Name(Input, pad, keyboard);
+    }
+
+    private bool IsConfirmed()
+    {
+        return Input.IsPressed(Keys.Space, Keys.Enter) || (_screen != Screen.Play && Input.IsClicked && Input.Device == InputDevice.Mouse);
+    }
+
+    private void ShowScreen(Screen screen)
+    {
+        (_screen, _sinceScreen, _choice) = (screen, 0, 0);
+    }
+
+    private void StartMission()
+    {
+        _mission = new Mission(_profile.Chapter, _profile, Random);
+        _zone?.Dispose();
+        _zone = new ZoneView(GraphicsDevice, _mission.Zone, _profile.Chapter == 0);
+        _camera.Reset(_mission.Hero.Position, _mission.Zone.Heading);
+        _fade = 1;
+    }
+
+    private void Tell(string talk, Action? after = null)
+    {
+        (_talk, _line, _letters, _afterTalk) = (Story.Get(talk), 0, 0, after);
+        ShowScreen(Screen.Talk);
+    }
+
+    private void Notify(string text, Color color)
+    {
+        (_notice, _noticeColor, _noticeLeft) = (text, color, 2.6f);
+    }
+
+    private Vector3 GetShip()
+    {
+        var zone = _mission.Zone;
+        return _mission.Chapter switch
+        {
+            0 => zone.Drop(0, 10, 0.25f),
+            1 => zone.Drop(0, 62, 0.25f) + new Vector3(-3.5f, 0, 1.5f),
+            _ => new Vector3(-7, 0, 6.5f)
+        };
+    }
+
+    /// <summary>
+    /// Gets the hearths that are in their place now.
+    /// </summary>
+    private List<Vector3> GetHearths()
+    {
+        var hearth = _mission.Chapter == 0 ? _mission.Zone.Drop(0, -26, 0.9f) : _mission.Zone.Arena;
+        var isThere = _mission.Chapter == 0 ? _profile.Step < 4 || _screen == Screen.Ending || _profile.IsFinished : _mission.Goal == _mission.Zone.Goals[^1];
+        return isThere ? [hearth] : [];
+    }
+
+    private void StepTitle(float elapsed)
+    {
+        _cast.Pose("Idle", "Idle", elapsed);
+        var ship = GetShip();
+        _camera.Orbit(ship + new Vector3(-2.2f, 2.6f, 2), 0.35f + (0.14f * MathF.Sin(_time * 0.13f)), 0.1f, 13);
+        // waits a moment, because a key that is still down must not move to another line
+        if (_sinceScreen > 0.1f)
+        {
+            MoveChoice();
+        }
+
+        if (Input.IsPressed(Keys.Escape) && _sinceScreen > 0.3f)
+        {
+            Exit();
+        }
+
+        if (!IsConfirmed())
+        {
+            return;
+        }
+
+        switch (Choices[_choice])
+        {
+            case "Go on":
+                StartMission();
+                ShowScreen(Screen.Play);
+                break;
+            case "Choose a world":
+                // goes through the worlds, and starts the one that is shown
+                (_profile.Chapter, _profile.Step) = ((_profile.Chapter + 1) % (Chapters.Last + 1), 0);
+                StartMission();
+                _choice = 0;
+                Notify(Chapters.GetName(_profile.Chapter), SalvageHud.Gold);
+                break;
+            case "New tale":
+                _profile = new Profile();
+                StartMission();
+                Tell("intro", () => ShowScreen(Screen.Play));
+                break;
+            default:
+                Exit();
+                break;
+        }
+    }
+
+    private void MoveChoice()
+    {
+        var count = Choices.Length;
+        if (Input.IsRepeated(Keys.Up, Keys.W) || (Input.Stick.Y > 0.6f && _sinceScreen > 0.25f))
+        {
+            Move(-1);
+        }
+        else if (Input.IsRepeated(Keys.Down, Keys.S) || (Input.Stick.Y < -0.6f && _sinceScreen > 0.25f))
+        {
+            Move(1);
+        }
+
+        if (Input.Device == InputDevice.Mouse)
+        {
+            var row = GetChoiceAt(Input.MousePosition);
+            _choice = row >= 0 ? row : _choice;
+        }
+
+        void Move(int step)
+        {
+            _choice = (_choice + step + count) % count;
+            // makes a stick that stays down move at a calm pace
+            _sinceScreen = 0;
+            _sounds?.Play("coin", 0.12f, -0.4f);
+        }
+    }
+
+    private int GetChoiceAt(Point mouse)
+    {
+        var (x, y) = (mouse.X / (float)Hud.Scale, mouse.Y / (float)Hud.Scale);
+        var (left, top) = GetMenuPlace();
+        var row = (int)MathF.Floor((y - top) / 46);
+        return x > left && x < left + 340 && row >= 0 && row < Choices.Length ? row : -1;
+    }
+
+    private (float Left, float Top) GetMenuPlace()
+    {
+        return _screen == Screen.Pause ? ((ScreenWidth / 2f) - 170, (ScreenHeight / 2f) - 190) : (70, ScreenHeight - 250);
+    }
+
+    private void StepPlay(float elapsed)
+    {
+        if (Input.IsPressed(Keys.Escape, Keys.Enter))
+        {
+            ShowScreen(Screen.Pause);
+            return;
+        }
+
+        if (_mission.Talk is { } talk && _sinceScreen > 0.35f && (_mission.Hero.IsGrounded || _mission.Hero.Rail is null))
+        {
+            _mission.Talk = null;
+            Tell(talk, () => ShowScreen(Screen.Play));
+            return;
+        }
+
+        var isWheel = Input.IsDown(Keys.Tab) && _profile.Weapons.Count > 1;
+        if (isWheel)
+        {
+            ChooseInWheel();
+        }
+        else
+        {
+            ChooseWeapon();
+        }
+
+        // almost stops the time while a weapon is chosen
+        var step = isWheel ? elapsed * 0.08f : elapsed;
+        _isAiming = !isWheel && (Input.LeftTrigger > TriggerLevel || Input.IsRightMouseDown || Input.IsDown(Keys.C));
+        _isFiring = !isWheel && (Input.RightTrigger > TriggerLevel || Input.IsMouseDown || Input.IsDown(Keys.F));
+        var turn = isWheel ? Vector2.Zero : GetTurn(elapsed);
+        _camera.Update(_mission, turn, _isAiming, _isFiring && _profile.Current is not null, IsPad, step);
+
+        var isUse = Input.IsPressed(Keys.E);
+        if (isUse && _mission.IsNearStall && !_mission.IsFighting)
+        {
+            _shopRow = 0;
+            ShowScreen(Screen.Shop);
+            return;
+        }
+
+        var orders = new Orders(
+            isWheel ? Vector2.Zero : _camera.ToGround(GetMove()), !isWheel && Input.IsPressed(Keys.Space), Input.IsDown(Keys.Space), !isWheel && Input.IsPressed(Keys.LeftShift),
+            isUse && !isWheel, _isFiring && _profile.Current is not null, _isAiming, _camera.Forward);
+        _mission.Update(orders, step);
+        _cast.Update(_mission, _isFiring, step);
+        _effects.Sparks.Update(step);
+        foreach (var happening in _mission.Events)
+        {
+            Answer(happening);
+        }
+
+        _mission.ClearEvents();
+        if (_mission.IsOver)
+        {
+            FinishChapter();
+        }
+    }
+
+    private Vector2 GetMove()
+    {
+        var move = Input.Stick;
+        move.X += (Input.IsDown(Keys.D) ? 1 : 0) - (Input.IsDown(Keys.A) ? 1 : 0);
+        move.Y += (Input.IsDown(Keys.W, Keys.Up) ? 1 : 0) - (Input.IsDown(Keys.S, Keys.Down) ? 1 : 0);
+        return move.LengthSquared() > 1 ? Vector2.Normalize(move) : move;
+    }
+
+    private Vector2 GetTurn(float elapsed)
+    {
+        var stick = Input.RightStick;
+        // turns slowly for a small move of the stick, which makes it possible to aim
+        var bent = stick * stick.Length() * StickTurn * (_isAiming ? 0.55f : 1) * elapsed;
+        var keys = ((Input.IsDown(Keys.Right) ? 1 : 0) - (Input.IsDown(Keys.Left) ? 1 : 0)) * 2.2f * elapsed;
+        var mouse = Input.MouseMove * MouseTurn * (_isAiming ? 0.7f : 1);
+        return new Vector2(-bent.X - keys - mouse.X, bent.Y - mouse.Y);
+    }
+
+    private void ChooseWeapon()
+    {
+        var weapons = _profile.Weapons;
+        if (weapons.Count == 0)
+        {
+            return;
+        }
+
+        var index = weapons.IndexOf(_profile.Current!);
+        var step = (Input.IsPressed(Keys.R) || Input.WheelMove < 0 ? 1 : 0) - (Input.IsPressed(Keys.Q) || Input.WheelMove > 0 ? 1 : 0);
+        var chosen = step == 0 ? _profile.Current : weapons[(index + step + weapons.Count) % weapons.Count];
+        for (var i = 0; i < WeaponSpec.All.Count; i++)
+        {
+            if (Input.IsPressed(Keys.D1 + i) && _profile.Get((WeaponKind)i) is { } known)
+            {
+                chosen = known;
+            }
+        }
+
+        if (chosen != _profile.Current)
+        {
+            _profile.Current = chosen;
+            _sounds?.Play("weapon_change", 0.3f, 0);
+        }
+
+        _wheel = _profile.Current!.Kind;
+    }
+
+    private void ChooseInWheel()
+    {
+        var way = new Vector2(Input.RightStick.X, -Input.RightStick.Y) + new Vector2(Input.Stick.X, -Input.Stick.Y) + (Input.MouseMove * 0.08f);
+        way += new Vector2((Input.IsDown(Keys.D, Keys.Right) ? 1 : 0) - (Input.IsDown(Keys.A, Keys.Left) ? 1 : 0), (Input.IsDown(Keys.S, Keys.Down) ? 1 : 0) - (Input.IsDown(Keys.W, Keys.Up) ? 1 : 0));
+        if (way.Length() < 0.5f)
+        {
+            return;
+        }
+
+        way.Normalize();
+        var chosen = _profile.Weapons.MaxBy(weapon => Vector2.Dot(SalvageHud.GetWheelWay((int)weapon.Kind), way))!;
+        if (chosen.Kind != _wheel)
+        {
+            _wheel = chosen.Kind;
+            _profile.Current = chosen;
+            _sounds?.Play("weapon_change", 0.2f, 0.3f);
+        }
+    }
+
+    private void Answer(MissionEvent happening)
+    {
+        _effects.Show(happening);
+        _sounds?.Play(happening, _camera.Position);
+        switch (happening.Kind)
+        {
+            case EventKind.Cog:
+                _sinceGain = 0;
+                break;
+            case EventKind.Burst or EventKind.Slam or EventKind.Crash or EventKind.BossDown:
+                _camera.Shake(0.5f / (1 + (Vector3.Distance(happening.Place, _mission.Hero.Position) * 0.15f)));
+                break;
+            case EventKind.LevelUp:
+                Notify($"{_profile.Get(happening.Weapon)!.Name}: level {happening.Value:0}", SalvageHud.Gold);
+                break;
+            case EventKind.Star:
+                Notify("A hidden star: two pieces of glass", SalvageHud.Teal);
+                break;
+            case EventKind.Cell:
+                Notify($"Power cell {_mission.TakenCells.Count}/{_mission.Zone.Cells.Count}", SalvageHud.Teal);
+                break;
+            case EventKind.GoalDone:
+                Save();
+                break;
+            case EventKind.HeroFell or EventKind.HeroDown:
+                _fade = happening.Kind == EventKind.HeroFell ? 0.8f : 0;
+                break;
+        }
+    }
+
+    private void FinishChapter()
+    {
+        if (_profile.Chapter < Chapters.Last)
+        {
+            (_profile.Chapter, _profile.Step) = (_profile.Chapter + 1, 0);
+            Save();
+            ShowScreen(Screen.Flight);
+            return;
+        }
+
+        (_profile.IsFinished, _profile.Chapter, _profile.Step) = (true, 0, 0);
+        Save();
+        StartMission();
+        _camera.Orbit(GetShip() + new Vector3(0, 2, 4), 0.3f, 0.16f, 11);
+        Tell("ending", () => ShowScreen(Screen.Ending));
+        _isDancing = true;
+    }
+
+    private void StepTalk(float elapsed)
+    {
+        _cast.Pose(_isDancing && _afterTalk is not null && _profile.IsFinished ? "Dance" : "Idle", "Idle", elapsed);
+        _letters += LettersPerSecond * elapsed;
+        var text = _talk[_line].Text;
+        if (Input.IsPressed(Keys.Escape) || (Input.IsPressed(Keys.Enter) && _sinceScreen > 0.2f))
+        {
+            _line = _talk.Count;
+        }
+        else if (Input.IsPressed(Keys.Space, Keys.E) || (Input.IsClicked && _sinceScreen > 0.2f))
+        {
+            // shows the whole line first, for a player who reads fast
+            if (_letters < text.Length)
+            {
+                _letters = text.Length;
+            }
+            else
+            {
+                (_line, _letters) = (_line + 1, 0);
+            }
+        }
+
+        if (_line >= _talk.Count)
+        {
+            // keeps a line for the last picture of the talk
+            _line = _talk.Count - 1;
+            _isDancing = false;
+            _afterTalk?.Invoke();
+        }
+    }
+
+    private void StepShop()
+    {
+        var rows = 2 + WeaponSpec.All.Count;
+        var (x, y) = GetMenuMove();
+        if (y != 0)
+        {
+            _shopRow = (_shopRow + y + rows) % rows;
+            _sounds?.Play("coin", 0.1f, -0.4f);
+        }
+
+        _shopColumn = Math.Clamp(_shopColumn + x, 0, 2);
+        if (Input.IsPressed(Keys.Escape, Keys.LeftShift, Keys.E, Keys.Enter) && _sinceScreen > 0.15f)
+        {
+            Save();
+            ShowScreen(Screen.Play);
+            return;
+        }
+
+        if (!Input.IsPressed(Keys.Space))
+        {
+            return;
+        }
+
+        var isBought = _shopRow switch
+        {
+            0 => _profile.BuyAmmo(),
+            1 => _profile.BuyArmor(),
+            _ => _profile.Get((WeaponKind)(_shopRow - 2)) is { } weapon ? _profile.BuyUpgrade(weapon, (Upgrade)_shopColumn) : _profile.BuyWeapon((WeaponKind)(_shopRow - 2))
+        };
+        if (isBought && _shopRow == 1)
+        {
+            _mission.Heal();
+        }
+
+        _sounds?.Play(isBought ? "level" : "land", isBought ? 0.4f : 0.3f, 0);
+    }
+
+    private (int X, int Y) GetMenuMove()
+    {
+        var y = (Input.IsRepeated(Keys.Down, Keys.S) ? 1 : 0) - (Input.IsRepeated(Keys.Up, Keys.W) ? 1 : 0);
+        var x = (Input.IsRepeated(Keys.Right, Keys.D) ? 1 : 0) - (Input.IsRepeated(Keys.Left, Keys.A) ? 1 : 0);
+        var stick = Input.Stick;
+        var isPushed = stick.Length() > 0.6f;
+        if (isPushed && !_wasTrigger)
+        {
+            (x, y) = MathF.Abs(stick.X) > MathF.Abs(stick.Y) ? (Math.Sign(stick.X), 0) : (0, -Math.Sign(stick.Y));
+        }
+
+        _wasTrigger = isPushed;
+        return (x, y);
+    }
+
+    private void StepPause()
+    {
+        MoveChoice();
+        if (Input.IsPressed(Keys.Escape) || (Input.IsPressed(Keys.LeftShift)))
+        {
+            ShowScreen(Screen.Play);
+        }
+        else if (IsConfirmed())
+        {
+            if (_choice == 0)
+            {
+                ShowScreen(Screen.Play);
+            }
+            else
+            {
+                Save();
+                StartMission();
+                ShowScreen(Screen.Title);
+            }
+        }
+    }
+
+    private void StepFlight(float elapsed)
+    {
+        _cast.Pose("Sitting", "Idle", elapsed);
+        // goes to the ship first, because the fight ended far from it
+        _camera.Orbit(GetShip() + new Vector3(0, 3 + (GetLift() * 0.6f), 0), 0.5f + (_sinceScreen * 0.08f), 0.12f, 17);
+        if (_sinceScreen > FlightTime)
+        {
+            StartMission();
+            ShowScreen(Screen.Play);
+        }
+    }
+
+    private float GetLift()
+    {
+        return _screen == Screen.Flight ? MathF.Pow(MathF.Max(0, _sinceScreen - 0.6f), 2.6f) * 1.8f : 0;
+    }
+
+    private void DrawCast(Matrix view, Matrix projection, Look look)
+    {
+        _cast.Begin(view, projection, look);
+        var ship = GetShip();
+        _cast.DrawRocket(ship, 0.4f, GetLift());
+        if (_mission.Chapter == 0)
+        {
+            foreach (var (x, z, size) in new[] { (-30f, -8f, 5f), (-33f, -5f, 3f), (27f, -8f, 6f), (30f, 12f, 4f), (8f, -36f, 5f), (-8f, 30f, 3.2f), (12f, 30f, 4.5f), (-28f, 26f, 5f), (36f, -4f, 3f) })
+            {
+                _cast.DrawMushroom(_mission.Zone.Drop(x, z), x, size);
+            }
+        }
+
+        if (_screen is Screen.Title or Screen.Ending || (_screen == Screen.Talk && _profile.IsFinished && _isDancing))
+        {
+            var center = ship + new Vector3(0, 0, _screen == Screen.Title ? 4.5f : 5);
+            _cast.DrawHero(new Hero(center + new Vector3(0.9f, 0, 0)) { Heading = MathHelper.Pi - 0.2f }, null, Vector3.Forward, _time);
+            _cast.DrawFriend(center + new Vector3(-1, 0, 0.2f), MathHelper.Pi + 0.3f, _screen == Screen.Ending ? "VictorySign" : "Idle");
+            return;
+        }
+
+        // stands beside the first stall of each world
+        var friend = _mission.Chapter == 0 ? _mission.Zone.Drop(3.2f, 14.8f, 0.25f) : _mission.Zone.Stalls[0] + new Vector3(-2.2f, 0, 0.6f);
+        var toHero = _mission.Hero.Position - friend;
+        _cast.DrawFriend(friend, MathF.Atan2(-toHero.X, -toHero.Z));
+        foreach (var barrel in _mission.Barrels.Where(barrel => barrel.IsAlive))
+        {
+            _cast.DrawBarrel(barrel.Position);
+        }
+
+        foreach (var foe in _mission.Foes)
+        {
+            _cast.DrawFoe(foe, _time);
+        }
+
+        if (_mission.Boss is { } boss)
+        {
+            _cast.DrawBoss(boss, _time);
+        }
+
+        if (_screen != Screen.Flight)
+        {
+            var aim = _mission.Aimed is { } target ? Vector3.Normalize(target.Center - _mission.Muzzle) : _mission.Hero.Facing;
+            _cast.DrawHero(_mission.Hero, _profile.Current, aim, _time);
+        }
+    }
+
+    private void DrawPortrait(Speaker speaker)
+    {
+        var whole = GraphicsDevice.Viewport;
+        var place = SalvageHud.GetPortrait(ScreenWidth, ScreenHeight);
+        GraphicsDevice.Viewport = new Viewport(place.X * Hud.Scale, place.Y * Hud.Scale, place.Width * Hud.Scale, place.Height * Hud.Scale);
+        // covers the world behind the face, and lets the face draw over it
+        GraphicsDevice.Clear(ClearOptions.DepthBuffer, Color.Black, 1, 0);
+        Shapes.Begin(Matrix.Identity, Matrix.Identity);
+        var (low, high) = (new Color(52, 48, 74), new Color(84, 76, 108));
+        Shapes.Triangle(new Vector3(-1, -1, 0.99f), new Vector3(1, -1, 0.99f), new Vector3(1, 1, 0.99f), low, low, high);
+        Shapes.Triangle(new Vector3(-1, -1, 0.99f), new Vector3(1, 1, 0.99f), new Vector3(-1, 1, 0.99f), low, high, high);
+        Shapes.End();
+        _cast.DrawPortrait(speaker, _time);
+        GraphicsDevice.Viewport = whole;
+    }
+
+    private void DrawTitle(int width, int height)
+    {
+        Hud.Text("Stardust", 70, 70, SalvageHud.Gold, 10);
+        Hud.Text("Salvage", 70, 160, SalvageHud.Text, 10);
+        Hud.Text("Two robots, four worlds, one very greedy man", 74, 256, SalvageHud.Soft);
+        DrawChoices();
+        if (_profile.IsFinished)
+        {
+            Hud.Text($"World: {Chapters.GetName(_profile.Chapter)}", 74, height - 284, SalvageHud.Teal);
+        }
+
+        Hud.Text($"{Name("A", "Space")}: choose", 74, height - 36, SalvageHud.Soft);
+    }
+
+    private void DrawChoices()
+    {
+        var (left, top) = GetMenuPlace();
+        for (var i = 0; i < Choices.Length; i++)
+        {
+            Hud.Rectangle(left, top + (i * 46), 340, 40, (i == _choice ? SalvageHud.Chosen : SalvageHud.Panel) * 0.92f);
+            if (i == _choice)
+            {
+                Hud.Rectangle(left, top + (i * 46), 5, 40, SalvageHud.Gold);
+            }
+
+            Hud.Text(Choices[i], left + 24, top + (i * 46) + 10, i == _choice ? SalvageHud.Text : SalvageHud.Soft, 3);
+        }
+    }
+
+    private void DrawPause(int width, int height)
+    {
+        Hud.Rectangle(0, 0, width, height, Color.Black * 0.45f);
+        Hud.CenteredText("Pause", width / 2f, (height / 2f) - 250, SalvageHud.Gold, 5);
+        DrawChoices();
+        var top = (height / 2f) - 70;
+        Hud.Rectangle((width / 2f) - 330, top, 660, 330, SalvageHud.Panel);
+        (string Action, string Pad, string Keys)[] rows =
+        [
+            ("Run, look", "Left stick, right stick", "ZQSD or WASD, mouse"),
+            ("Jump, again, hold to glide", "A", "Space"),
+            ("Dash through the shots", "B", "Shift"),
+            ("Wrench, stall", "X", "E"),
+            ("Fire", "Right trigger", "Left button or F"),
+            ("Aim", "Left trigger", "Right button or C"),
+            ("Weapons, time almost stops", "Hold Y", "Hold Tab"),
+            ("Next weapon", "LB, RB", "Wheel, 1 to 6"),
+            ("Full screen", "Press right stick", "F11")
+        ];
+        for (var i = 0; i < rows.Length; i++)
+        {
+            Hud.Text(rows[i].Action, (width / 2f) - 306, top + 20 + (i * 34), SalvageHud.Text);
+            Hud.Text(Name(rows[i].Pad, rows[i].Keys), (width / 2f) + 40, top + 20 + (i * 34), SalvageHud.Gold);
+        }
+    }
+
+    private void DrawPlayHud(int width, int height)
+    {
+        var viewProjection = _camera.View * CreateProjection(62, 0.15f, 700);
+        foreach (var number in _effects.Sparks.Numbers)
+        {
+            if (Project(number.Place, viewProjection) is { } place)
+            {
+                Hud.CenteredText(number.Text, place.X, place.Y, number.Color * (1 - (number.Age / Sparks.Number.Life)));
+            }
+        }
+
+        if (_mission.Aimed is { } target && Project(target.Center, viewProjection) is { } aim)
+        {
+            _hud.DrawTarget(target, aim, _isAiming);
+        }
+
+        if (_mission.Boss is null)
+        {
+            DrawGoalArrow(viewProjection, width, height);
+        }
+
+        _hud.DrawPlay(_mission, Input, width, height, _sinceGain);
+        if (Input.IsDown(Keys.Tab) && _profile.Weapons.Count > 1)
+        {
+            _hud.DrawWheel(_profile, _wheel, width, height);
+        }
+        else if (_mission.IsDown)
+        {
+            Hud.Banner("Tock needs a repair", "Dot brings you back", SalvageHud.Gold);
+        }
+        else if (_mission.IsNearStall && !_mission.IsFighting)
+        {
+            _hud.DrawPrompt(Name("X", "E"), "Open the stall", width, height);
+        }
+        else if (GetHint() is { } hint)
+        {
+            _hud.DrawPrompt(hint.Button, hint.Text, width, height);
+        }
+
+        if (_noticeLeft > 0)
+        {
+            _hud.DrawNotice(_notice, _noticeColor, width, MathF.Min(1, _noticeLeft * 2));
+        }
+    }
+
+    /// <summary>
+    /// Names the button that the goal needs, the first time that it is needed.
+    /// </summary>
+    private (string Button, string Text)? GetHint()
+    {
+        return (_mission.Chapter, _profile.Step) switch
+        {
+            (0, 0) when _mission.Time < 14 => (Name("Left stick", "ZQSD or WASD"), "Run to the light"),
+            (0, 1) => (Name("X", "E"), "Strike with the wrench"),
+            (0, 2) => (Name("Right trigger", "Left button"), "Fire"),
+            (0, 3) when _mission.Time < 200 && _mission.SinceHurt < 4 => (Name("B", "Shift"), "Dash through the shots"),
+            (1, 1) when _mission.Hero.Position.Z < -24 => (Name("A, A, hold A", "Space, space, hold"), "Jump, jump again, glide"),
+            (2, 2) or (2, 6) or (3, 3) when _mission.Hero.Rail is null => (Name("A", "Space"), "Jump on the rail"),
+            _ => null
+        };
+    }
+
+    private void DrawGoalArrow(Matrix viewProjection, int width, int height)
+    {
+        var goal = _mission.Marker + new Vector3(0, 2.6f, 0);
+        var distance = $"{Vector3.Distance(_mission.Marker, _mission.Hero.Position):0} m";
+        var point = Vector4.Transform(new Vector4(goal, 1), viewProjection);
+        var flat = new Vector2(point.X, -point.Y) / MathF.Max(0.01f, MathF.Abs(point.W));
+        if (point.W < 0)
+        {
+            // points down for a goal behind the view
+            flat = new Vector2(flat.X, 1.5f);
+        }
+
+        var isInside = point.W > 0 && MathF.Abs(flat.X) < 0.92f && MathF.Abs(flat.Y) < 0.78f;
+        flat = new Vector2(MathHelper.Clamp(flat.X, -0.92f, 0.92f), MathHelper.Clamp(flat.Y, -0.74f, 0.68f));
+        _hud.DrawArrow(new Vector2((flat.X + 1) * width / 2, (flat.Y + 1) * height / 2), distance, isInside);
+    }
+
+    private Vector2? Project(Vector3 place, Matrix viewProjection)
+    {
+        var point = Vector4.Transform(new Vector4(place, 1), viewProjection);
+        return point.W <= 0.1f ? null : new Vector2(((point.X / point.W) + 1) * ScreenWidth / 2, (1 - (point.Y / point.W)) * ScreenHeight / 2);
+    }
+}

@@ -6,6 +6,9 @@ namespace SampleKit.Models;
 
 public sealed class ModelRenderer : IDisposable
 {
+    // is larger than the images of the low-poly packs, which stay as sharp as they are
+    private const int LargeImage = 1024;
+
     private readonly GraphicsDevice _device;
     private readonly SkinnedEffect _effect;
     private readonly Texture2D _white;
@@ -23,6 +26,11 @@ public sealed class ModelRenderer : IDisposable
     /// Gets or sets a texture that replaces the one of the models, for example to give the ground another color.
     /// </summary>
     public Texture2D? Replacement { get; set; }
+
+    /// <summary>
+    /// Gets or sets a function that gives another color to the parts of a model, for example to tell two robots apart.
+    /// </summary>
+    public Func<ModelPart, Vector3>? Paint { get; set; }
 
     public ModelRenderer(GraphicsDevice device)
     {
@@ -62,14 +70,14 @@ public sealed class ModelRenderer : IDisposable
     }
 
     /// <summary>
-    /// Draws a model with the matrices of its nodes, except the parts whose name is hidden.
+    /// Draws a model with the matrices of its nodes, except the parts whose name or material is hidden.
     /// </summary>
     public void Draw(GltfModel model, Matrix[] nodes, Matrix world, IReadOnlySet<string>? hidden = null)
     {
         _effect.World = world;
         foreach (var part in model.Parts)
         {
-            if (hidden?.Contains(part.Name) == true)
+            if (hidden is not null && (hidden.Contains(part.Name) || hidden.Contains(part.Material)))
             {
                 continue;
             }
@@ -88,7 +96,7 @@ public sealed class ModelRenderer : IDisposable
 
             _effect.SetBoneTransforms(_bones);
             // shows a glowing part with its own light only
-            _effect.DiffuseColor = part.Emissive == Vector3.Zero ? part.Color : Vector3.Zero;
+            _effect.DiffuseColor = part.Emissive == Vector3.Zero ? Paint?.Invoke(part) ?? part.Color : Vector3.Zero;
             _effect.EmissiveColor = part.Emissive;
             _effect.Alpha = Alpha;
             _effect.Texture = Replacement ?? GetTexture(part.Image);
@@ -122,7 +130,8 @@ public sealed class ModelRenderer : IDisposable
         if (!_textures.ContainsKey(key))
         {
             using var stream = new MemoryStream(image);
-            _textures[key] = Texture2D.FromStream(_device, stream);
+            var texture = Texture2D.FromStream(_device, stream);
+            _textures[key] = texture.Width > LargeImage ? AddSmallCopies(texture) : texture;
         }
 
         _imageKeys[image] = key;
@@ -143,6 +152,37 @@ public sealed class ModelRenderer : IDisposable
             vertices.Dispose();
             indices.Dispose();
         }
+    }
+
+    /// <summary>
+    /// Gives a large texture its smaller copies, because its fine details would flicker on a model that is far away.
+    /// </summary>
+    private Texture2D AddSmallCopies(Texture2D source)
+    {
+        var (width, height) = (source.Width, source.Height);
+        var pixels = new Color[width * height];
+        source.GetData(pixels);
+        source.Dispose();
+        var texture = new Texture2D(_device, width, height, true, SurfaceFormat.Color);
+        for (var level = 0; level < texture.LevelCount; level++)
+        {
+            texture.SetData(level, null, pixels, 0, width * height);
+            var (nextWidth, nextHeight) = (Math.Max(1, width / 2), Math.Max(1, height / 2));
+            var next = new Color[nextWidth * nextHeight];
+            for (var y = 0; y < nextHeight; y++)
+            {
+                for (var x = 0; x < nextWidth; x++)
+                {
+                    var (right, bottom) = (Math.Min((x * 2) + 1, width - 1), Math.Min((y * 2) + 1, height - 1));
+                    var (a, b, c, d) = (pixels[(y * 2 * width) + (x * 2)], pixels[(y * 2 * width) + right], pixels[(bottom * width) + (x * 2)], pixels[(bottom * width) + right]);
+                    next[(y * nextWidth) + x] = new Color((a.R + b.R + c.R + d.R) / 4, (a.G + b.G + c.G + d.G) / 4, (a.B + b.B + c.B + d.B) / 4, (a.A + b.A + c.A + d.A) / 4);
+                }
+            }
+
+            (pixels, width, height) = (next, nextWidth, nextHeight);
+        }
+
+        return texture;
     }
 
     private (VertexBuffer Vertices, IndexBuffer Indices) GetBuffers(ModelPart part)
