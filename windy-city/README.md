@@ -80,37 +80,37 @@ Escape              | Back                 | Pause and continue
 
 ## Code
 
-File                              | Role
-----------------------------------|----------------------------------------------------------
-`Track.cs`                        | Lists the races, with the bends of each lap
-`Circuit.cs`                      | Holds the lap, its walls, and the fast line
-`Car.cs`, `CarSpec.cs`            | Move the car from the forces of its tyres
-`CarDynamics.cs`, `Tyre.cs`       | Follow each axle and its grip, for Sport and Real
-`Weather.cs`, `Precipitation.cs`  | Choose the light and the grip, and let rain and snow fall
-`TyreTraces.cs`                   | Remembers the marks and the smoke of the tyres
-`Contact.cs`, `Driver.cs`         | Keep the cars out of the walls and of each other, and drive the rivals
-`Race.cs`, `LapClock.cs`          | Run the race with its rivals, and measure the laps
-`Obstacles.cs`, `StreetFinder.cs` | Stop the car in the open city, and find its street
-`StreetGraph.cs`, `TrafficLights.cs` | Join the streets into a network with lanes, and switch the lights
-`Traffic.cs`, `Vehicle.cs`        | Keep cars around the player, and drive each of them
-`Crowd.cs`, `Pavements.cs`        | Let people walk, watch the race and jump aside
-`Boats.cs`, `CityLife.cs`         | Sail the boats, and step all the life together
-`Pavement.cs`                     | Knows the roads, and the kerbs beside them
-`Rumble.cs`                       | Makes the pad shake with the tyres, the brakes, the kerbs and the hits
-`Tour.cs`                         | Holds the sights of the free drive
-`EngineMix.cs`, `CarSounds.cs`    | Mix the recordings of the engine, and play the sounds of the car
-`CitySounds.cs`, `SoundField.cs`  | Play the traffic, the horns, the train and the applause, from where they are
-`SoundMaker.cs`                   | Makes the horns, the wind and the rain
-`CityMap.cs`, `Polygon.cs`        | Read the map, and work on its outlines
-`CityBuilder.cs`, `Facades.cs`    | Raise the city, and choose the look of each building
-`SharedWalls.cs`                  | Leaves out the walls that two parts of a building have in common
-`BuildingKit.cs`, `PropBuilder.cs` | Put models on the houses of the map, and park cars
-`MeshBuilder.cs`, `Images.cs`     | Join the shapes into blocks, and load the images
-`CityRenderer.cs`, `CarView.cs`, `CarPose.cs` | Draw the city, the shadows and the cars
+File                                             | Role
+-------------------------------------------------|-----------------------------------------------------------------------------
+`Track.cs`                                       | Lists the races, with the bends of each lap
+`Circuit.cs`                                     | Holds the lap, its walls, and the fast line
+`Car.cs`, `CarSpec.cs`                           | Move the car from the forces of its tyres
+`CarDynamics.cs`, `Tyre.cs`                      | Follow each axle and its grip, for Sport and Real
+`Weather.cs`, `Precipitation.cs`                 | Choose the light and the grip, and let rain and snow fall
+`TyreTraces.cs`                                  | Remembers the marks and the smoke of the tyres
+`Contact.cs`, `Driver.cs`                        | Keep the cars out of the walls and of each other, and drive the rivals
+`Race.cs`, `LapClock.cs`                         | Run the race with its rivals, and measure the laps
+`Obstacles.cs`, `StreetFinder.cs`                | Stop the car in the open city, and find its street
+`StreetGraph.cs`, `TrafficLights.cs`             | Join the streets into a network with lanes, and switch the lights
+`Traffic.cs`, `Vehicle.cs`                       | Keep cars around the player, and drive each of them
+`Crowd.cs`, `Pavements.cs`                       | Let people walk, watch the race and jump aside
+`Boats.cs`, `CityLife.cs`                        | Sail the boats, and step all the life together
+`Pavement.cs`                                    | Knows the roads, and the kerbs beside them
+`Rumble.cs`                                      | Makes the pad shake with the tyres, the brakes, the kerbs and the hits
+`Tour.cs`                                        | Holds the sights of the free drive
+`EngineMix.cs`, `CarSounds.cs`                   | Mix the recordings of the engine, and play the sounds of the car
+`CitySounds.cs`, `SoundField.cs`                 | Play the traffic, the horns, the train and the applause, from where they are
+`SoundMaker.cs`                                  | Makes the horns, the wind and the rain
+`CityMap.cs`, `Polygon.cs`                       | Read the map, and work on its outlines
+`CityBuilder.cs`, `Facades.cs`                   | Raise the city, and choose the look of each building
+`SharedWalls.cs`                                 | Leaves out the walls that two parts of a building have in common
+`BuildingKit.cs`, `PropBuilder.cs`               | Put models on the houses of the map, and park cars
+`MeshBuilder.cs`, `Images.cs`                    | Join the shapes into blocks, and load the images
+`CityRenderer.cs`, `CarView.cs`, `CarPose.cs`    | Draw the city, the shadows and the cars
 `LifeView.cs`, `VehicleView.cs`, `PeopleView.cs` | Draw the traffic, the people, the birds and the steam
-`Coachwork.cs`                    | Builds the bus, the van and the boat
-`Menu.cs`                         | Holds the lines of a menu
-`WindyCityGame.cs`                | Reads the keys and connects the rest
+`Coachwork.cs`                                   | Builds the bus, the van and the boat
+`Menu.cs`                                        | Holds the lines of a menu
+`WindyCityGame.cs`                               | Reads the keys and connects the rest
 
 `Assets/Shaders/City.fx` gives the light. After a change, the compiler of the same version as MonoGame makes it again, on Windows:
 
