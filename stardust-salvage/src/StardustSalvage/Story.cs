@@ -5,7 +5,12 @@ public enum Speaker
     Narrator,
     Tock,
     Dot,
-    Grasp
+    Grasp,
+
+    /// <summary>
+    /// Is the friend who has a quest in this world.
+    /// </summary>
+    Friend
 }
 
 public sealed record Line(Speaker Speaker, string Text);
@@ -13,7 +18,7 @@ public sealed record Line(Speaker Speaker, string Text);
 /// <summary>
 /// The words of the tale.
 /// </summary>
-public static class Story
+public static partial class Story
 {
     private static readonly Dictionary<string, Line[]> s_talks = new()
     {
@@ -280,7 +285,7 @@ public static class Story
 
     public static IReadOnlyList<Line> Get(string talk)
     {
-        return s_talks[talk];
+        return s_talks.TryGetValue(talk, out var lines) ? lines : s_far[talk];
     }
 
     public static string GetName(Speaker speaker)

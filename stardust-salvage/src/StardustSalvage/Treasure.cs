@@ -13,7 +13,10 @@ public enum Treasure
     Umbrella,
     Ember,
     Coil,
-    Lens
+    Lens,
+    Slippers,
+    Drum,
+    Shell
 }
 
 public sealed record TreasureSpec(string Name, string Effect)
@@ -28,7 +31,10 @@ public sealed record TreasureSpec(string Name, string Effect)
         new("Leaf Umbrella", "Glides much farther."),
         new("Ember Heart", "Saves Tock from one defeat, once for each goal."),
         new("Storm Coil", "The hammer also hits everybody around."),
-        new("Moon Lens", "The weapons learn much faster.")
+        new("Moon Lens", "The weapons learn much faster."),
+        new("Moon Slippers", "The first jump goes higher, in every world."),
+        new("Big Drum", "The slam of the hammer reaches much farther."),
+        new("Cinder Shell", "Every hit hurts a quarter less.")
     ];
 
     public static TreasureSpec Get(Treasure treasure)

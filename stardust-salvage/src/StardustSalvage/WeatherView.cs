@@ -86,6 +86,12 @@ public sealed class WeatherView(Zone zone, Shapes shapes)
             case Weather.Night:
                 DrawFireflies(camera, right, up, time);
                 break;
+            case Weather.Lanterns:
+                DrawLanterns(camera, right, up, time);
+                break;
+            case Weather.Embers:
+                DrawEmbers(camera, right, up, time);
+                break;
         }
     }
 
@@ -174,6 +180,47 @@ public sealed class WeatherView(Zone zone, Shapes shapes)
             var strength = near * (0.4f + (0.25f * MathF.Sin((time * 0.8f) + (seed.Z * 20))));
             shapes.Disc(place, right * 0.2f, up * 0.2f, new Color(216, 220, 130) * (strength * 0.5f), Color.Transparent);
             shapes.Disc(place, right * 0.05f, up * 0.05f, new Color(232, 230, 170) * strength, new Color(216, 220, 130) * (strength * 0.4f));
+        }
+    }
+
+    /// <summary>
+    /// Lets paper lanterns float over the fair. They move slowly, and their light never changes.
+    /// </summary>
+    private void DrawLanterns(Vector3 camera, Vector3 right, Vector3 up, float time)
+    {
+        const float size = 90;
+        for (var i = 0; i < 46; i++)
+        {
+            var seed = GetSeed(i);
+            var place = Wrap((seed * size) + new Vector3(time * 0.35f, 0, MathF.Sin((time * 0.1f) + (seed.X * 9)) * 2), camera, size);
+            place.Y = camera.Y + 5 + (seed.Y * 20) + (0.6f * MathF.Sin((time * 0.3f) + (seed.Z * 12)));
+            // fades at the border of the box, where a lantern comes and goes
+            var away = Vector2.Distance(new Vector2(place.X, place.Z), new Vector2(camera.X, camera.Z));
+            var strength = MathHelper.Clamp((44 - away) / 12, 0, 1) * MathHelper.Clamp((away - 6) / 4, 0, 1);
+            var color = i % 3 == 0 ? new Color(226, 140, 120) : new Color(236, 184, 112);
+            shapes.Disc(place, right * 1.3f, up * 1.3f, color * (strength * 0.22f), Color.Transparent);
+            shapes.Disc(place, right * 0.26f, up * 0.36f, color * (strength * 0.9f), color * (strength * 0.65f));
+        }
+    }
+
+    /// <summary>
+    /// Lets small embers rise from the lava, faint and slow.
+    /// </summary>
+    private void DrawEmbers(Vector3 camera, Vector3 right, Vector3 up, float time)
+    {
+        const float size = 40;
+        for (var i = 0; i < 170; i++)
+        {
+            var seed = GetSeed(i);
+            var swing = new Vector3(MathF.Sin((time * 0.5f) + (seed.X * 9)), 0, MathF.Cos((time * 0.4f) + (seed.Y * 9))) * 1.1f;
+            var place = Wrap((seed * size) + (new Vector3(0.5f, 0.7f + (seed.Z * 0.6f), 0.2f) * time) + swing, camera, size);
+            var distance = Vector3.Distance(place, camera);
+            if (distance > 3 && distance < size / 2)
+            {
+                var strength = 0.6f * (1 - (distance / size * 2));
+                shapes.Disc(place, right * 0.12f, up * 0.12f, new Color(226, 134, 74) * (strength * 0.4f), Color.Transparent);
+                shapes.Disc(place, right * 0.035f, up * 0.035f, new Color(238, 176, 116) * strength, new Color(226, 134, 74) * (strength * 0.5f));
+            }
         }
     }
 

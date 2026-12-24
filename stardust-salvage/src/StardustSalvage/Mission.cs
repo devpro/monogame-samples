@@ -45,7 +45,10 @@ public enum EventKind
     Treasure,
     Saved,
     Coil,
-    Return
+    Return,
+    QuestStep,
+    QuestDone,
+    QuestLost
 }
 
 public readonly record struct MissionEvent(EventKind Kind, Vector3 Place, float Value, WeaponKind Weapon);
@@ -89,7 +92,7 @@ public sealed class Mission
     private float _downLeft;
     private float _shield;
     private bool _hasEmber;
-    private string? _treasureTalk;
+    private readonly Queue<string> _talks = [];
 
     public Mission(int chapter, Profile profile, Random random)
     {
@@ -127,6 +130,7 @@ public sealed class Mission
 
         Crates.AddRange(Zone.Crates.Select(place => new Crate(place)));
         Barrels.AddRange(Zone.Barrels.Select(place => new Barrel(place)));
+        Errand = new Errand(this);
         Hero = new Hero(Zone.Goals[step].Start);
         UseTreasures();
         Health = profile.MaxHealth;
@@ -141,6 +145,11 @@ public sealed class Mission
     public int Chapter { get; }
 
     public Zone Zone { get; }
+
+    /// <summary>
+    /// Gets the quest of the friend in this world.
+    /// </summary>
+    public Errand Errand { get; }
 
     public Profile Profile { get; }
 
@@ -227,6 +236,11 @@ public sealed class Mission
     public bool IsShipOpen => Profile.CanTravel && !IsDown && IsCalm
         && Vector3.Distance(Vector3.Clamp(Hero.Position, Zone.Ship - s_shipHalf, Zone.Ship + s_shipHalf), Hero.Position) < ShipReach;
 
+    /// <summary>
+    /// Gets if the hero can talk to the friend of this world.
+    /// </summary>
+    public bool IsFriendOpen => Errand.IsNearFriend && !IsDown && IsCalm;
+
     private bool IsCalm => !(Boss is { IsAlive: true } boss && IsClose(boss))
         && !Foes.Exists(foe => foe is { IsAlive: true, IsAwake: true } && foe.Kind != FoeKind.Target && IsClose(foe));
 
@@ -285,6 +299,14 @@ public sealed class Mission
     private IEnumerable<Target> Targets => Foes.Where(foe => foe.IsAlive).Concat<Target>(Boss is { IsAlive: true } boss ? boss.Parts.Where(part => part.IsAlive).Append(boss) : [])
         .Concat(Barrels.Where(barrel => barrel.IsAlive)).Concat(Crates.Where(crate => crate.IsAlive)).Concat(Lamps.Where(lamp => lamp.IsAlive));
 
+    /// <summary>
+    /// Tells something when no other talk waits.
+    /// </summary>
+    public void TellLater(string talk)
+    {
+        _talks.Enqueue(talk);
+    }
+
     public void Tell(EventKind kind, Vector3 place, float value = 0, WeaponKind weapon = WeaponKind.Sparker)
     {
         _events.Add(new MissionEvent(kind, place, value, weapon));
@@ -328,7 +350,7 @@ public sealed class Mission
             return;
         }
 
-        Health -= damage * MathF.Pow(Zone.Strength, 0.35f);
+        Health -= damage * MathF.Pow(Zone.Strength, 0.35f) * (Profile.Treasures.Contains(Treasure.Shell) ? 0.75f : 1);
         (_shield, SinceHurt) = (0.7f, 0);
         Tell(EventKind.HeroHurt, Hero.Center, damage);
         var way = Hero.Position - from;
@@ -382,6 +404,7 @@ public sealed class Mission
         UpdateWaves(elapsed);
         UpdateJukeboxes(elapsed);
         UpdateLoots(elapsed);
+        Errand.Update(elapsed);
         UpdateTreasures(elapsed);
         Friend?.Rest(this, elapsed);
         CheckGoal();
@@ -403,6 +426,7 @@ public sealed class Mission
     private void UseTreasures()
     {
         Hero.GlideFall = Profile.Treasures.Contains(Treasure.Umbrella) ? 1.5f : 2.4f;
+        Hero.JumpPower = Profile.Treasures.Contains(Treasure.Slippers) ? 1.15f : 1;
         Hero.MostAirJumps = Profile.Treasures.Contains(Treasure.Spring) ? 2 : 1;
         _hasEmber = Profile.Treasures.Contains(Treasure.Ember);
     }
@@ -414,13 +438,13 @@ public sealed class Mission
             Profile.Treasures.Add((Treasure)Chapter);
             Tell(EventKind.Treasure, Zone.Treasure + Vector3.Up);
             UseTreasures();
-            _treasureTalk = TreasureSpec.GetTalk((Treasure)Chapter);
+            TellLater(TreasureSpec.GetTalk((Treasure)Chapter));
         }
 
         // waits for its turn, because a goal can give its own talk at the same moment
-        if (Talk is null && _treasureTalk is not null)
+        if (Talk is null && _talks.TryDequeue(out var talk))
         {
-            (Talk, _treasureTalk) = (_treasureTalk, null);
+            Talk = talk;
         }
 
         if (Profile.Treasures.Contains(Treasure.Sunstone) && !IsDown && SinceHurt > 4 && !IsFighting)
@@ -509,7 +533,7 @@ public sealed class Mission
             if (_slamDelay <= 0)
             {
                 Tell(EventKind.HammerSlam, Hero.Position + (Hero.Facing * 1.2f));
-                Strike(Hero.Center + (Hero.Facing * 0.6f), SlamReach, Hero.Blow.Slam, true);
+                Strike(Hero.Center + (Hero.Facing * 0.6f), SlamReach * (Profile.Treasures.Contains(Treasure.Drum) ? 1.7f : 1), Hero.Blow.Slam, true);
             }
         }
 
@@ -574,7 +598,7 @@ public sealed class Mission
         foreach (var target in Targets.Where(target => Vector3.Distance(target.Center, place) < reach + target.Radius).ToList())
         {
             Tell(EventKind.StrikeHit, target.Center, damage);
-            Hit(target, 22 * damage * MathF.Pow(Zone.Strength, 0.8f), null);
+            Hit(target, 22 * damage * MathF.Pow(Zone.Strength, 0.8f) * (Profile.HasGoldenHammer ? 1.5f : 1), null);
             var away = new Vector3(target.Center.X - Hero.Center.X, 0, target.Center.Z - Hero.Center.Z);
             (target as Foe)?.Push((isRound && away.LengthSquared() > 0.01f ? Vector3.Normalize(away) : Hero.Facing) * 9 * damage);
         }

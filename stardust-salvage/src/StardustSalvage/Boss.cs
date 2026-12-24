@@ -44,6 +44,9 @@ public abstract class Boss(string name, float health) : Target(health)
             6 => new SnowBear(arena),
             7 => new StormDragon(arena),
             8 => new NightOwl(arena),
+            9 => new MoonFrog(arena),
+            10 => new CircusElephant(arena),
+            11 => new LavaSalamander(arena),
             _ => new Titan(arena)
         };
     }

@@ -86,7 +86,7 @@ public sealed class ZoneView : IDisposable
     /// <summary>
     /// Draws the platforms that move and the pillars of a fight.
     /// </summary>
-    public void DrawMovers(Shapes shapes, float time, Boss? boss)
+    public void DrawMovers(Shapes shapes, float time, Boss? boss, Vector3 camera)
     {
         foreach (var mover in _zone.Movers)
         {
@@ -101,7 +101,24 @@ public sealed class ZoneView : IDisposable
                 shapes.Box(center + new Vector3(0, 0.1f, side * size.Z / 2), new Vector3(size.X, 0.3f, 0.12f), _zone.Look.Accent);
             }
 
+            if (mover.IsWheel)
+            {
+                DrawCabin(shapes, mover, mover.GetPlace(time), camera);
+                continue;
+            }
+
             shapes.Pyramid(Matrix.CreateScale(1, -1, 1) * Matrix.CreateTranslation(center - new Vector3(0, size.Y / 2, 0)), new Vector3(size.X * 0.7f, 1.3f, size.Z * 0.7f), new Color(74, 74, 98));
+        }
+
+        if (boss is CircusElephant elephant)
+        {
+            foreach (var podium in elephant.Podiums)
+            {
+                const float half = CircusElephant.PodiumHalf;
+                shapes.Box(podium + new Vector3(0, 0.3f, 0), new Vector3(half * 2, 0.7f, half * 2), new Color(168, 82, 84));
+                shapes.Box(podium + new Vector3(0, 0.62f, 0), new Vector3((half * 2) + 0.05f, 0.14f, (half * 2) + 0.05f), new Color(214, 192, 160));
+                shapes.Box(podium + new Vector3(0, 0.9f, 0), new Vector3((half * 2) - 0.3f, 0.4f, (half * 2) - 0.3f), new Color(204, 158, 90));
+            }
         }
 
         if (boss is SandShark shark)
@@ -127,6 +144,49 @@ public sealed class ZoneView : IDisposable
                     shapes.Box(rod + new Vector3(0, height, 0), new Vector3(1.5f, 0.22f, 1.5f), _zone.Look.Accent, 0.6f);
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Draws the roof of a cabin, and the part of the wheel that holds it.
+    /// </summary>
+    private void DrawCabin(Shapes shapes, Mover mover, Vector3 place, Vector3 camera)
+    {
+        var (paint, iron) = (new Color(206, 184, 154), new Color(126, 104, 118));
+        var half = mover.Size / 2;
+        // leaves out the roof beside the eye, because a cabin that passes would hide the hero
+        var hasRoof = Vector3.Distance(camera, place + new Vector3(0, 2.5f, 0)) > 7.5f;
+        foreach (var (x, z) in hasRoof ? new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) } : [])
+        {
+            shapes.Box(place + new Vector3(x * (half.X - 0.15f), 1.6f, z * (half.Y - 0.15f)), new Vector3(0.12f, 3.2f, 0.12f), paint);
+        }
+
+        var index = (int)MathF.Round(mover.Phase * 2);
+        if (hasRoof)
+        {
+            var paper = (index % 3) switch { 0 => new Color(176, 84, 84), 1 => new Color(88, 132, 152), _ => new Color(204, 152, 82) };
+            shapes.Pyramid(place + new Vector3(0, 3.7f, 0), new Vector3(mover.Size.X + 0.5f, 1.1f, mover.Size.Y + 0.5f), paper);
+        }
+
+        var way = place - mover.Hub;
+        var radius = way.Length();
+        var next = Vector3.Transform(way, Matrix.CreateRotationZ(MathHelper.TwoPi / _zone.Movers.Count(other => other.Hub == mover.Hub)));
+        foreach (var side in new[] { -1, 1 })
+        {
+            var middle = mover.Hub + new Vector3(0, 0, side * (half.Y + 0.35f));
+            AddBeam(middle, middle + way, 0.2f, iron);
+            AddBeam(middle + (way * 0.96f), middle + (next * 0.96f), 0.16f, _zone.Look.Accent);
+            AddBeam(middle + (way * 0.5f), middle + (next * 0.5f), 0.12f, iron);
+            // stands on two legs, which are the same for all the cabins
+            AddBeam(middle, middle + new Vector3(radius * 0.55f, -radius - 1.2f, side * 0.2f), 0.34f, iron);
+            AddBeam(middle, middle + new Vector3(-radius * 0.55f, -radius - 1.2f, side * 0.2f), 0.34f, iron);
+        }
+
+        void AddBeam(Vector3 from, Vector3 to, float thick, Color color)
+        {
+            var line = to - from;
+            shapes.Box(Matrix.CreateRotationZ(MathF.Atan2(line.Y, line.X)) * Matrix.CreateTranslation((from + to) / 2),
+                new Vector3(new Vector2(line.X, line.Y).Length(), thick, thick), color);
         }
     }
 
@@ -997,7 +1057,14 @@ public sealed class ZoneView : IDisposable
         var random = new Random(9);
         var (min, max) = _zone.Extent;
         // follows the size of the world, so that the grass is as thick in a large one
-        var count = (int)((max.X - min.X) * (max.Y - min.Y) * (_zone.Weather switch { Weather.Snow => 0.04f, Weather.Clear when min.Y < -100 => 0.09f, Weather.Sun => 0.16f, _ => 0.42f }));
+        var count = (int)((max.X - min.X) * (max.Y - min.Y) * (_zone.Weather switch
+        {
+            Weather.Snow => 0.04f,
+            Weather.Clear when min.Y < -100 => 0.09f,
+            Weather.Sun => 0.16f,
+            Weather.Embers => 0.05f,
+            _ => 0.42f
+        }));
         for (var i = 0; i < count; i++)
         {
             var place = _zone.Drop(MathHelper.Lerp(min.X, max.X, random.NextSingle()), MathHelper.Lerp(min.Y, max.Y, random.NextSingle()));

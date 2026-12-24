@@ -2,17 +2,20 @@
 
 ![The first beach of Palmira Isles](screenshot.png)
 
-An adventure of two robots, with a start, an end, nine worlds and eight bosses.
+An adventure of two robots, with a start, an end, twelve worlds and eleven bosses.
 Every world has a hearth, which keeps it warm.
 Magnate Orlo Grasp steals them to build a perfect world for himself, and Tock and Dot go to bring them back.
 
 - **Lantern Yard**: the home moon, where Tock learns to run, strike and shoot.
 - **Ember Dunes**: an open desert to explore. Three power cells open the canyon, where Old Sawtooth swims under the sand.
+- **Featherfall**: a small moon where everything is light, and a jump goes far. Boingo the frog jumps even higher.
 - **Palmira Isles**: sun and a warm sea. Large flowers throw Tock up to the high rocks, and King Clack stops the shots with his claws.
 - **Gullmere Valley**: rain over a drowned village. The keys of the dam let the water go away, and Mudwick rolls where the river was.
 - **Halcyon Heights**: a city above the clouds, with moving platforms and rails to ride. The Auditor guards it from the air.
+- **Merryweather Fair**: a fun fair at dusk. The large wheel is a lift, the roller coaster is a road, and Madame Trumpo charges between the podiums.
 - **Frostbell**: snow, and a frozen lake to slide on. Fires open the pass to Grumblefrost, who does not like his own snowballs.
 - **The Tempest Rigs**: platforms in a storm. Rising air carries a glide from one to the next, up to the dragon Skyrend.
+- **Kettle Peak**: a volcano. A raft and hot air pass over the lava, where Cindertail swims.
 - **Murmur Woods**: night. Each lamp that Tock strikes makes a bridge of light, and Hush the owl blows them out.
 - **The Perfect World**: the factory of Grasp, who waits in a machine of his own.
 
@@ -28,6 +31,14 @@ The first one, in Lantern Yard, shows the stars and the treasures that are near.
 The page **Worlds and treasures**, in the menu and in the pause, shows what is found in each world.
 It also brings Tock back to a world that he knows, and the tale waits for him.
 The ship does the same: beside it, the strike button opens the list of the worlds.
+
+## Quests
+
+In each world, a friend near the ship waits for help, under a gold sign.
+The strike button starts the talk, and a gold arrow shows the way: lost things to find, rings to run through, targets to shoot or enemies to stop.
+A quest gives cogs and glass, and a race that is lost can start again.
+A quest that is not finished starts anew after Tock leaves the world.
+The help of all twelve friends turns the hammer to gold, and it hits harder.
 
 ## Weapons
 
@@ -60,7 +71,7 @@ W, A, S, D          | Left stick           | Run
 Mouse, left, right  | Right stick          | Turn the camera
 Space               | A                    | Jump, jump again in the air, then hold it to glide
 Shift               | B                    | Dash, which passes through the shots
-E                   | X                    | Strike with the hammer, open the stall or take the ship
+E                   | X                    | Strike with the hammer, talk, open the stall or take the ship
 Left click, F       | Right trigger        | Fire, also while it is held
 Right click, C      | Left trigger         | Aim freely with the cross
 Tab, held           | Y, held              | Choose a weapon, while the time almost stops
@@ -83,16 +94,19 @@ File                                    | Role
 ----------------------------------------|---------------------------------------------------------------
 `Chapters.cs`, `Zone.cs`, `Rail.cs`     | Build the worlds, their goals and their rails
 `Chapters.Weather.cs`                   | Builds the worlds of the sun, the rain, the snow, the storm and the night
+`Chapters.Far.cs`                       | Builds the moon, the fair and the volcano
 `Treasure.cs`                           | Describes the treasures
-`Story.cs`                              | Holds the talks
+`Quest.cs`                              | Holds the friends, their quests and the rules of a quest
+`Story.cs`, `Story.Far.cs`              | Hold the talks
 `Mission.cs`                            | Holds the rules: goals, shots, loot, health
 `Hero.cs`                               | Moves the hero: run, jumps, glide, dash, hammer, rails
 `Weapon.cs`, `Profile.cs`               | Describe the weapons, the prices and what the hero owns
 `Foe.cs`, `Boss.cs`, `Guardians.cs`     | Move the enemies, the bosses and the five guardians
+`Guardians.Far.cs`                      | Moves the frog, the elephant and the salamander
 `Shot.cs`, `Target.cs`                  | Describe what flies, and what can be hit
 `SaveFile.cs`                           | Keeps the profile on the disk
 `ZoneView.cs`, `Cast.cs`, `Effects.cs`  | Draw the world, the characters, the shots and the sparks
-`WeatherView.cs`                        | Draws the water, the rain, the snow, the wind and the fireflies
+`WeatherView.cs`                        | Draws the water, the rain, the snow, the wind, the fireflies, the lanterns and the embers
 `Scenery.cs`                            | Fills a world with landmarks, plants and rocks, and leaves the way free
 `PropModel.cs`                          | Reads the small models of the scenery
 `Wildlife.cs`, `Traffic.cs`             | Move the animals, and the ships in the sky
@@ -104,7 +118,7 @@ File                                    | Role
 `Wreck.cs`, `Shard.cs`                  | Break a beaten enemy into pieces of its own body, and move them
 `Shop.cs`                               | Holds the choices in the stall, and says what each press does
 `Hints.cs`                              | Decides when the advice about a button is shown
-`Creature.cs`                           | Bends the bones of the guardians, whose models have no animation
+`Creature.cs`                           | Bends the bones of the guardians and the friends, whose models have no animation
 `Rig.cs`                                | Gives a size to the models, whose packs use different units
 `ChaseCamera.cs`                        | Follows the hero, and looks up at a boss that flies
 `Canvas.cs`                             | Draws the texts and the panels at the true size of the window
@@ -112,10 +126,11 @@ File                                    | Role
 `Score.cs`, `SalvageSounds.cs`          | Write the music, and add the drums in a fight
 `StardustSalvageGame.cs`                | Reads the keys, the mouse and the game pad, and draws
 
-In the tests, `Pilot.cs` plays each world to its end at two frame rates, beats the bosses and reaches the treasures.
+In the tests, `Pilot.cs` plays each world to its end at two frame rates, beats the bosses, reaches the treasures and does the quests.
 
 With `--screenshot`, the seed chooses the place: 23 is the world 2 and its goal 3, both counted from zero, and 423 does the same with the weapon 4.
 The worlds 4 to 8 are the sun, the rain, the snow, the storm and the night, and 1000 more gives all the treasures.
+The world 9 is the moon, and 10000 more counts ten worlds further: 10003 is the fair and 10013 is the volcano, both at the goal 3.
 
 ## Credits
 
@@ -129,7 +144,7 @@ Dot, the soldiers, the beetles, the bees              | [GDQuest](https://github
 Tock, the large robots                                | Juan Linietsky and Fernando Miguel Calabró, [Godot TPS demo](https://github.com/godotengine/tps-demo)                                                                  | CC-BY 3.0
 The shark, the saucer, Grasp, the barrels             | [Babylon.js Assets](https://github.com/BabylonJS/Assets)                                                                                                               | CC-BY 4.0
 The moves of the hammer                               | Kay Lousberg, [KayKit Adventurers](https://kaylousberg.itch.io/kaykit-adventurers)                                                                                     | CC0 1.0
-The mushrooms, the guardians, the animals             | [Polygonal Mind](https://github.com/ToxSam/cc0-models-Polygonal-Mind)                                                                                                  | CC0 1.0
+The mushrooms, guardians, friends, animals            | [Polygonal Mind](https://github.com/ToxSam/cc0-models-Polygonal-Mind)                                                                                                  | CC0 1.0
 The weapons, the sounds                               | [Kenney](https://kenney.nl), [Starter Kit FPS](https://github.com/KenneyNL/Starter-Kit-FPS) and [3D Platformer](https://github.com/KenneyNL/Starter-Kit-3D-Platformer) | CC0 1.0
 
 The scenery comes from the [Space Kit](https://kenney.nl/assets/space-kit) and the [Nature Kit](https://kenney.nl/assets/nature-kit) of Kenney, both CC0 1.0.

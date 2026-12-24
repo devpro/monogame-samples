@@ -64,6 +64,15 @@ public sealed class Creature
                 Bend(pose, "head", Vector3.Right, dragon.State == StormDragon.Mode.Drink ? -0.4f : 0.08f * MathF.Sin(time * 2));
                 Tuck(pose, dragon.State is StormDragon.Mode.Drink or StormDragon.Mode.Fallen ? 0 : 0.8f, "frontleg.001", "backleg.001");
                 break;
+            case MoonFrog frog:
+                PoseFrog(pose, frog, time);
+                break;
+            case CircusElephant elephant:
+                PoseElephant(pose, elephant, step, time);
+                break;
+            case LavaSalamander salamander:
+                PoseSalamander(pose, salamander, time);
+                break;
             case NightOwl owl:
                 Flap(pose, owl.State switch { NightOwl.Mode.Dazzled => -0.4f, NightOwl.Mode.Dive => 0.2f, _ => 0.6f * MathF.Sin(time * 5) });
                 Bend(pose, "head", Vector3.Forward, owl.State == NightOwl.Mode.Stare ? 0.5f : owl.IsOpen ? 0.35f * MathF.Sin(time * 4) : 0.1f * MathF.Sin(time * 1.4f));
@@ -72,6 +81,74 @@ public sealed class Creature
         }
 
         return pose;
+    }
+
+    /// <summary>
+    /// Gets the bones of a friend who stands and waits. The arms go down, because the models hold them out.
+    /// </summary>
+    public Matrix[] GetIdlePose(string? arm, float time)
+    {
+        var pose = (Matrix[])_rig.Model.RestMatrices.Clone();
+        if (arm is not null)
+        {
+            var swing = 0.06f * MathF.Sin(time * 1.7f);
+            Bend(pose, $"{arm}.L", Vector3.Forward, 1.05f + swing);
+            Bend(pose, $"{arm}.R", Vector3.Forward, -1.05f - swing);
+        }
+
+        if (Array.Find(["Head.001", "head", "Head"], _families.ContainsKey) is { } head)
+        {
+            Bend(pose, head, Vector3.Right, 0.05f * MathF.Sin(time * 2.1f));
+            Bend(pose, head, Vector3.Forward, 0.05f * MathF.Sin(time * 1.3f));
+        }
+
+        return pose;
+    }
+
+    private void PoseFrog(Matrix[] pose, MoonFrog frog, float time)
+    {
+        // stretches the legs in the air, and folds them on the ground
+        var stretch = frog.State == MoonFrog.Mode.Hop ? 0.9f : 0;
+        foreach (var side in new[] { "L", "R" })
+        {
+            Bend(pose, $"thigh.{side}", Vector3.Right, stretch);
+            Bend(pose, $"front_thigh.{side}", Vector3.Right, -0.5f * stretch);
+        }
+
+        // opens and closes the body like a breath, which is fast after the last jump
+        var breath = frog.IsOpen ? 0.16f * MathF.Sin(time * 7) : 0.05f * MathF.Sin(time * 2);
+        Bend(pose, "Head.001", Vector3.Right, frog.State == MoonFrog.Mode.Croak ? -0.35f : breath);
+    }
+
+    private void PoseElephant(Matrix[] pose, CircusElephant elephant, float step, float time)
+    {
+        var walk = elephant.State == CircusElephant.Mode.Charge ? 0.65f * MathF.Sin(time * 16) : step * 0.4f;
+        Bend(pose, "front_thigh.L", Vector3.Right, walk);
+        Bend(pose, "front_thigh.R", Vector3.Right, -walk);
+        Bend(pose, "thigh.L", Vector3.Right, -walk);
+        Bend(pose, "thigh.R", Vector3.Right, walk);
+        // lifts the trunk to spray and to greet the public
+        var isUp = elephant.State is CircusElephant.Mode.March or CircusElephant.Mode.Bow;
+        Bend(pose, "Trunk.001", Vector3.Right, isUp ? -0.9f + (0.15f * MathF.Sin(time * 3)) : 0.1f * MathF.Sin(time * 2));
+        var ears = 0.25f * MathF.Sin(time * (elephant.IsOpen ? 5 : 2.4f));
+        Bend(pose, "ear.L", Vector3.Up, ears);
+        Bend(pose, "ear.R", Vector3.Up, -ears);
+    }
+
+    private void PoseSalamander(Matrix[] pose, LavaSalamander salamander, float time)
+    {
+        var (size, pace) = salamander.State switch { LavaSalamander.Mode.Swim => (0.2f, 6f), LavaSalamander.Mode.Cool => (0.05f, 2f), _ => (0.1f, 8f) };
+        var bones = new[] { "spine.003", "spine.004", "spine.005", "tail.001", "tail.002", "tail.003" };
+        for (var i = 0; i < bones.Length; i++)
+        {
+            Bend(pose, bones[i], Vector3.Up, size * MathF.Sin((time * pace) - (i * 0.9f)));
+        }
+
+        foreach (var (leg, phase) in new[] { ("frontleg", 0f), ("middleleg", 2f), ("backleg", 4f) })
+        {
+            Bend(pose, $"{leg}.L", Vector3.Right, size * 1.5f * MathF.Sin((time * pace) + phase));
+            Bend(pose, $"{leg}.R", Vector3.Right, -size * 1.5f * MathF.Sin((time * pace) + phase));
+        }
     }
 
     private void PoseCrab(Matrix[] pose, ClawKing crab, float time)

@@ -60,7 +60,7 @@ public sealed class Effects(Shapes shapes)
             case EventKind.Dash:
                 Sparks.Burst(place, 8, 2, new Color(150, 196, 214), 0.2f, 0.35f, 0);
                 break;
-            case EventKind.Star or EventKind.Cell or EventKind.LevelUp or EventKind.GoalDone:
+            case EventKind.Star or EventKind.Cell or EventKind.LevelUp or EventKind.GoalDone or EventKind.QuestStep or EventKind.QuestDone:
                 Sparks.Ring(place, 6, s_glass, 0.8f);
                 Sparks.Burst(place, 20, 5, new Color(220, 226, 190), 0.15f, 0.9f, 1);
                 break;
@@ -124,8 +124,15 @@ public sealed class Effects(Shapes shapes)
             shapes.Box(crate.Center, new Vector3(1.08f, 0.34f, 0.34f), s_cog, yaw);
         }
 
+        DrawQuest(mission, time);
         foreach (var foe in mission.Foes.Where(foe => foe is { Kind: FoeKind.Target, IsAlive: true }))
         {
+            if (foe.Group == Quest.Group)
+            {
+                DrawBalloon(foe.Center, (int)MathF.Abs(foe.Position.X), time);
+                continue;
+            }
+
             Plate(foe.Center, 0.8f, 0.16f, new Color(196, 96, 82));
             Plate(foe.Center, 0.52f, 0.2f, new Color(222, 208, 186));
             Plate(foe.Center, 0.24f, 0.24f, new Color(196, 96, 82));
@@ -248,6 +255,7 @@ public sealed class Effects(Shapes shapes)
             DrawBossLights(mission, boss, right, up, time);
         }
 
+        DrawQuestLights(mission, right, up, time);
         DrawShots(mission, true, time, right, up);
         DrawRibbon(mission, up, time);
         foreach (var box in mission.Jukeboxes)
@@ -266,6 +274,144 @@ public sealed class Effects(Shapes shapes)
         }
 
         Sparks.Draw(shapes, right, up);
+    }
+
+    /// <summary>
+    /// Draws the lost things of a quest, each kind with its own shape, and the sign over a friend who asks for help.
+    /// </summary>
+    private void DrawQuest(Mission mission, float time)
+    {
+        var errand = mission.Errand;
+        if (errand.IsOffered)
+        {
+            Diamond(errand.Quest.Place + new Vector3(0, 2.75f + (0.1f * MathF.Sin(time * 2)), 0), 0.24f, 0.4f, s_cog, time);
+        }
+
+        if (!errand.IsActive || errand.Quest.Kind != QuestKind.Find)
+        {
+            return;
+        }
+
+        for (var i = 0; i < errand.Total; i++)
+        {
+            if (errand.IsTaken(i))
+            {
+                continue;
+            }
+
+            var place = errand.Quest.Places[i] + new Vector3(0, 0.9f + (0.1f * MathF.Sin((time * 2) + i)), 0);
+            switch (mission.Chapter)
+            {
+                case 0:
+                    Plate(place, 0.42f, 0.14f, new Color(196, 112, 84));
+                    Plate(place, 0.26f, 0.18f, new Color(230, 180, 120));
+                    break;
+                case 4:
+                    shapes.Pyramid(place, new Vector3(0.8f, 0.7f, 0.5f), new Color(228, 166, 150), time);
+                    shapes.Box(place - new Vector3(0, 0.36f, 0), new Vector3(0.36f, 0.16f, 0.3f), new Color(240, 208, 180), time);
+                    break;
+                case 7:
+                    shapes.Box(place, new Vector3(0.18f, 0.9f, 0.14f), new Color(150, 156, 176), time);
+                    shapes.Box(place + new Vector3(0, 0.5f, 0), new Vector3(0.5f, 0.24f, 0.18f), new Color(176, 182, 200), time);
+                    shapes.Box(place - new Vector3(0, 0.3f, 0), new Vector3(0.24f, 0.4f, 0.2f), new Color(206, 120, 80), time);
+                    break;
+                default:
+                    shapes.Pyramid(Matrix.CreateScale(1, -1, 1) * Matrix.CreateRotationY(time) * Matrix.CreateTranslation(place), new Vector3(0.42f, 0.95f, 0.42f),
+                        new Color(232, 148, 82));
+                    shapes.Box(place + new Vector3(0, 0.6f, 0), new Vector3(0.16f, 0.3f, 0.16f), new Color(120, 186, 120), time);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Draws a balloon with a basket, in one of three soft colors.
+    /// </summary>
+    private void DrawBalloon(Vector3 center, int index, float time)
+    {
+        const int sides = 10;
+        const int rows = 7;
+        var color = (index % 3) switch { 0 => new Vector3(0.8f, 0.44f, 0.4f), 1 => new Vector3(0.88f, 0.68f, 0.4f), _ => new Vector3(0.44f, 0.64f, 0.74f) };
+        center += new Vector3(0, 0.3f + (0.15f * MathF.Sin((time * 1.2f) + index)), 0);
+        for (var row = 0; row < rows; row++)
+        {
+            for (var side = 0; side < sides; side++)
+            {
+                // paints every second stripe lighter
+                var tint = side % 2 == 0 ? color : Vector3.Lerp(color, new Vector3(0.92f, 0.86f, 0.78f), 0.6f);
+                var (low, high) = (new Color(tint * (0.62f + (0.4f * row / rows))), new Color(tint * (0.62f + (0.4f * (row + 1) / rows))));
+                var (a, b, c, d) = (GetPoint(side, row), GetPoint(side + 1, row), GetPoint(side + 1, row + 1), GetPoint(side, row + 1));
+                shapes.Triangle(a, b, c, low, low, high);
+                shapes.Triangle(a, c, d, low, high, high);
+            }
+        }
+
+        shapes.Box(center - new Vector3(0, 1.55f, 0), new Vector3(0.36f, 0.3f, 0.36f), new Color(140, 104, 78));
+        foreach (var (x, z) in new[] { (-0.15f, -0.15f), (0.15f, -0.15f), (-0.15f, 0.15f), (0.15f, 0.15f) })
+        {
+            shapes.Box(center + new Vector3(x, -1.15f, z), new Vector3(0.03f, 0.6f, 0.03f), new Color(120, 100, 92));
+        }
+
+        Vector3 GetPoint(int side, int row)
+        {
+            var (angle, height) = (side * MathHelper.TwoPi / sides, (row / (float)rows * MathHelper.Pi) - MathHelper.PiOver2);
+            // is thinner below, like a real balloon
+            var wide = 0.85f * MathF.Cos(height) * (height < 0 ? 1 + (0.25f * MathF.Sin(height)) : 1);
+            return center + new Vector3(MathF.Cos(angle) * wide, MathF.Sin(height) * 0.95f, MathF.Sin(angle) * wide);
+        }
+    }
+
+    /// <summary>
+    /// Draws the rings of a race. The next one is clear, and the two after it are faint, so that the way is known.
+    /// </summary>
+    private void DrawQuestLights(Mission mission, Vector3 right, Vector3 up, float time)
+    {
+        var errand = mission.Errand;
+        var places = errand.Quest.Places;
+        if (!errand.IsActive)
+        {
+            return;
+        }
+
+        if (errand.Quest.Kind == QuestKind.Find)
+        {
+            for (var i = 0; i < errand.Total; i++)
+            {
+                if (!errand.IsTaken(i))
+                {
+                    shapes.Disc(places[i] + new Vector3(0, 0.9f, 0), right * 1.3f, up * 1.3f, s_cog * 0.28f, Color.Transparent);
+                }
+            }
+        }
+
+        for (var i = errand.Count; errand.Quest.Kind == QuestKind.Race && i < Math.Min(errand.Total, errand.Count + 3); i++)
+        {
+            var way = (places[i] - (i > 0 ? places[i - 1] : errand.Quest.Place)) with { Y = 0 };
+            var side = Vector3.Normalize(Vector3.Cross(way, Vector3.Up));
+            var strength = i == errand.Count ? 0.85f : 0.28f;
+            const int parts = 30;
+            for (var part = 0; part < parts; part++)
+            {
+                var (from, to) = (GetWay(part), GetWay(part + 1));
+                var tint = (part % 5 < 4 ? s_cog : Color.White) * strength;
+                AddBand(from, to, 1.95f, 2.2f, tint, tint);
+                AddBand(from, to, 2.2f, 2.65f, tint * 0.4f, Color.Transparent);
+                AddBand(from, to, 1.55f, 1.95f, Color.Transparent, tint * 0.4f);
+            }
+
+            Vector3 GetWay(int part)
+            {
+                var angle = (part * MathHelper.TwoPi / parts) + (time * 0.4f);
+                return (side * MathF.Cos(angle)) + (Vector3.Up * MathF.Sin(angle));
+            }
+
+            void AddBand(Vector3 from, Vector3 to, float near, float far, Color inside, Color outside)
+            {
+                var (a, b, c, d) = (places[i] + (from * near), places[i] + (to * near), places[i] + (to * far), places[i] + (from * far));
+                shapes.Triangle(a, b, c, inside, inside, outside);
+                shapes.Triangle(a, c, d, inside, outside, outside);
+            }
+        }
     }
 
     public void DrawHearth(Vector3 foot, float time)

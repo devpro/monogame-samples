@@ -86,6 +86,38 @@ public static class Scenery
                 Settle(zone, random, 3, "stone_smallG", "stone_smallH", "stone_tallE", "mushroom_tanGroup");
                 Cover(zone, random, 240, 7, 2.6f, new("mushroom_redGroup", 3), new("mushroom_tanGroup", 3.2f), new("plant_flatTall", 3), new("grass_leafsLarge", 2.8f), new("flower_purpleB", 3), new("flower_purpleA", 3), new("grass_large", 2.6f), new("plant_bushDetailed", 2), new("stone_smallH", 2));
                 break;
+            case 9:
+                Mark(zone, random, (new("meteorHalf", 0.5f, 3, 2.4f), 20, 20), (new("spaceCraft2", 0.4f, 3.2f, 1.7f), -19, -2),
+                    (new("satelliteDishLarge", 0.6f, 2.8f, 4), 20, -20), (new("alienBones", 0.8f, 3.2f, 2), -18, -66));
+                Scatter(zone, random, 34, new("rocks", 0.36f, 1.4f, 1), new("rocksTall", 0.42f, 1.4f, 2.2f), new("rocksOre", 0.36f, 1.4f, 1),
+                    new("rocksTallOre", 0.42f, 1.5f, 2.2f), new("mushroom_tanTall", 9, 0.5f, 2.2f));
+                Cover(zone, random, 230, 6, 2.6f, new("mushroom_tan", 2.8f), new("mushroom_tanGroup", 2.8f), new("flower_purpleA", 2.8f), new("flower_purpleB", 2.8f),
+                    new("plant_flatTall", 2.4f), new("rock_smallE", 2), new("stone_smallI", 2.2f), new("grass_large", 2));
+                Settle(zone, random, 2.8f, "stone_smallG", "stone_smallH", "stone_tallE");
+                Cover(zone, random, 16, 1, 1, new("crater", 0.36f), new("craterLarge", 0.34f));
+                break;
+            case 10:
+                Mark(
+                    zone, random, (new("tent_detailedOpen", 5.6f, 2.6f, 3), -10, 20), (new("tent_smallOpen", 5, 1.7f, 3), 12, 19), (new("campfire_logs", 5, 1, 0), 9, -3),
+                    (new("tree_oak", 5.6f, 0.6f, 5), -22, -6), (new("tree_fat", 5.4f, 0.6f, 5), 22, -8));
+                Scatter(zone, random, 26, new("tree_default", 4.6f, 0.45f, 5), new("tree_detailed", 5, 0.45f, 5), new("plant_bushDetailed", 3.4f, 1, 1.2f),
+                    new("pot_large", 2.6f, 0.8f, 0.7f), new("log_stack", 3.4f, 1.2f, 1), new("stump_oldTall", 2.6f, 0.6f, 1.6f));
+                Cover(zone, random, 260, 7, 2.6f, new("flower_redA", 2.6f), new("flower_yellowA", 2.6f), new("flower_yellowB", 2.6f), new("flower_purpleC", 2.6f),
+                    new("plant_bushLarge", 2.2f), new("grass_large", 2.4f), new("grass_leafsLarge", 2.4f), new("mushroom_redGroup", 2.4f));
+                Furnish(zone, random, [new(Barrel, 1, 0.6f, 0), new("pot_large", 2.4f, 0.8f, 0.6f), new("plant_bushDetailed", 2.6f, 0.9f, 1),
+                    new("tent_smallClosed", 3.4f, 1.3f, 2), new("log_stack", 3, 1.1f, 0.9f)], new("metalFence", 0.3f));
+                Surround(zone, random, 26, 40, "tree_default", "tree_oak", "tree_fat", "tree_detailed");
+                break;
+            case 11:
+                Mark(zone, random, (new("statue_head", 6, 2, 5), -17, 6), (new("statue_obelisk", 8, 1.3f, 7), 17, -10), (new("alienBones", 0.9f, 3.6f, 2.2f), 14, 16),
+                    (new("statue_columnDamaged", 6, 0.9f, 4), -12, -78), (new("statue_column", 6, 0.8f, 5.6f), 13, -80));
+                Scatter(zone, random, 44, new("rock_tallA", 3, 1.4f, 2.6f), new("rock_tallB", 3, 1.4f, 2.6f), new("rocksTallOre", 0.42f, 1.5f, 2.2f),
+                    new("rocksOre", 0.36f, 1.4f, 1), new("rock_tallH", 3.2f, 1.3f, 2.6f), new("tree_thin_dark", 4, 0.4f, 4), new("cactus_tall", 3.6f, 0.6f, 2.6f));
+                Cover(zone, random, 210, 6, 2.8f, new("rock_smallA", 2.2f), new("rock_smallE", 2.2f), new("rock_smallH", 1.8f), new("rock_smallFlatB", 2.4f),
+                    new("mushroom_redGroup", 2.6f), new("plant_flatShort", 2.4f), new("flower_redA", 2.6f), new("cactus_short", 1.8f));
+                Settle(zone, random, 3, "rock_smallG", "rock_smallH", "rock_tallE", "rock_largeA");
+                Float(zone, random, 90, new("rock_tallD", 6), new("rock_tallI", 7), new("rock_tallG", 6), new("rock_largeB", 5));
+                break;
             case 2:
                 Furnish(zone, random, [.. s_machines, new("tree_small", 2.4f, 0.5f, 2.4f), new("plant_bushDetailed", 2.4f, 0.8f, 1), new("pot_large", 2, 0.7f, 0.5f)], new("metalFence", 0.3f));
                 Surround(zone, random, 26, 34, "buildingOpen", "buildingCorner", "stationLarge", "satelliteDishLarge", "tree_default", "tree_oak", "tree_fat");

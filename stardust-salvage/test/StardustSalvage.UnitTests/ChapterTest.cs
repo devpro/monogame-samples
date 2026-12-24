@@ -25,6 +25,12 @@ public class ChapterTest
     [InlineData(7, 144)]
     [InlineData(8, 60)]
     [InlineData(8, 144)]
+    [InlineData(9, 60)]
+    [InlineData(9, 144)]
+    [InlineData(10, 60)]
+    [InlineData(10, 144)]
+    [InlineData(11, 60)]
+    [InlineData(11, 144)]
     public void Chapter_CanBePlayedToItsEnd(int chapter, int rate)
     {
         var mission = new Mission(chapter, CreateProfile(chapter), new Random(5));
@@ -52,6 +58,9 @@ public class ChapterTest
     [InlineData(6, 1, -28, -20)]
     [InlineData(7, 2, -8, -70)]
     [InlineData(8, 0, 10, 14)]
+    [InlineData(9, 0, -22, 1)]
+    [InlineData(10, 0, 22, 1)]
+    [InlineData(11, 1, -17, -66)]
     public void Treasure_CanBeReached(int chapter, int step, float x, float z)
     {
         var profile = CreateProfile(chapter);
@@ -70,6 +79,9 @@ public class ChapterTest
             4 => [new(-48, 1.8f, -47), new(-48, 8, -61)],
             5 => [Above(-52, -76), Above(-58, -80), Above(-63, -74)],
             6 => [Above(-34, -24), Above(-40, -29), Above(-42, -37)],
+            9 => [new(-37, 3, 2), new(-49, 8, -8)],
+            10 => [new(37, 0.3f, 0.5f), new(37, 11, -4, 6), new(37, 11, -9)],
+            11 => [new(-28, 3.6f, -66), new(-35, 5.6f, -71), new(-41, 7.6f, -65)],
             7 => [new(-18, 26.5f, -70, Stop.Wind), new(-28, 25, -70)],
             _ => [new(16, mission.Zone.GetGround(16, 17), 17), new(20, mission.Zone.GetGround(20, 6), 6), new(22, 0, 0), new(35, 0.1f, 0)]
         };
@@ -100,7 +112,9 @@ public class ChapterTest
         for (var chapter = 0; chapter < Chapters.Count; chapter++)
         {
             var zone = Chapters.Create(chapter);
-            var places = zone.Crates.Concat(zone.Barrels).Concat(zone.Stalls.Select(stall => stall + new Vector3(0, 0, 1.6f))).Concat(zone.Goals.Select(goal => goal.Start)).Concat(zone.Cells).Concat(zone.Stars).Append(zone.Treasure)
+            var places = zone.Crates.Concat(zone.Barrels).Concat(zone.Stalls.Select(stall => stall + new Vector3(0, 0,
+                1.6f))).Concat(zone.Goals.Select(goal => goal.Start)).Concat(zone.Cells).Concat(zone.Stars).Append(zone.Treasure).Append(zone.Quest.Place)
+                .Concat(zone.Quest.Kind == QuestKind.Targets ? [] : zone.Quest.Places)
                 .Concat(zone.Lamps.Select(lamp => lamp.Place)).Concat(zone.Springs.Select(spring => spring.Place))
                 .Concat(zone.Spawns.Where(spawn => spawn.Kind is not FoeKind.Drone and not FoeKind.Target).Select(spawn => spawn.Place));
             foreach (var place in places)
@@ -127,7 +141,7 @@ public class ChapterTest
     /// <summary>
     /// Gives what a player who buys little has at the start of a chapter.
     /// </summary>
-    private static Profile CreateProfile(int chapter)
+    public static Profile CreateProfile(int chapter)
     {
         var profile = new Profile { Chapter = chapter };
         var rank = Chapters.GetRank(chapter);
@@ -140,7 +154,7 @@ public class ChapterTest
 
         if (rank > 3)
         {
-            profile.Give(WeaponKind.Swarm).Level = rank / 2;
+            profile.Give(WeaponKind.Swarm).Level = Math.Min(Weapon.LastLevel, rank / 2);
             profile.Give(WeaponKind.Ribbon).Level = Math.Max(1, (rank / 2) - 1);
         }
 

@@ -29,10 +29,17 @@ public sealed class Hammer
 
     private static readonly (float Along, float Radius, Vector3 Color)[] s_handle = CreateHandle();
 
+    private static readonly Vector3 s_gold = new(0.86f, 0.66f, 0.28f);
+
     private Vector3 _ambient = new(0.6f);
     private Vector3 _sun = Vector3.One;
     private Vector3 _way = Vector3.Down;
     private Vector3 _eye;
+
+    /// <summary>
+    /// Gets or sets if the steel is gold, for a hero who helped all the friends.
+    /// </summary>
+    public bool IsGolden { get; set; }
 
     public void SetLight(Vector3 ambient, Vector3 sun, Vector3 way, Vector3 eye)
     {
@@ -106,7 +113,7 @@ public sealed class Hammer
                 // adds a wide shine, which makes the steel look like steel and never sparkles
                 var half = Vector3.Normalize(Vector3.Normalize(_eye - place) - _way);
                 var shine = MathF.Pow(MathF.Max(0, Vector3.Dot(normal, half)), 14) * (from.Color == s_steel ? 0.3f : 0.12f);
-                return new Color(Vector3.Min(from.Color * light, new Vector3(0.94f)) + (_sun * shine));
+                return new Color(Vector3.Min((IsGolden && from.Color == s_steel ? s_gold : from.Color) * light, new Vector3(0.94f)) + (_sun * shine));
             }
         }
 

@@ -22,7 +22,9 @@ public enum Weather
     Rain,
     Snow,
     Storm,
-    Night
+    Night,
+    Lanterns,
+    Embers
 }
 
 public enum TreeKind
@@ -73,13 +75,26 @@ public sealed record LampSpot(Vector3 Place, string Name, string Group);
 
 /// <summary>
 /// A platform that goes from one place to another and back. The places are the middles of its top.
+/// A cabin of a wheel goes around instead, from its lowest place up to its highest one and down on the other side.
 /// </summary>
-public sealed record Mover(Vector3 From, Vector3 To, Vector2 Size, float Period)
+public sealed record Mover(Vector3 From, Vector3 To, Vector2 Size, float Period, float Phase = 0, bool IsWheel = false)
 {
     private const float Thickness = 0.8f;
 
+    /// <summary>
+    /// Gets the middle of the wheel.
+    /// </summary>
+    public Vector3 Hub => (From + To) / 2;
+
     public Vector3 GetPlace(float time)
     {
+        if (IsWheel)
+        {
+            var angle = (time * MathHelper.TwoPi / Period) + Phase;
+            var radius = (To.Y - From.Y) / 2;
+            return Hub + new Vector3(MathF.Sin(angle) * radius, -MathF.Cos(angle) * radius, 0);
+        }
+
         // waits a little at both ends, so that the jump is easy
         var wave = MathHelper.Clamp(0.5f - (0.68f * MathF.Cos(time * MathHelper.TwoPi / Period)), 0, 1);
         return Vector3.Lerp(From, To, MathHelper.SmoothStep(0, 1, wave));
@@ -171,6 +186,16 @@ public sealed class Zone(string name, Look look, float wealth, float strength)
 
     public Weather Weather { get; init; }
 
+    /// <summary>
+    /// Gets how heavy things are. One is normal, and a jump goes higher with less.
+    /// </summary>
+    public float Gravity { get; init; } = 1;
+
+    /// <summary>
+    /// Gets or sets what a friend asks for in this world.
+    /// </summary>
+    public Quest Quest { get; set; } = null!;
+
     public Water? Water { get; init; }
 
     /// <summary>
@@ -225,7 +250,7 @@ public sealed class Zone(string name, Look look, float wealth, float strength)
     /// Gets the places where something of the game stands.
     /// </summary>
     public List<Vector3> Busy => [.. Crates, .. Barrels, .. Stalls, .. Cells, .. Stars, .. Spawns.Select(spawn => spawn.Place), .. Springs.Select(spring => spring.Place),
-        .. Lamps.Select(lamp => lamp.Place), .. Goals.Select(goal => goal.Start), Treasure, Ship];
+        .. Lamps.Select(lamp => lamp.Place), .. Goals.Select(goal => goal.Start), .. Quest is null ? [] : Quest.Places.Append(Quest.Place), Treasure, Ship];
 
     public List<Goal> Goals { get; } = [];
 
@@ -453,6 +478,14 @@ public sealed class Zone(string name, Look look, float wealth, float strength)
         {
             Spawns.Add(new Spawn(kind, Ground is null ? new Vector3(x, y, z) : Drop(x, z, y), group));
         }
+    }
+
+    /// <summary>
+    /// Adds enemies at their exact height, for a deck over the ground.
+    /// </summary>
+    public void AddFoesAt(string group, params (FoeKind Kind, float X, float Y, float Z)[] foes)
+    {
+        Spawns.AddRange(foes.Select(foe => new Spawn(foe.Kind, new Vector3(foe.X, foe.Y, foe.Z), group)));
     }
 
     public void AddCrates(float y, params (float X, float Z)[] places)

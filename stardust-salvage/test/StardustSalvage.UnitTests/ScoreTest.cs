@@ -11,6 +11,9 @@ public class ScoreTest
     [InlineData(2)]
     [InlineData(3)]
     [InlineData(Score.Boss)]
+    [InlineData(10)]
+    [InlineData(11)]
+    [InlineData(12)]
     public void Voices_LoopTogether_WithoutAJump(int piece)
     {
         var voices = Enum.GetValues<Voice>().Select(voice => Score.Play(piece, voice)).ToList();

@@ -4,7 +4,8 @@ public sealed record WeaponData(WeaponKind Kind, int Level, float Experience, fl
 
 public sealed record ProfileData(
     int Cogs, int Glass, int Armor, int Chapter, int Step, bool IsFinished, bool HasBoots, WeaponKind Current,
-    IReadOnlyList<WeaponData> Weapons, IReadOnlyList<string> Found, int TaleChapter = 0, int TaleStep = 0, IReadOnlyList<Treasure>? Treasures = null);
+    IReadOnlyList<WeaponData> Weapons, IReadOnlyList<string> Found, int TaleChapter = 0, int TaleStep = 0, IReadOnlyList<Treasure>? Treasures = null,
+    IReadOnlyList<int>? Quests = null);
 
 /// <summary>
 /// What the hero owns and how far the tale is. It is kept from one game to the next.
@@ -42,6 +43,7 @@ public sealed class Profile
             : (Chapter, Step);
         Treasures.UnionWith((data.Treasures ?? []).Where(Enum.IsDefined));
         Found.UnionWith(data.Found ?? []);
+        Quests.UnionWith((data.Quests ?? []).Where(quest => quest >= 0 && quest < Chapters.Count));
         Current = Get(data.Current) ?? Weapons.FirstOrDefault();
     }
 
@@ -85,6 +87,16 @@ public sealed class Profile
     public bool IsVisiting => Chapter != TaleChapter;
 
     public HashSet<Treasure> Treasures { get; } = [];
+
+    /// <summary>
+    /// Gets the worlds whose quest is done.
+    /// </summary>
+    public HashSet<int> Quests { get; } = [];
+
+    /// <summary>
+    /// Gets if the hero helped a friend in every world, which makes the hammer stronger.
+    /// </summary>
+    public bool HasGoldenHammer => Quests.Count == Chapters.Count;
 
     public bool IsFinished { get; set; }
 
@@ -231,7 +243,7 @@ public sealed class Profile
         return new ProfileData(
             Cogs, Glass, Armor, Chapter, Step, IsFinished, HasBoots, Current?.Kind ?? WeaponKind.Sparker,
             [.. Weapons.Select(weapon => new WeaponData(weapon.Kind, weapon.Level, weapon.Experience, weapon.Ammo, weapon.Tiers))], [.. Found.Order()],
-            TaleChapter, IsVisiting ? TaleStep : Step, [.. Treasures.Order()]);
+            TaleChapter, IsVisiting ? TaleStep : Step, [.. Treasures.Order()], [.. Quests.Order()]);
     }
 
     private bool Pay(int price)

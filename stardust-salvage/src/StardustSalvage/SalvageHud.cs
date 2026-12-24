@@ -41,7 +41,10 @@ public sealed class SalvageHud(Canvas hud, GraphicsDevice device) : IDisposable
         (new(112, 180, 104), ["      #       ", "   #######    ", " ##+++*+++##  ", "#+++++*+++++# ", "##  ##*##  ## ", "      *       ", "      *  *    ", "       **     "]),
         (new(226, 116, 78), ["   ##    ##   ", "  #++#  #++#  ", " #++*+##++++# ", " #++**++++++# ", "  #++**++++#  ", "   #++*+++#   ", "    #++++#    ", "      ##      "]),
         (new(126, 158, 226), ["  ##########  ", "      ***     ", "  ##########  ", "    ***       ", "  ##########  ", "      ***     ", "  ##########  ", "      ##      "]),
-        (new(176, 156, 222), ["    #####     ", "  ##+****##   ", " #++***  **#  ", " #+***    *#  ", " #++***  **#  ", "  ##+****###  ", "    #####  ## ", "            ##"])
+        (new(176, 156, 222), ["    #####     ", "  ##+****##   ", " #++***  **#  ", " #+***    *#  ", " #++***  **#  ", "  ##+****###  ", "    #####  ## ", "            ##"]),
+        (new(150, 160, 224), ["  ###         ", " #+++#    *   ", " #++++#  ***  ", " #+++++#  *   ", " #++++++###   ", " #+++++++++## ", " #**********##", "  ########### "]),
+        (new(208, 104, 88), ["   ########   ", " ##********## ", "#************#", "##**********##", "#+########++*#", "#++*+++*+++*+#", " ##+*++*++*## ", "   ########   "]),
+        (new(222, 128, 74), ["    ######    ", "  ##++++++##  ", " #+*#+++*#++# ", "#++++*#*++++# ", "#+*#++*++#*+##", " #++*#+#*+++# ", "  ##++++++##  ", "    ######    "])
     ];
 
     private readonly Texture2D[] _treasures = [.. s_treasures.Select(entry => CreateIcon(device, entry.Rows, entry.Color))];
@@ -156,7 +159,7 @@ public sealed class SalvageHud(Canvas hud, GraphicsDevice device) : IDisposable
         hud.CenteredText(text, place.X, place.Y + 12, color);
     }
 
-    public const int MapRow = 52;
+    public const int MapRow = 42;
 
     /// <summary>
     /// Gets the place of the first row of the map.
@@ -180,16 +183,16 @@ public sealed class SalvageHud(Canvas hud, GraphicsDevice device) : IDisposable
             var chapter = Chapters.Order[i];
             var y = place.Y + (i * MapRow);
             var isOpen = profile.CanVisit(chapter);
-            hud.Rectangle(place.X, y, 520, MapRow - 6, i == row ? Chosen : Panel);
+            hud.Rectangle(place.X, y, 520, MapRow - 4, i == row ? Chosen : Panel);
             if (i == row)
             {
-                hud.Rectangle(place.X, y, 5, MapRow - 6, Gold);
+                hud.Rectangle(place.X, y, 5, MapRow - 4, Gold);
             }
 
-            hud.Text(isOpen ? Chapters.GetName(chapter) : "???", place.X + 22, y + 15, isOpen ? i == row ? Text : Soft : Soft * 0.5f);
+            hud.Text(isOpen ? Chapters.GetName(chapter) : "???", place.X + 22, y + 11, isOpen ? i == row ? Text : Soft : Soft * 0.5f);
             if (chapter == profile.TaleChapter && !profile.IsFinished)
             {
-                hud.Rectangle(place.X + 12, y + 18, 5, 10, Teal);
+                hud.Rectangle(place.X + 12, y + 14, 5, 10, Teal);
             }
 
             if (!isOpen)
@@ -200,16 +203,18 @@ public sealed class SalvageHud(Canvas hud, GraphicsDevice device) : IDisposable
             for (var star = 0; star < 3; star++)
             {
                 var isFound = profile.Found.Contains($"{chapter}-{star}");
-                hud.Rectangle(place.X + 350 + (star * 24), y + 16, 14, 14, isFound ? Gold : Color.Black * 0.5f);
+                hud.Rectangle(place.X + 350 + (star * 22), y + 12, 14, 14, isFound ? Gold : Color.Black * 0.5f);
             }
+
+            hud.Rectangle(place.X + 422, y + 12, 14, 14, profile.Quests.Contains(chapter) ? Teal : Color.Black * 0.5f);
 
             if (profile.Treasures.Contains((Treasure)chapter))
             {
-                hud.Picture(_treasures[chapter], place.X + 444, y + 7, 4);
+                hud.Picture(_treasures[chapter], place.X + 450, y + 3, 4);
             }
             else
             {
-                hud.CenteredText("?", place.X + 472, y + 15, Soft * 0.7f);
+                hud.CenteredText("?", place.X + 478, y + 11, Soft * 0.7f);
             }
         }
 
@@ -228,11 +233,12 @@ public sealed class SalvageHud(Canvas hud, GraphicsDevice device) : IDisposable
 
         hud.Text(Chapters.GetName(chapter), x + 20, y + 20, Gold, 3);
         Write(profile.IsFinished || chapter != profile.TaleChapter ? "Look for its hidden stars and its treasure." : "The tale goes on here.", y + 56, Text);
-        hud.Text($"Weather: {Chapters.GetWeather(chapter)}", x + 20, y + 118, Soft);
-        hud.Text($"Stars: {Enumerable.Range(0, 3).Count(star => profile.Found.Contains($"{chapter}-{star}"))}/3", x + 20, y + 140, Text);
+        hud.Text($"Weather: {Chapters.GetWeather(chapter)}", x + 20, y + 112, Soft);
+        hud.Text($"Stars: {Enumerable.Range(0, 3).Count(star => profile.Found.Contains($"{chapter}-{star}"))}/3", x + 20, y + 132, Text);
+        hud.Text(profile.Quests.Contains(chapter) ? "Friend: helped" : "Friend: waits for help", x + 20, y + 152, profile.Quests.Contains(chapter) ? Teal : Soft);
         if (!profile.Treasures.Contains((Treasure)chapter))
         {
-            hud.Text("Treasure: not found", x + 20, y + 172, Soft);
+            hud.Text("Treasure: not found", x + 20, y + 176, Soft);
             Write("It waits at the end of a side path.", y + 200, Soft);
             return;
         }
@@ -252,11 +258,11 @@ public sealed class SalvageHud(Canvas hud, GraphicsDevice device) : IDisposable
         }
     }
 
-    public void DrawArrow(Vector2 place, string text, bool isInside)
+    public void DrawArrow(Vector2 place, string text, bool isInside, Color color)
     {
         for (var i = 0; i < 6; i++)
         {
-            hud.Rectangle(place.X - 6 + i, place.Y - 14 + (i * 2), 13 - (2 * i), 2, Teal);
+            hud.Rectangle(place.X - 6 + i, place.Y - 14 + (i * 2), 13 - (2 * i), 2, color);
         }
 
         if (!isInside || text.Length > 0)
@@ -288,7 +294,7 @@ public sealed class SalvageHud(Canvas hud, GraphicsDevice device) : IDisposable
         return new Rectangle((int)(width / 2) - 460, (int)height - 210, 170, 170);
     }
 
-    public void DrawTalk(Line line, int letters, InputReader input, float width, float height)
+    public void DrawTalk(Line line, string friend, int letters, InputReader input, float width, float height)
     {
         var x = (width / 2) - 480;
         var hasFace = line.Speaker != Speaker.Narrator;
@@ -309,8 +315,8 @@ public sealed class SalvageHud(Canvas hud, GraphicsDevice device) : IDisposable
         var left = x + (hasFace ? 215 : 40);
         if (hasFace)
         {
-            var color = line.Speaker switch { Speaker.Tock => Gold, Speaker.Dot => new Color(126, 170, 226), _ => new Color(150, 190, 110) };
-            hud.Text(Story.GetName(line.Speaker), left, height - 212, color, 3);
+            var color = line.Speaker switch { Speaker.Tock => Gold, Speaker.Dot => new Color(126, 170, 226), Speaker.Friend => Teal, _ => new Color(150, 190, 110) };
+            hud.Text(line.Speaker == Speaker.Friend ? friend : Story.GetName(line.Speaker), left, height - 212, color, 3);
         }
 
         var y = height - (hasFace ? 172 : 190);
@@ -599,5 +605,17 @@ public sealed class SalvageHud(Canvas hud, GraphicsDevice device) : IDisposable
         hud.Rectangle((width - size) / 2, 20, size, 34, Panel * 0.78f);
         hud.Rectangle(((width - size) / 2) + 12, 32, 8, 8, Teal);
         hud.Text(text, ((width - size) / 2) + 30, 31, Text);
+        if (mission.Errand is not { IsActive: true } errand)
+        {
+            return;
+        }
+
+        // shows the quest under the goal, in the color of its light
+        var time = errand.Quest.Time > 0 ? $"  {MathF.Ceiling(errand.TimeLeft):0} s" : "";
+        text = $"{errand.Quest.Text}  {errand.Count}/{errand.Total}{time}";
+        size = hud.Measure(text, 2) + 44;
+        hud.Rectangle((width - size) / 2, 58, size, 34, Panel * 0.78f);
+        hud.Rectangle(((width - size) / 2) + 12, 70, 8, 8, Gold);
+        hud.Text(text, ((width - size) / 2) + 30, 69, errand.Quest.Time > 0 && errand.TimeLeft < 6 ? s_low : Text);
     }
 }

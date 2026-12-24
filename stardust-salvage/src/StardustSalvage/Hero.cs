@@ -108,6 +108,11 @@ public sealed class Hero(Vector3 position)
     public float GlideFall { get; set; } = GlideSpeed;
 
     /// <summary>
+    /// Gets or sets how strong the first jump is.
+    /// </summary>
+    public float JumpPower { get; set; } = 1;
+
+    /// <summary>
     /// Gets or sets the number of jumps in the air.
     /// </summary>
     public int MostAirJumps
@@ -209,7 +214,7 @@ public sealed class Hero(Vector3 position)
         }
         else
         {
-            _velocity.Y = MathF.Max(_velocity.Y - ((_velocity.Y > 0 ? RiseGravity : FallGravity) * elapsed), IsGliding ? -GlideFall : -MaxFallSpeed);
+            _velocity.Y = MathF.Max(_velocity.Y - ((_velocity.Y > 0 ? RiseGravity : FallGravity) * zone.Gravity * elapsed), IsGliding ? -GlideFall : -MaxFallSpeed);
         }
 
         if (IsSlamming && !IsGrounded)
@@ -343,7 +348,7 @@ public sealed class Hero(Vector3 position)
         var canJump = IsGrounded || (_airTime < LateJumpTime && !_isRising);
         if (canJump && _wishTime < EarlyJumpTime)
         {
-            Leap(JumpSpeed);
+            Leap(JumpSpeed * JumpPower);
         }
         else if (orders.IsJumpPressed && _airJumps > 0)
         {

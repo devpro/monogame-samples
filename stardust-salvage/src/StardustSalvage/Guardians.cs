@@ -342,7 +342,7 @@ public sealed class ShellRoller(Vector3 arena) : Guardian("Mudwick", 3900, arena
 /// <summary>
 /// Grumblefrost rolls large snowballs over the frozen lake. A blow of the hammer sends one back.
 /// </summary>
-public sealed class SnowBear(Vector3 arena) : Guardian("Grumblefrost", 5400, arena, 21)
+public sealed class SnowBear(Vector3 arena) : Guardian("Grumblefrost", 7000, arena, 21)
 {
     public const float BallRadius = 1.15f;
 

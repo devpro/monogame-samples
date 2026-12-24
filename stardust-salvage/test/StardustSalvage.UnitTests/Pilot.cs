@@ -92,6 +92,30 @@ public sealed class Pilot(Mission mission, float elapsed)
     }
 
     /// <summary>
+    /// Talks to the friend of the world and does the quest, and tells if it is done in time.
+    /// </summary>
+    public bool DoQuest(float limit, params Stop[] way)
+    {
+        mission.Hero.Place(mission.Errand.Quest.Place, 0);
+        mission.Errand.Talk();
+        mission.Talk = null;
+        foreach (var stop in way)
+        {
+            _way.Enqueue(stop);
+        }
+
+        var before = mission.Time;
+        while (mission.Errand.IsActive && mission.Time < before + limit)
+        {
+            mission.Update(Decide(), elapsed);
+            Falls += mission.Events.Count(happening => happening.Kind == EventKind.HeroFell);
+            mission.ClearEvents();
+        }
+
+        return mission.Errand.IsDone;
+    }
+
+    /// <summary>
     /// Fights the boss with only a few tricks: runs around it, jumps over the waves and dashes.
     /// </summary>
     private Orders Fight(Boss boss)
@@ -383,6 +407,17 @@ public static class Ways
             (7, 1) => [new(0, 1, -44), new(0, 15.5f, -53, Stop.Wind), new(0, 14, -66)],
             (7, 2) => [new(0, 14, -77), new(0, 19.5f, -89, Stop.Wind), new(0, 21.5f, -107, Stop.Wind), new(0, 16, -122)],
             (7, 4) => [new(0, 16, -139), new(0, 16, -151), new(0, 16, -156), new(0, 20, -243)],
+            (9, 0) => [new(0, 0, -24), new(0, 0, -41)],
+            (9, 1) => [
+                .. cells.Contains(0) ? Array.Empty<Stop>() : [new(-5, 0, -56), new(-12, 4.8f, -62), new(-3, 0, -56)],
+                .. cells.Contains(1) ? Array.Empty<Stop>() : [new(5, 0, -56), new(13, 4.8f, -58), new(5, 0, -62)],
+                new(21, 0, -62), new(36, 4, -62)],
+            (9, 2) => [new(0, 0, -78), new(0, 0.1f, -84), new(0, 0.1f, -108)],
+            (10, 1) => [new(0, 0.3f, -26.5f), new(0, 13, -32, 0), new(0, 13, -40)],
+            (10, 3) => [new(0, 13, -74), new(0, 13, -79), new(0, 4, -218)],
+            (11, 0) => [new(0, 2, -18), new(0, 0.7f, -43, 0), new(0, 2, -54)],
+            (11, 2) => [new(0, 2.2f, -86), new(0, 15.5f, -96, Stop.Wind), new(0, 14, -106)],
+            (11, 4) => [new(0, 14, -119), new(0, 14, -125.5f), new(0, 2, -160)],
             (8, 1) => [new(0, 0, -20), new(0, 0.1f, -31), new(0, 0, -44)],
             (8, 2) => [new(0, 0, -50)],
             (8, 3) => [new(0, 0, -90), new(0, 0.1f, -107), new(0, 0, -126)],

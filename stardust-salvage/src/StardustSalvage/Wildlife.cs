@@ -37,6 +37,9 @@ public sealed class Wildlife
             5 => [Animal.Boar, Animal.Raccoon, Animal.Chick],
             6 => [Animal.Penguin],
             8 => [Animal.Raccoon, Animal.Gecko],
+            9 => [Animal.Chick, Animal.Turtle],
+            10 => [Animal.Raccoon, Animal.Chick],
+            11 => [Animal.Gecko],
             _ => []
         };
         var (min, max) = zone.Extent;

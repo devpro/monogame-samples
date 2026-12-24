@@ -216,7 +216,7 @@ public sealed class StardustSalvageGame : SampleGame
 
         Shapes.BlendState = BlendState.Opaque;
         Shapes.Begin(view, projection, look.Horizon, look.FogStart, look.FogEnd);
-        _zone.DrawMovers(Shapes, _mission.Time, _mission.Boss);
+        _zone.DrawMovers(Shapes, _mission.Time, _mission.Boss, _camera.Position);
         _effects.DrawSolid(_mission, _time);
         var hearths = GetHearths();
         foreach (var hearth in hearths)
@@ -246,6 +246,10 @@ public sealed class StardustSalvageGame : SampleGame
         if (_screen == Screen.Play && _mission.Boss is null)
         {
             _effects.DrawMarker(_mission.Marker, SalvageHud.Teal, _time);
+            if (_mission.Errand is { Marker: { } place, Quest.Kind: not QuestKind.Race and not QuestKind.Targets })
+            {
+                _effects.DrawMarker(place, SalvageHud.Gold, _time);
+            }
         }
 
         _effects.DrawSoft(_mission, view, _time, false);
@@ -259,7 +263,7 @@ public sealed class StardustSalvageGame : SampleGame
         Shapes.BlendState = BlendState.Opaque;
         if (_screen == Screen.Talk && _talk[_line].Speaker != Speaker.Narrator)
         {
-            DrawInside(SalvageHud.GetPortrait(_canvas.Width, _canvas.Height), _ => _cast.DrawPortrait(_talk[_line].Speaker, _time));
+            DrawInside(SalvageHud.GetPortrait(_canvas.Width, _canvas.Height), _ => _cast.DrawPortrait(_talk[_line].Speaker, _mission.Chapter, _time));
         }
         else if (_screen == Screen.Shop)
         {
@@ -281,7 +285,7 @@ public sealed class StardustSalvageGame : SampleGame
                 DrawPlayHud(width, height);
                 break;
             case Screen.Talk:
-                _hud.DrawTalk(_talk[_line], (int)_letters, Input, width, height);
+                _hud.DrawTalk(_talk[_line], _mission.Errand.Quest.Friend, (int)_letters, Input, width, height);
                 break;
             case Screen.Shop:
                 _hud.DrawShop(_profile, _shop, Input, width, height);
@@ -299,7 +303,12 @@ public sealed class StardustSalvageGame : SampleGame
             case Screen.Ending:
                 _canvas.Rectangle(0, 40, width, 110, SalvageHud.Panel * 0.8f);
                 _canvas.CenteredText("The hearths are home", width / 2f, 62, SalvageHud.Gold, 5);
-                _canvas.CenteredText($"Hidden stars: {_profile.Found.Count}/{Chapters.Count * 3}   Treasures: {_profile.Treasures.Count}/{Chapters.Count}", width / 2f, 116, SalvageHud.Text);
+                _canvas.CenteredText(
+                    $"Hidden stars: {_profile.Found.Count}/{Chapters.Count * 3}   Treasures: {_profile.Treasures.Count}/{Chapters.Count}   "
+                    + $"Friends: {_profile.Quests.Count}/{Chapters.Count}",
+                    width / 2f,
+                    116,
+                    SalvageHud.Text);
                 _hud.DrawPrompt(Name("A", "Space"), "Thank you for playing", width, height + 60);
                 break;
         }
@@ -332,8 +341,8 @@ public sealed class StardustSalvageGame : SampleGame
     /// </summary>
     private static Profile CreateScriptProfile(int seed)
     {
-        var profile = new Profile { Chapter = Math.Clamp(seed / 10 % 10, 0, Chapters.Count - 1), Step = seed % 10, Cogs = 900, Glass = 4 };
-        if (seed / 10 % 10 > 0 || seed % 10 > 1)
+        var profile = new Profile { Chapter = GetScriptWorld(seed), Step = seed % 10, Cogs = 900, Glass = 4 };
+        if (profile.Chapter > 0 || seed % 10 > 1)
         {
             foreach (var spec in WeaponSpec.All.Where(spec => spec.Rank <= Chapters.GetRank(profile.Chapter) && (profile.Chapter > 0 || spec.Price == 0)))
             {
@@ -344,13 +353,21 @@ public sealed class StardustSalvageGame : SampleGame
             profile.Current = profile.Get((WeaponKind)(seed / 100 % 10)) ?? profile.Weapons[0];
         }
 
-        // gives all the treasures from a thousand on
-        if (seed >= 1000)
+        // gives all the treasures with one thousand
+        if (seed / 1000 % 10 > 0)
         {
             profile.Treasures.UnionWith(Enum.GetValues<Treasure>());
         }
 
         return profile;
+    }
+
+    /// <summary>
+    /// Reads the world in the tens, and ten more worlds with each ten thousand.
+    /// </summary>
+    private static int GetScriptWorld(int seed)
+    {
+        return Math.Clamp((seed / 10 % 10) + (seed / 10000 * 10), 0, Chapters.Count - 1);
     }
 
     private void Save()
@@ -595,6 +612,12 @@ public sealed class StardustSalvageGame : SampleGame
             return;
         }
 
+        if (isUse && _mission.IsFriendOpen && _mission.Hero.StrikeLeft <= 0)
+        {
+            _mission.Errand.Talk();
+            return;
+        }
+
         if (isUse && _mission.IsShipOpen && _mission.Hero.StrikeLeft <= 0)
         {
             OpenMap();
@@ -716,7 +739,8 @@ public sealed class StardustSalvageGame : SampleGame
                 Notify("A hidden star: two pieces of glass", SalvageHud.Teal);
                 break;
             case EventKind.Cell:
-                Notify($"{(_mission.Chapter == 5 ? "Key of the dam" : "Power cell")} {_mission.TakenCells.Count}/{_mission.Zone.Cells.Count}", SalvageHud.Teal);
+                var cell = _mission.Chapter switch { 5 => "Key of the dam", 9 => "Moon crystal", _ => "Power cell" };
+                Notify($"{cell} {_mission.TakenCells.Count}/{_mission.Zone.Cells.Count}", SalvageHud.Teal);
                 break;
             case EventKind.LampLit when _mission.Goal.Kind == GoalKind.Light:
                 Notify($"Light {_mission.Lamps.Count(lamp => lamp.IsLit && lamp.Spot.Group == _mission.Goal.Group)}/{_mission.Total}", SalvageHud.Teal);
@@ -724,6 +748,13 @@ public sealed class StardustSalvageGame : SampleGame
             case EventKind.Treasure:
                 Notify($"A treasure: {TreasureSpec.Get((Treasure)_mission.Chapter).Name}", SalvageHud.Gold);
                 Save();
+                break;
+            case EventKind.QuestDone:
+                Notify($"{_mission.Errand.Quest.Friend} gives {Errand.GetCogs(_mission.Zone)} cogs and {Quest.Glass} pieces of glass", SalvageHud.Gold);
+                Save();
+                break;
+            case EventKind.QuestLost:
+                Notify($"Too late! Talk to {_mission.Errand.Quest.Friend} to try again", SalvageHud.Text);
                 break;
             case EventKind.Saved:
                 Notify("The Ember Heart saves Tock", SalvageHud.Gold);
@@ -914,6 +945,10 @@ public sealed class StardustSalvageGame : SampleGame
             _cast.DrawBarrel(barrel.Position);
         }
 
+        var helper = _mission.Errand.Quest.Place;
+        var toHelper = _mission.Hero.Position - helper;
+        _cast.DrawHelper(_mission.Chapter, helper, MathF.Atan2(-toHelper.X, -toHelper.Z), _time);
+
         foreach (var foe in _mission.Foes)
         {
             _cast.DrawFoe(foe, _time);
@@ -1037,7 +1072,17 @@ public sealed class StardustSalvageGame : SampleGame
 
         if (_mission.Boss is null)
         {
-            DrawGoalArrow(viewProjection, width, height);
+            DrawArrow(_mission.Marker, SalvageHud.Teal, viewProjection, width, height);
+            if (_mission.Errand.Marker is { } quest)
+            {
+                DrawArrow(quest, SalvageHud.Gold, viewProjection, width, height);
+            }
+            else if (_mission.Errand.IsOffered && !_mission.IsFriendOpen && IsNear(_mission.Errand.Quest.Place, 34)
+                && Project(_mission.Errand.Quest.Place + new Vector3(0, 3.6f, 0), viewProjection) is { X: > 60, Y: > 100 } point && point.X < width - 60 && point.Y < height - 120)
+            {
+                _hud.DrawFind(point, _mission.Errand.Quest.Friend, SalvageHud.Gold);
+            }
+
             DrawFinds(viewProjection, width, height);
         }
 
@@ -1053,6 +1098,10 @@ public sealed class StardustSalvageGame : SampleGame
         else if (_mission.IsNearStall)
         {
             _hud.DrawPrompt(_mission.IsStallOpen ? Name("X", "E") : "Stall", _mission.IsStallOpen ? "Open the stall" : "Closed while an enemy is near", width, height);
+        }
+        else if (_mission.IsFriendOpen && !_mission.Errand.IsActive)
+        {
+            _hud.DrawPrompt(Name("X", "E"), $"Talk to {_mission.Errand.Quest.Friend}", width, height);
         }
         else if (_mission.IsShipOpen)
         {
@@ -1114,15 +1163,17 @@ public sealed class StardustSalvageGame : SampleGame
             (4, 1) when IsNear(_mission.Zone.Springs[0].Place) => ("Flower", "Step on it to fly up"),
             (6, 3) or (8, 0) or (8, 2) when _mission.Lamps.Exists(lamp => !lamp.IsLit && IsNear(lamp.Position)) => (Name("X", "E"), "Strike the lamp"),
             (6, 5) when _mission.Boss is SnowBear { State: SnowBear.Mode.Throw } => (Name("X", "E"), "Strike the snowball back"),
-            (7, 1) or (7, 2) when !_mission.Hero.IsGliding => (Name("A, A, hold A", "Space, space, hold"), WindHint),
-            (2, 2) or (2, 6) or (3, 3) or (6, 2) or (7, 4) when _mission.Hero.Rail is null => (Name("A", "Space"), RailHint),
+            (10, 1) => ("Wheel", "Jump on a cabin when it is low"),
+            (9, 0) when _mission.Time < 20 => (Name("A, then A", "Space, then space"), "Jump twice to go very far"),
+            (7, 1) or (7, 2) or (11, 2) when !_mission.Hero.IsGliding => (Name("A, A, hold A", "Space, space, hold"), WindHint),
+            (2, 2) or (2, 6) or (3, 3) or (6, 2) or (7, 4) or (10, 3) or (11, 4) when _mission.Hero.Rail is null => (Name("A", "Space"), RailHint),
             _ => null
         };
     }
 
-    private bool IsNear(Vector3 place)
+    private bool IsNear(Vector3 place, float reach = 9)
     {
-        return Vector3.Distance(place, _mission.Hero.Position) < 9;
+        return Vector3.Distance(place, _mission.Hero.Position) < reach;
     }
 
     /// <summary>
@@ -1160,10 +1211,10 @@ public sealed class StardustSalvageGame : SampleGame
         }
     }
 
-    private void DrawGoalArrow(Matrix viewProjection, int width, int height)
+    private void DrawArrow(Vector3 place, Color color, Matrix viewProjection, int width, int height)
     {
-        var goal = _mission.Marker + new Vector3(0, 2.6f, 0);
-        var distance = $"{Vector3.Distance(_mission.Marker, _mission.Hero.Position):0} m";
+        var goal = place + new Vector3(0, 2.6f, 0);
+        var distance = $"{Vector3.Distance(place, _mission.Hero.Position):0} m";
         var point = Vector4.Transform(new Vector4(goal, 1), viewProjection);
         var flat = new Vector2(point.X, -point.Y) / MathF.Max(0.01f, MathF.Abs(point.W));
         if (point.W < 0)
@@ -1174,7 +1225,7 @@ public sealed class StardustSalvageGame : SampleGame
 
         var isInside = point.W > 0 && MathF.Abs(flat.X) < 0.92f && MathF.Abs(flat.Y) < 0.78f;
         flat = new Vector2(MathHelper.Clamp(flat.X, -0.92f, 0.92f), MathHelper.Clamp(flat.Y, -0.74f, 0.68f));
-        _hud.DrawArrow(new Vector2((flat.X + 1) * width / 2, (flat.Y + 1) * height / 2), distance, isInside);
+        _hud.DrawArrow(new Vector2((flat.X + 1) * width / 2, (flat.Y + 1) * height / 2), distance, isInside, color);
     }
 
     private Vector2? Project(Vector3 place, Matrix viewProjection)

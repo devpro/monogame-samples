@@ -14,6 +14,15 @@ public sealed class Cast : IDisposable
     private static readonly HashSet<string> s_glass = ["Glass"];
     private static readonly HashSet<string> s_titanHidden = ["Head"];
 
+    // holds the friends with a quest in the order of the numbers of the worlds, with their height and the bone of their arm
+    private static readonly (string File, float Height, string? Arm)[] s_helpers =
+    [
+        ("046_Mushroomy", 1.35f, "Arm"), ("051_Cacturnion", 1.7f, null), ("047_Peacolion", 1.9f, null), ("060_Polypug", 1.15f, null), ("049_Turtlelion", 1.6f, "arm.001"),
+        ("041_Beaveriangle", 1.5f, "arm"),
+        ("053_Penguiton", 1.7f, "Arm"), ("039_Mousylon", 1.45f, "arm.001"), ("015_Slothocto", 1.7f, "Arm"), ("058_Symbbit", 1.9f, "Arm"), ("029_Monkeylon", 1.4f, null),
+        ("043_Firellama", 1.7f, null)
+    ];
+
     // is the time that a boss stands after its last hit
     private const float BossStand = 1.1f;
 
@@ -40,6 +49,10 @@ public sealed class Cast : IDisposable
     private readonly Creature _bear;
     private readonly Creature _dragon;
     private readonly Creature _owl;
+    private readonly Creature _frog;
+    private readonly Creature _elephant;
+    private readonly Creature _salamander;
+    private readonly Creature[] _helpers;
     private readonly HeroBody _hero;
     private readonly Animator _friend;
     private readonly int _neck;
@@ -58,8 +71,8 @@ public sealed class Cast : IDisposable
             return new Rig(Path.Combine(folder, path), size, isHeight, turn, isCentered, pose, hasAxis);
         }
 
-        var tasks = new Func<Rig>[]
-        {
+        Func<Rig>[] tasks =
+        [
             () => Load("godot/player.glb", 1.8f, pose: "Idle-cycle"),
             () => Load("gdquest/gobot.glb", 1.35f, pose: "Idle"),
             () => Load("gdquest/gdbot.glb", 1.7f, pose: "Idle"),
@@ -85,12 +98,18 @@ public sealed class Cast : IDisposable
             () => Load("polygonal/014_Penturtlen_Art.glb", 0.65f),
             () => Load("polygonal/022_Triplicoon_Art.glb", 0.75f),
             () => Load("polygonal/019_Boargram_Art.glb", 0.8f),
-            () => Load("kaykit/Mage.glb", 2)
-        };
+            () => Load("kaykit/Mage.glb", 2),
+            () => Load("polygonal/048_Frogaxon_Art.glb", 4.4f),
+            () => Load("polygonal/027_Rombophant_Art.glb", 5),
+            () => Load("polygonal/023_Titanoboo_Art.glb", 11, false),
+            .. s_helpers.Select(helper => (Func<Rig>)(() => Load($"polygonal/{helper.File}_Art.glb", helper.Height)))
+        ];
         var rigs = tasks.AsParallel().AsOrdered().Select(task => task()).ToArray();
         (_robot, _dot, _grunt, _beetle, _bee, _brute, _shark, _saucer) = (rigs[0], rigs[1], rigs[2], rigs[3], rigs[4], rigs[5], rigs[6], rigs[7]);
         (_titan, _grasp, _mushroom, _barrel, _blaster, _repeater) = (rigs[8], rigs[9], rigs[10], rigs[11], rigs[12], rigs[13]);
         (_crab, _snail, _bear, _dragon, _owl) = (new(rigs[14]), new(rigs[15]), new(rigs[16]), new(rigs[17]), new(rigs[18]));
+        (_frog, _elephant, _salamander) = (new(rigs[26]), new(rigs[27]), new(rigs[28]));
+        _helpers = [.. rigs[29..].Select(rig => new Creature(rig))];
         _animals = rigs[19..25];
         _hero = new HeroBody(device, _robot, rigs[25].Model, Path.Combine(folder, "godot", "textures"));
         _friend = new Animator(_dot.Model, "Idle");
@@ -112,6 +131,7 @@ public sealed class Cast : IDisposable
         _renderer.SetLight(look.Ambient * 0.95f, look.Sun * 1.35f, look.SunWay);
         _renderer.Paint = null;
         _hero.Begin(view, projection);
+        _hammer.IsGolden = _mission?.Profile.HasGoldenHammer == true;
         _hammer.SetLight(look.Ambient * 1.1f, look.Sun, look.SunWay, Matrix.Invert(view).Translation);
         _hero.SetFog(look.Horizon, look.FogStart, look.FogEnd);
         _hero.SetLight(look.Ambient * 1.1f, look.Sun * 1.3f, look.SunWay);
@@ -288,6 +308,15 @@ public sealed class Cast : IDisposable
         _renderer.Draw(_dot.Model, _friend.Matrices, _dot.GetWorld(place, heading));
     }
 
+    /// <summary>
+    /// Draws the friend of a world, who has a quest.
+    /// </summary>
+    public void DrawHelper(int chapter, Vector3 place, float heading, float time)
+    {
+        var creature = _helpers[chapter];
+        _renderer.Draw(creature.Rig.Model, creature.GetIdlePose(s_helpers[chapter].Arm, time), creature.Rig.GetWorld(place, heading));
+    }
+
     public void DrawMushroom(Vector3 place, float heading, float size)
     {
         _renderer.Draw(_mushroom.Model, _mushroom.Model.RestMatrices, _mushroom.GetWorld(place, heading, size));
@@ -393,6 +422,9 @@ public sealed class Cast : IDisposable
             ShellRoller => (_snail, 2.2f),
             SnowBear => (_bear, 2.2f),
             StormDragon => (_dragon, 1.6f),
+            MoonFrog => (_frog, 1.8f),
+            CircusElephant => (_elephant, 1.2f),
+            LavaSalamander => (_salamander, 1.2f),
             _ => (_owl, 1.6f)
         };
         var hit = MathF.Max(0, 1 - (guardian.SinceHit * 7)) * 0.03f;
@@ -529,7 +561,7 @@ public sealed class Cast : IDisposable
     /// <summary>
     /// Draws the face of the one who speaks, for the panel of a talk.
     /// </summary>
-    public void DrawPortrait(Speaker speaker, float time)
+    public void DrawPortrait(Speaker speaker, int chapter, float time)
     {
         var view = Matrix.CreateLookAt(new Vector3(0, 0, 3.1f), Vector3.Zero, Vector3.Up);
         _renderer.Begin(view, Matrix.CreatePerspectiveFieldOfView(0.5f, 1, 0.1f, 20));
@@ -545,6 +577,11 @@ public sealed class Cast : IDisposable
                 _renderer.Paint = _ => new Vector3(1.6f);
                 _renderer.Draw(_grasp.Model, _grasp.Model.RestMatrices, _grasp.GetWorld(Matrix.CreateScale(1.45f) * Matrix.CreateTranslation(0, -0.82f, 0) * turn));
                 _renderer.Paint = null;
+                break;
+            case Speaker.Friend:
+                var (creature, helper) = (_helpers[chapter], s_helpers[chapter]);
+                _renderer.Draw(creature.Rig.Model, creature.GetIdlePose(helper.Arm, time * 1.6f),
+                    creature.Rig.GetWorld(Matrix.CreateScale(1.3f / helper.Height) * Matrix.CreateTranslation(0, -0.68f, 0) * turn));
                 break;
             case Speaker.Dot:
                 _renderer.Draw(_dot.Model, _friend.Matrices, _dot.GetWorld(Matrix.CreateScale(1.2f) * Matrix.CreateTranslation(0, -1.1f, 0) * turn));

@@ -13,7 +13,7 @@ public static partial class Chapters
     /// </summary>
     public const int Final = 3;
 
-    private static readonly int[] s_order = [0, 1, 4, 5, 2, 6, 7, 8, Final];
+    private static readonly int[] s_order = [0, 1, 9, 4, 5, 2, 10, 6, 7, 11, 8, Final];
 
     private static readonly Color s_steel = new(92, 98, 118);
     private static readonly Color s_dark = new(62, 62, 82);
@@ -53,6 +53,9 @@ public static partial class Chapters
             6 => "Frostbell",
             7 => "The Tempest Rigs",
             8 => "Murmur Woods",
+            9 => "Featherfall",
+            10 => "Merryweather Fair",
+            11 => "Kettle Peak",
             _ => "The Perfect World"
         };
     }
@@ -72,6 +75,9 @@ public static partial class Chapters
             6 => "Snow",
             7 => "Storm",
             8 => "Night",
+            9 => "Calm, and very light",
+            10 => "A warm evening",
+            11 => "Embers",
             _ => "None, he forbids it"
         };
     }
@@ -88,6 +94,9 @@ public static partial class Chapters
             6 => CreateFrost(),
             7 => CreateRigs(),
             8 => CreateWoods(),
+            9 => CreateMoon(),
+            10 => CreateFair(),
+            11 => CreatePeak(),
             _ => CreateFoundry()
         };
         zone.Ship = chapter switch
@@ -101,6 +110,7 @@ public static partial class Chapters
         // makes the body and the engines of the ship solid, but lets the hero pass under the end of a wing
         zone.AddBlock(zone.Ship + new Vector3(0.6f, 3.2f, 0), new(6.4f, 3.4f, 2.2f), Stuff.Hidden, Color.White);
         zone.AddBlock(zone.Ship + new Vector3(-1.2f, 2.7f, 0), new(3, 2.9f, 5.8f), Stuff.Hidden, Color.White);
+        zone.Quest = Quest.Create(chapter, zone);
         Scenery.Fill(zone, chapter);
         foreach (var stall in zone.Stalls)
         {
