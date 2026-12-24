@@ -56,6 +56,7 @@ public sealed class Mission
 {
     public const float StallReach = 3.4f;
     private const float RailGap = 40;
+    private const float BarrelReach = 5;
     private const float RailEnd = 18;
 
     private const float FallDepth = 15;
@@ -835,7 +836,12 @@ public sealed class Mission
 
         if (target is Barrel)
         {
-            Burst(target.Center, 5, 60 * Zone.Strength, null);
+            Burst(target.Center, BarrelReach, 60 * Zone.Strength, null);
+            if (Vector3.Distance(Hero.Center, target.Center) < BarrelReach)
+            {
+                HurtHero(14, target.Center);
+            }
+
             return;
         }
 

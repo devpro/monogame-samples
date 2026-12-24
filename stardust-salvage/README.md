@@ -46,6 +46,7 @@ Comet   | One slow shot with a very large blast
 The hammer waits on the back of Tock, and three presses in a row make a combo: a swing, a blow from above, and a turn that hits everybody around.
 In the air, the same button makes Tock turn over and slam the ground.
 A shot finds the nearest enemy by itself.
+A barrel explodes at the first hit, and hurts everybody near it, Tock too: it is safer to shoot it from far away.
 While the aim button is held, it goes where the cross is, and the player chooses the target.
 
 The colors stay soft, and nothing flashes.

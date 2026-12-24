@@ -370,6 +370,11 @@ public sealed class Cast : IDisposable
                 ? 4.6f : 4, s_glass);
         }
 
+        foreach (var barrel in mission.Barrels.Where(barrel => !barrel.IsAlive && _broken.Add(barrel)))
+        {
+            _wreck.Break(_barrel.Model, _barrel.Model.RestMatrices, _barrel.GetWorld(barrel.Position, barrel.Position.X), null, Vector3.Zero, 6);
+        }
+
         // lets a boss stand for a moment before it falls apart
         if (mission.Boss is { IsAlive: false, DownTime: > BossStand } boss and not Guardian && _broken.Add(boss))
         {

@@ -66,7 +66,7 @@ public abstract class Target(float health)
 }
 
 /// <summary>
-/// A red barrel, which bursts and hurts everybody around it except the hero.
+/// A red barrel, which bursts and hurts everybody around it, the hero too.
 /// </summary>
 public sealed class Barrel : Target
 {

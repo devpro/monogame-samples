@@ -20,9 +20,12 @@ public static class Scenery
 {
     private const float WayWidth = 3.4f;
 
+    // is not a model: each barrel of a world is a real one, so that the player can trust that it bursts
+    private const string Barrel = "barrel";
+
     private static readonly PropKind[] s_machines =
     [
-        new("barrel", 0.75f, 0.5f, 1.1f), new("console", 0.42f, 0.8f, 1.4f), new("consoleScreen", 0.42f, 0.8f, 2), new("satelliteDish", 0.36f, 1.2f, 2),
+        new(Barrel, 1, 0.6f, 0), new("console", 0.42f, 0.8f, 1.4f), new("consoleScreen", 0.42f, 0.8f, 2), new("satelliteDish", 0.36f, 1.2f, 2),
         new("pipeOpening", 0.3f, 1, 1.4f), new("pipeStraightLiner", 0.32f, 1.3f, 1.7f), new("station", 0.34f, 0.8f, 3)
     ];
 
@@ -37,8 +40,8 @@ public static class Scenery
             case 0:
                 Mark(zone, random, (new("buildingOpen", 0.62f, 3.4f, 5.5f), -27, -14), (new("buildingCorner", 0.6f, 3.3f, 5.5f), 32, -10), (new("stationLarge", 0.7f, 2.2f, 5), 27, 26), (new("satelliteDishLarge", 0.75f, 3.4f, 5), -33, 24),
                     (new("spaceCraft2", 0.42f, 3.4f, 1.8f), 14, 29), (new("metalStructure", 0.55f, 3, 5), 25, -30), (new("portal", 0.42f, 2.4f, 4), -10, -39), (new("buildingCorridorOpen", 0.6f, 3.3f, 5.5f), -36, 10));
-                Scatter(zone, random, 26, new("rocks", 0.36f, 1.4f, 1), new("rocksTall", 0.4f, 1.4f, 2), new("rocksOre", 0.36f, 1.4f, 1), new("mushroom_tanTall", 9, 0.5f, 2.2f), new("mushroom_redTall", 8, 0.5f, 2), new("barrelLarge", 0.26f, 1, 1), new("satelliteDish", 0.36f, 1.2f, 2));
-                Scatter(zone, random, 14, new("metalFence", 0.36f, 1.5f, 0.8f), new("pipeStraightLiner", 0.32f, 1.4f, 1.6f), new("barrel", 0.75f, 0.5f, 1.1f));
+                Scatter(zone, random, 26, new("rocks", 0.36f, 1.4f, 1), new("rocksTall", 0.4f, 1.4f, 2), new("rocksOre", 0.36f, 1.4f, 1), new("mushroom_tanTall", 9, 0.5f, 2.2f), new("mushroom_redTall", 8, 0.5f, 2), new("satelliteDish", 0.36f, 1.2f, 2));
+                Scatter(zone, random, 14, new("metalFence", 0.36f, 1.5f, 0.8f), new("pipeStraightLiner", 0.32f, 1.4f, 1.6f), new(Barrel, 1, 0.6f, 0));
                 Cover(zone, random, 150, 6, 2.6f, new("mushroom_tan", 2.6f), new("plant_bushDetailed", 1.7f), new("rock_smallE", 2), new("grass_leafsLarge", 2), new("flower_purpleA", 3), new("grass_large", 2), new("flower_purpleB", 3));
                 Settle(zone, random, 2.6f, "stone_smallG", "stone_smallH", "stone_tallE");
                 Cover(zone, random, 10, 1, 1, new("crater", 0.4f), new("craterLarge", 0.4f));
@@ -88,12 +91,12 @@ public static class Scenery
                 Surround(zone, random, 26, 34, "buildingOpen", "buildingCorner", "stationLarge", "satelliteDishLarge", "tree_default", "tree_oak", "tree_fat");
                 break;
             case 7:
-                Furnish(zone, random, [.. s_machines, new("metalStructure", 0.3f, 1.5f, 3), new("barrelLarge", 0.3f, 1.2f, 1.2f), new("pipeStand", 0.32f, 1, 2.8f)], new("metalFence", 0.3f));
+                Furnish(zone, random, [.. s_machines, new("metalStructure", 0.3f, 1.5f, 3), new("pipeStand", 0.32f, 1, 2.8f)], new("metalFence", 0.3f));
                 Surround(zone, random, 20, 36, "metalStructure", "metalStructureCross", "satelliteDishLarge", "pipeStandStraightLiner", "stationLarge", "buildingOpen");
                 break;
             default:
-                Furnish(zone, random, [.. s_machines, new("robot", 0.6f, 0.8f, 0.9f), new("metalStructure", 0.3f, 1.5f, 3), new("barrelLarge", 0.3f, 1.2f, 1.2f), new("pipeStand", 0.32f, 1, 2.8f)], new("metalFence", 0.3f));
-                Surround(zone, random, 26, 34, "metalStructure", "metalStructureCross", "barrelLarge", "pipeStandStraightLiner", "stationLarge", "buildingCorridor", "spaceCraft5");
+                Furnish(zone, random, [.. s_machines, new("robot", 0.6f, 0.8f, 0.9f), new("metalStructure", 0.3f, 1.5f, 3), new("pipeStand", 0.32f, 1, 2.8f)], new("metalFence", 0.3f));
+                Surround(zone, random, 26, 34, "metalStructure", "metalStructureCross", "pipeStandStraightLiner", "stationLarge", "buildingCorridor", "spaceCraft5");
                 break;
         }
     }
@@ -287,6 +290,17 @@ public static class Scenery
 
     private static void Add(Zone zone, PropKind kind, Vector3 place, float turn, float scale)
     {
+        if (kind.Model == Barrel)
+        {
+            // leaves the stalls out of the reach of a blast, so that nobody is hurt while buying
+            if (zone.Stalls.TrueForAll(stall => Vector3.Distance(stall, place) > 6))
+            {
+                zone.Barrels.Add(place);
+            }
+
+            return;
+        }
+
         zone.Props.Add(new(kind.Model, place, turn, kind.Size * scale));
         if (kind.Height > 0)
         {
