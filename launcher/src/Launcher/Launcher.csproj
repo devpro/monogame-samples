@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\shared\src\SampleKit\SampleKit.csproj" />
+  </ItemGroup>
+  <!-- builds the samples with the launcher, but leaves each one in its own folder, because their assets have the same names -->
+  <ItemDefinitionGroup>
+    <SampleProject>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <SkipGetTargetFrameworkProperties>true</SkipGetTargetFrameworkProperties>
+      <Private>false</Private>
+    </SampleProject>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <SampleProject Include="..\..\..\car-race\src\CarRace\CarRace.csproj" />
+    <SampleProject Include="..\..\..\comet-karts\src\CometKarts\CometKarts.csproj" />
+    <SampleProject Include="..\..\..\dungeon-shooter\src\DungeonShooter\DungeonShooter.csproj" />
+    <SampleProject Include="..\..\..\dungeon-slime\src\DesktopApp\DesktopApp.csproj" />
+    <SampleProject Include="..\..\..\night-shift\src\NightShift\NightShift.csproj" />
+    <SampleProject Include="..\..\..\planet-hopper\src\PlanetHopper\PlanetHopper.csproj" />
+    <SampleProject Include="..\..\..\quiet-vale\src\QuietVale\QuietVale.csproj" />
+    <SampleProject Include="..\..\..\rogue-3d\src\Rogue3D\Rogue3D.csproj" />
+    <SampleProject Include="..\..\..\space-shooter\src\SpaceShooter\SpaceShooter.csproj" />
+    <SampleProject Include="..\..\..\stardust-salvage\src\StardustSalvage\StardustSalvage.csproj" />
+    <SampleProject Include="..\..\..\tiny-civilization\src\TinyCivilization\TinyCivilization.csproj" />
+    <SampleProject Include="..\..\..\war-of-realms\src\WarOfRealms\WarOfRealms.csproj" />
+    <SampleProject Include="..\..\..\windy-city\src\WindyCity\WindyCity.csproj" />
+    <ProjectReference Include="@(SampleProject)" />
+  </ItemGroup>
+</Project>

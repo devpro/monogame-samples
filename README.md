@@ -26,6 +26,14 @@ Sample                                           | Game                         
 
 The [.NET 10 SDK](https://dotnet.microsoft.com/download) is the only requirement.
 
+The [launcher](launcher/README.md) shows every sample and starts the chosen one:
+
+```bash
+dotnet run --project launcher/src/Launcher
+```
+
+Each sample also runs alone:
+
 ```bash
 dotnet run --project rogue-3d/src/Rogue3D
 dotnet run --project car-race/src/CarRace

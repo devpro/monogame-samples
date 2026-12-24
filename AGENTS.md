@@ -17,6 +17,7 @@ Path                | Role
 `tiny-civilization` | Turn-based strategy against one rival
 `war-of-realms`     | Turn-based war on hexagons, with allies and a group of heroes
 `windy-city`        | Race and free drive in the center of Chicago, made from a real map, with a realistic light
+`launcher`          | Window that lists the samples and starts the chosen one: a new sample is added to its `Sample.cs` and its project file
 `shared`            | `SampleKit`: window, input, 3D shapes, animated models, text and screenshots, for every sample except `dungeon-slime`
 
 ## Working rules

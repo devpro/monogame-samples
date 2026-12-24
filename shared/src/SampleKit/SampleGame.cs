@@ -65,6 +65,11 @@ public abstract class SampleGame : Game
     /// </summary>
     protected bool LeavesOnEscape { get; set; } = true;
 
+    /// <summary>
+    /// Gets or sets if the keyboard, the mouse and the game pad are read. The launcher stops it while another game uses them.
+    /// </summary>
+    protected bool ReadsInput { get; set; } = true;
+
     protected Color Background { get; set; } = Color.Black;
 
     /// <summary>
@@ -93,15 +98,18 @@ public abstract class SampleGame : Game
     protected sealed override void Update(GameTime gameTime)
     {
         var elapsed = MathF.Min((float)gameTime.ElapsedGameTime.TotalSeconds, LongestStep);
-        Input.Update(elapsed);
-        if (LeavesOnEscape && Input.IsDown(Keys.Escape))
+        if (ReadsInput)
         {
-            Exit();
-        }
+            Input.Update(elapsed);
+            if (LeavesOnEscape && Input.IsDown(Keys.Escape))
+            {
+                Exit();
+            }
 
-        if (Input.IsPressed(Keys.F11))
-        {
-            ToggleFullScreen();
+            if (Input.IsPressed(Keys.F11))
+            {
+                ToggleFullScreen();
+            }
         }
 
         // stops at the requested frame, because a slow draw is followed by several updates
