@@ -164,10 +164,9 @@ public sealed class Cast : IDisposable
             turn = Matrix.CreateWorld(pack.Translation + (pack.Backward * 0.2f) + (pack.Down * 0.14f), Vector3.Normalize((pack.Down * 0.75f) + (pack.Left * 0.6f)), pack.Backward);
         }
 
-        var isLarge = weapon.Kind is WeaponKind.Swarm or WeaponKind.Comet or WeaponKind.Popper;
-        var rig = isLarge ? _repeater : _blaster;
+        var rig = IsLarge(weapon.Kind) ? _repeater : _blaster;
         // mixes the color of the weapon with its picture, so that the six are told apart
-        var tint = Vector3.Lerp(Vector3.One, weapon.Spec.Color.ToVector3() * 1.3f, 0.75f);
+        var tint = GetTint(weapon.Spec);
         _renderer.Paint = _ => tint;
         _renderer.Draw(rig.Model, rig.Model.RestMatrices, rig.GetWorld(Matrix.CreateScale(1 + (0.06f * weapon.Level) + (weapon.Kind == WeaponKind.Comet ? 0.3f : 0)) * turn));
         _renderer.Paint = null;
@@ -408,6 +407,48 @@ public sealed class Cast : IDisposable
         }
 
         _renderer.Paint = null;
+    }
+
+    /// <summary>
+    /// Draws the article that is chosen in the stall, which turns slowly.
+    /// </summary>
+    public void DrawArticle(Shop shop, float aspect, bool isSecret, float time)
+    {
+        var (view, projection) = (Matrix.CreateLookAt(new Vector3(0, 0.25f, 3.1f), Vector3.Zero, Vector3.Up), Matrix.CreatePerspectiveFieldOfView(0.5f, aspect, 0.1f, 20));
+        _renderer.Begin(view, projection);
+        _renderer.SetFog(Color.Black, 50, 60);
+        _renderer.SetLight(new Vector3(0.62f), new Vector3(0.6f, 0.54f, 0.48f), new Vector3(-0.4f, -0.5f, -0.8f));
+        _hero.Begin(view, projection);
+        _hero.SetFog(Color.Black, 50, 60);
+        _hero.SetLight(new Vector3(0.7f), new Vector3(0.7f, 0.64f, 0.58f), new Vector3(-0.4f, -0.5f, -0.8f));
+        var turn = Matrix.CreateRotationY(time * 0.7f);
+        if (shop.Chosen == Shop.Armor)
+        {
+            _hero.Draw(Matrix.CreateScale(0.78f) * Matrix.CreateTranslation(0, -0.72f, 0) * turn);
+        }
+        else if (shop.Spec is { } spec)
+        {
+            var rig = IsLarge(spec.Kind) ? _repeater : _blaster;
+            // keeps the weapon dark until Dot sells it
+            var tint = isSecret ? new Vector3(0.12f) : GetTint(spec);
+            _renderer.Paint = _ => tint;
+            _renderer.Draw(rig.Model, rig.Model.RestMatrices, rig.GetWorld(Matrix.CreateScale(1.5f) * turn));
+            _renderer.Paint = null;
+        }
+        else
+        {
+            _renderer.Draw(_dot.Model, _friend.Matrices, _dot.GetWorld(Matrix.CreateScale(0.95f) * Matrix.CreateTranslation(0, -0.68f, 0) * Matrix.CreateRotationY(MathHelper.Pi + (0.3f * MathF.Sin(time)))));
+        }
+    }
+
+    private static bool IsLarge(WeaponKind kind)
+    {
+        return kind is WeaponKind.Swarm or WeaponKind.Comet or WeaponKind.Popper;
+    }
+
+    private static Vector3 GetTint(WeaponSpec spec)
+    {
+        return Vector3.Lerp(Vector3.One, spec.Color.ToVector3() * 1.3f, 0.75f);
     }
 
     /// <summary>

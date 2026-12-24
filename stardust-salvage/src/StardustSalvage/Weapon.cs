@@ -72,6 +72,29 @@ public sealed class Weapon(WeaponKind kind)
     public float Pause => Spec.Pause / (1 + (0.14f * Tiers[(int)Upgrade.Pace]));
 
     /// <summary>
+    /// Gets what an upgrade changes: the damage, the ammo, or the pace in percent.
+    /// </summary>
+    public static int GetValue(Weapon weapon, Upgrade upgrade)
+    {
+        return upgrade switch
+        {
+            Upgrade.Power => (int)MathF.Round(weapon.Damage),
+            Upgrade.Pockets => weapon.MaxAmmo,
+            _ => 100 + (14 * weapon.Tiers[(int)Upgrade.Pace])
+        };
+    }
+
+    /// <summary>
+    /// Gets the same weapon with one more upgrade, to show what it would bring.
+    /// </summary>
+    public Weapon WithUpgrade(Upgrade upgrade)
+    {
+        var tiers = (int[])Tiers.Clone();
+        tiers[(int)upgrade]++;
+        return new Weapon(Kind) { Level = Level, Tiers = tiers };
+    }
+
+    /// <summary>
     /// Gets the damage that the next level asks for.
     /// </summary>
     public float NextLevel => Spec.Training * MathF.Pow(1.7f, Level - 1);

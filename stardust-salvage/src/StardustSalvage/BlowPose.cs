@@ -9,8 +9,11 @@ namespace StardustSalvage;
 /// </summary>
 public sealed class BlowPose
 {
-    // is where the right hand holds the handle, from its middle
-    public const float Grip = 0.27f;
+    // is where the right hand holds the handle, from its middle: near the end, which gives the longest reach
+    public const float Grip = 0.56f;
+
+    // is the room between the two hands
+    public const float HandReach = 0.22f;
 
     private static readonly string[] s_trunk = ["hips", "spine", "chest", "head"];
     private static readonly string[] s_heroTrunk = ["hips", "spine1", "chest", "neck"];
@@ -89,6 +92,17 @@ public sealed class BlowPose
         var handle = Vector3.Normalize(Vector3.TransformNormal(Vector3.Up, from[_slot]));
         var face = Vector3.Normalize(Vector3.TransformNormal(Vector3.Right, from[_slot]));
         HoldWithLeft(nodes, handle, from[_leftSlot].Translation - from[_slot].Translation, handReach);
+        if (blow.GetFlip(age) is > 0 and < MathHelper.TwoPi and var flip)
+        {
+            var turn = Matrix.CreateFromAxisAngle(Vector3.Right, flip);
+            foreach (var node in GetBranch(_trunk[0].Hero))
+            {
+                nodes[node] *= Around(_stand[_trunk[0].Hero].Translation, turn);
+            }
+
+            (handle, face) = (Vector3.TransformNormal(handle, turn), Vector3.TransformNormal(face, turn));
+        }
+
         return (nodes, handle, face);
     }
 

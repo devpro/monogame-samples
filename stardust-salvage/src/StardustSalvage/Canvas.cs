@@ -65,9 +65,9 @@ public sealed class Canvas : IDisposable
         Rectangle(x, y, width * MathHelper.Clamp(ratio, 0, 1), height, color);
     }
 
-    public void Picture(Texture2D picture, float x, float y, float scale)
+    public void Picture(Texture2D picture, float x, float y, float scale, Color? tint = null)
     {
-        _batch.Draw(picture, new Vector2(MathF.Round(x * Scale), MathF.Round(y * Scale)), null, Color.White, 0, Vector2.Zero, scale * Scale, SpriteEffects.None, 0);
+        _batch.Draw(picture, new Vector2(MathF.Round(x * Scale), MathF.Round(y * Scale)), null, tint ?? Color.White, 0, Vector2.Zero, scale * Scale, SpriteEffects.None, 0);
     }
 
     /// <summary>

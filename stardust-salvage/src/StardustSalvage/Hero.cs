@@ -27,6 +27,7 @@ public sealed class Hero(Vector3 position)
     private const float SecondJumpSpeed = 10.6f;
     private const float GlideSpeed = 2.4f;
     private const float MaxFallSpeed = 26;
+    private const float SlamSpeed = 30;
     private const float DashSpeed = 24;
     private const float DashPause = 0.55f;
     private const float RailReach = 1.8f;
@@ -84,6 +85,16 @@ public sealed class Hero(Vector3 position)
     /// </summary>
     public Blow Blow { get; private set; } = Blow.All[0];
 
+    /// <summary>
+    /// Gets if a blow from the air waits for the ground.
+    /// </summary>
+    public bool IsSlamming { get; private set; }
+
+    /// <summary>
+    /// Gets if a blow from the air met the ground in the last step.
+    /// </summary>
+    public bool HasSlammed { get; private set; }
+
     public float StrikeAge => Blow.Length - StrikeLeft;
 
     /// <summary>
@@ -131,7 +142,7 @@ public sealed class Hero(Vector3 position)
     public void Place(Vector3 position, float heading)
     {
         (Position, Heading, _velocity, IsGrounded, IsGliding, _airJumps) = (position, heading, Vector3.Zero, true, false, MostAirJumps);
-        (Rail, DashLeft, StrikeLeft, _pushTime) = (null, 0, 0, 0);
+        (Rail, DashLeft, StrikeLeft, _pushTime, IsSlamming) = (null, 0, 0, 0, false);
     }
 
     /// <summary>
@@ -152,12 +163,17 @@ public sealed class Hero(Vector3 position)
 
     public void Update(Orders orders, Zone zone, bool canRide, float elapsed)
     {
-        (HasJumped, HasDashed, HasStruck, HasSprung, LandingSpeed) = (false, false, false, false, 0);
+        (HasJumped, HasDashed, HasStruck, HasSlammed, HasSprung, LandingSpeed) = (false, false, false, false, false, 0);
         _wishTime = orders.IsJumpPressed ? 0 : MathF.Min(_wishTime + elapsed, 1);
         _dashPause -= elapsed;
         _railPause -= elapsed;
         _pushTime -= elapsed;
-        StrikeLeft = MathF.Max(0, StrikeLeft - elapsed);
+        StrikeLeft = MathF.Max(IsSlamming && !IsGrounded ? Blow.Length - Blow.Hold : 0, StrikeLeft - elapsed);
+        if (IsSlamming && IsGrounded && StrikeAge >= Blow.Hold)
+        {
+            (HasSlammed, IsSlamming) = (true, false);
+        }
+
         _strikeWish = orders.IsStrikePressed ? 0 : MathF.Min(_strikeWish + elapsed, 1);
         _sinceBlow = StrikeLeft > 0 ? 0 : MathF.Min(_sinceBlow + elapsed, 1);
         if (_strikeWish < EarlyStrikeTime && StrikeLeft <= 0)
@@ -184,7 +200,7 @@ public sealed class Hero(Vector3 position)
         var before = _velocity.Y;
         // waits after a press, because the press may ask for a jump from the ground that is near
         var wind = IsGrounded ? null : zone.GetWind(Position);
-        IsGliding = orders.IsJumpHeld && !IsGrounded && _airJumps < MostAirJumps && (_velocity.Y < 0 || wind is not null) && _wishTime > EarlyJumpTime;
+        IsGliding = orders.IsJumpHeld && !IsGrounded && _airJumps < MostAirJumps && (_velocity.Y < 0 || wind is not null) && _wishTime > EarlyJumpTime && !IsSlamming;
         if (IsGliding && wind is not null)
         {
             // changes the speed softly, so that the wind feels like air and not like a lift
@@ -194,6 +210,13 @@ public sealed class Hero(Vector3 position)
         else
         {
             _velocity.Y = MathF.Max(_velocity.Y - ((_velocity.Y > 0 ? RiseGravity : FallGravity) * elapsed), IsGliding ? -GlideFall : -MaxFallSpeed);
+        }
+
+        if (IsSlamming && !IsGrounded)
+        {
+            // hangs in the air while the body turns over, and then goes down like a stone
+            _velocity.Y = StrikeAge < Blow.Hold ? MathF.Max(_velocity.Y, 0) : -SlamSpeed;
+            before = _velocity.Y;
         }
 
         if (DashLeft > 0)
@@ -225,8 +248,9 @@ public sealed class Hero(Vector3 position)
     private void StartBlow()
     {
         var next = _sinceBlow < ComboPause ? _nextBlow : 0;
-        // strikes from above in the air, where a turn on the feet makes no sense
-        Blow = Blow.All[IsGrounded ? next : 1];
+        // has a move of its own in the air, but not on a rail, which the hero would leave
+        IsSlamming = !IsGrounded && Rail is null && _airTime > 0.05f;
+        Blow = IsSlamming ? Blow.Air : Blow.All[Rail is null ? next : 1];
         (_nextBlow, StrikeLeft, HasStruck, _strikeWish) = ((next + 1) % Blow.All.Count, Blow.Length, true, float.MaxValue);
     }
 
@@ -237,8 +261,20 @@ public sealed class Hero(Vector3 position)
             return;
         }
 
+        StopSlam();
         _dashWay = orders.Move.LengthSquared() > 0.04f ? Vector2.Normalize(orders.Move) : new Vector2(Facing.X, Facing.Z);
         (DashLeft, _dashPause, HasDashed, _pushTime) = (DashTime, DashTime + DashPause, true, 0);
+    }
+
+    /// <summary>
+    /// Lets a jump or a dash end a blow from the air, so that a slam over the void can be saved.
+    /// </summary>
+    private void StopSlam()
+    {
+        if (IsSlamming)
+        {
+            (IsSlamming, StrikeLeft) = (false, 0);
+        }
     }
 
     private void FindSpring(Zone zone)
@@ -248,6 +284,7 @@ public sealed class Hero(Vector3 position)
             return;
         }
 
+        StopSlam();
         (_airJumps, _isRising, IsGrounded, HasSprung, _airTime, _wishTime) = (MostAirJumps, false, false, true, LateJumpTime, float.MaxValue);
         (_velocity.Y, LandingSpeed, DashLeft) = (spring.Speed, 0, 0);
     }
@@ -323,6 +360,7 @@ public sealed class Hero(Vector3 position)
 
     private void Leap(float speed)
     {
+        StopSlam();
         _velocity.Y = speed;
         (_isRising, HasJumped, IsGrounded, _wishTime, DashLeft) = (true, true, false, float.MaxValue, 0);
     }
@@ -335,6 +373,7 @@ public sealed class Hero(Vector3 position)
             // does not catch the last meters, because the hero would leave them at once
             if (distance < RailReach && place < rail.Length - 3)
             {
+                StopSlam();
                 (Rail, RailPlace, _airJumps, IsGliding, DashLeft) = (rail, place, MostAirJumps, false, 0);
                 LandingSpeed = 6;
                 return;

@@ -9,6 +9,7 @@ public enum EventKind
     Dash,
     Strike,
     StrikeHit,
+    HammerSlam,
     Shot,
     Lob,
     Empty,
@@ -60,7 +61,14 @@ public sealed class Mission
     private const float FallDepth = 15;
     private const float DownTime = 2.4f;
     private const float AimReach = 46;
-    private const float StrikeReach = 2.4f;
+    private const float StrikeReach = 2.9f;
+    private const float SlamReach = 3.8f;
+
+    // is the time from the feet on the ground to the hammer on the ground
+    private const float SlamDelay = 0.06f;
+
+    // closes the stall only for an enemy who could strike now, because the game waits while the stall is open
+    private const float StallDanger = 9;
     private const float BossGift = 0.09f;
     private const float WaterDepth = 1.1f;
     private const float CoilReach = 6;
@@ -72,6 +80,7 @@ public sealed class Mission
     private float _sinceShot = 9;
     private float _safeTime;
     private float _strikeDelay;
+    private float _slamDelay;
     private float _downLeft;
     private float _shield;
     private bool _hasEmber;
@@ -201,6 +210,12 @@ public sealed class Mission
     public Vector3 Muzzle => Hero.Position + new Vector3(0, 1.05f, 0) + (Hero.Facing * 0.8f);
 
     public bool IsNearStall => Zone.Stalls.Exists(stall => Vector3.Distance(stall, Hero.Position) < StallReach);
+
+    /// <summary>
+    /// Gets if the stall can be opened: it is near, and no enemy is.
+    /// </summary>
+    public bool IsStallOpen => IsNearStall && !(Boss is { IsAlive: true } boss && IsClose(boss))
+        && !Foes.Exists(foe => foe is { IsAlive: true, IsAwake: true } && foe.Kind != FoeKind.Target && IsClose(foe));
 
     /// <summary>
     /// Gets if an enemy fights now, which wakes the music.
@@ -465,7 +480,23 @@ public sealed class Mission
             ReturnSnowballs(Hero.Center + (Hero.Facing * 1.1f));
             if (_strikeDelay <= 0)
             {
-                Strike();
+                // hits before the hero, or all around with a blow that turns
+                Strike(Hero.Center + (Hero.Facing * (Hero.Blow.IsRound ? 0.3f : 1.3f)), StrikeReach + (Hero.Blow.IsRound ? 0.4f : -0.6f), Hero.Blow.Damage, Hero.Blow.IsRound);
+            }
+        }
+
+        if (Hero.HasSlammed)
+        {
+            _slamDelay = SlamDelay;
+        }
+
+        if (_slamDelay > 0)
+        {
+            _slamDelay -= elapsed;
+            if (_slamDelay <= 0)
+            {
+                Tell(EventKind.HammerSlam, Hero.Position + (Hero.Facing * 1.2f));
+                Strike(Hero.Center + (Hero.Facing * 0.6f), SlamReach, Hero.Blow.Slam, true);
             }
         }
 
@@ -520,17 +551,19 @@ public sealed class Mission
         }
     }
 
-    private void Strike()
+    private bool IsClose(Target target)
     {
-        // hits before the hero, and all around with the last move of a combo
-        var place = Hero.Center + (Hero.Facing * (Hero.Blow.IsRound ? 0.3f : 1.1f));
-        var reach = StrikeReach + (Hero.Blow.IsRound ? 0.4f : -0.6f);
+        return Vector3.Distance(target.Center, Hero.Center) < StallDanger + target.Radius;
+    }
+
+    private void Strike(Vector3 place, float reach, float damage, bool isRound)
+    {
         foreach (var target in Targets.Where(target => Vector3.Distance(target.Center, place) < reach + target.Radius).ToList())
         {
-            Tell(EventKind.StrikeHit, target.Center, Hero.Blow.Damage);
-            Hit(target, 22 * Hero.Blow.Damage * MathF.Pow(Zone.Strength, 0.8f), null);
+            Tell(EventKind.StrikeHit, target.Center, damage);
+            Hit(target, 22 * damage * MathF.Pow(Zone.Strength, 0.8f), null);
             var away = new Vector3(target.Center.X - Hero.Center.X, 0, target.Center.Z - Hero.Center.Z);
-            (target as Foe)?.Push((Hero.Blow.IsRound && away.LengthSquared() > 0.01f ? Vector3.Normalize(away) : Hero.Facing) * 9 * Hero.Blow.Damage);
+            (target as Foe)?.Push((isRound && away.LengthSquared() > 0.01f ? Vector3.Normalize(away) : Hero.Facing) * 9 * damage);
         }
 
         ReturnSnowballs(place);

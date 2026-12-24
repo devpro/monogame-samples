@@ -12,6 +12,7 @@ public sealed record ProfileData(
 public sealed class Profile
 {
     public const int LastArmor = 5;
+    public const int ArmorHealth = 30;
     public const int GlassPrice = 1;
 
     private static readonly int[] s_armorPrices = [400, 900, 1700, 2600, 3800];
@@ -98,7 +99,7 @@ public sealed class Profile
     /// </summary>
     public HashSet<string> Found { get; } = [];
 
-    public float MaxHealth => 100 + (30 * Armor);
+    public float MaxHealth => 100 + (ArmorHealth * Armor);
 
     public int? ArmorPrice => Armor < LastArmor ? s_armorPrices[Armor] : null;
 
@@ -164,7 +165,8 @@ public sealed class Profile
 
     public bool IsOnSale(WeaponKind kind)
     {
-        return Get(kind) is null && (IsFinished || WeaponSpec.Get(kind).Rank <= Math.Max(Chapters.GetRank(Chapter), Chapters.GetRank(TaleChapter)));
+        // leaves out the first weapon, which is a gift of the tale
+        return Get(kind) is null && WeaponSpec.Get(kind).Price > 0 && (IsFinished || WeaponSpec.Get(kind).Rank <= Math.Max(Chapters.GetRank(Chapter), Chapters.GetRank(TaleChapter)));
     }
 
     public bool BuyWeapon(WeaponKind kind)

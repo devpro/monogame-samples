@@ -83,6 +83,10 @@ public sealed class Effects(Shapes shapes)
             case EventKind.Sand:
                 Sparks.Burst(place, 24, 7, new Color(206, 168, 124), 0.4f, 0.8f, 9);
                 break;
+            case EventKind.HammerSlam:
+                Sparks.Ring(place + new Vector3(0, 0.2f, 0), 8, new Color(196, 176, 156), 0.4f);
+                Sparks.Burst(place, 22, 6, new Color(184, 156, 134), 0.3f, 0.6f, 9);
+                break;
             case EventKind.Slam or EventKind.Crash:
                 Sparks.Burst(place, 34, 10, new Color(184, 156, 134), 0.42f, 0.9f, 9);
                 break;

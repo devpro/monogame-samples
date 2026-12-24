@@ -46,11 +46,20 @@ public sealed class SalvageHud(Canvas hud, GraphicsDevice device) : IDisposable
 
     private readonly Texture2D[] _treasures = [.. s_treasures.Select(entry => CreateIcon(device, entry.Rows, entry.Color))];
 
+    private readonly Texture2D _disk = CreateIcon(device,
+        ["###########", "#+#****#++#", "#+#**#*#++#", "#+#****#++#", "#+++++++++#", "#+*******+#", "#+*#####*+#", "#+*******+#", "#+*#####*+#", "#+*******+#", "###########"], Teal);
+
+    private readonly Texture2D _ammo = CreateIcon(device,
+        ["  ##  ##  ##  ", " #**##**##**# ", " #++##++##++# ", " #++##++##++# ", " #++##++##++# ", "##############", "#++++++++++++#", "##############"], Gold);
+
+    private readonly Texture2D _armor = CreateIcon(device,
+        ["  ##########  ", " #**++##++++# ", " #*+++##++++# ", " #++++##++++# ", " #++++##++++# ", "  #+++##+++#  ", "   #++##++#   ", "    ######    "], new Color(134, 178, 220));
+
     private readonly Texture2D[] _icons = [.. s_icons.Select((rows, i) => CreateIcon(device, rows, WeaponSpec.All[i].Color))];
 
     public void Dispose()
     {
-        foreach (var icon in _icons.Concat(_treasures))
+        foreach (var icon in _icons.Concat(_treasures).Concat([_disk, _ammo, _armor]))
         {
             icon.Dispose();
         }
@@ -355,112 +364,196 @@ public sealed class SalvageHud(Canvas hud, GraphicsDevice device) : IDisposable
         return new Vector2(MathF.Sin(angle), -MathF.Cos(angle));
     }
 
-    public void DrawShop(Mission mission, int row, int column, InputReader input, float width, float height)
+    /// <summary>
+    /// Gets the place of the article that turns in the stall, in units of the screen.
+    /// </summary>
+    public static Rectangle GetStage(float width, float height)
     {
-        var profile = mission.Profile;
-        var (x, y) = ((width / 2) - 480, (height / 2) - 300);
-        hud.Rectangle(x, y, 960, 600, Panel);
-        hud.Text("The stall of Dot", x + 30, y + 24, Gold, 4);
-        hud.Text($"{profile.Cogs} cogs", x + 600, y + 32, Gold, 3);
-        hud.Text($"{profile.Glass} glass", x + 780, y + 32, Teal, 3);
-
-        var spot = y + 84;
-        DrawRow("Fill all the ammo", profile.AmmoPrice == 0 ? "Full" : $"{Math.Min(profile.AmmoPrice, Math.Max(1, profile.Cogs))} cogs", 0, profile is { AmmoPrice: > 0, Cogs: > 0 }, null);
-        DrawRow($"Better armor {profile.Armor}/{Profile.LastArmor}", profile.ArmorPrice is { } price ? $"{price} cogs" : "Best", 1, profile.ArmorPrice <= profile.Cogs, null);
-        foreach (var spec in WeaponSpec.All)
-        {
-            var weapon = profile.Get(spec.Kind);
-            var isForSale = profile.IsOnSale(spec.Kind);
-            var state = weapon is not null ? $"Level {weapon.Level}" : isForSale ? $"{spec.Price} cogs" : "Later";
-            DrawRow(weapon?.Name ?? (isForSale ? spec.Name : "???"), state, 2 + (int)spec.Kind, weapon is not null || (isForSale && spec.Price <= profile.Cogs), weapon is not null || isForSale ? spec.Kind : null);
-        }
-
-        hud.Rectangle(x + 460, y + 84, 470, 440, Chosen * 0.55f);
-        DrawDetails(profile, row, column, x + 485, y + 104);
-        var hint = $"{Name(input, "A", "Space")}: buy    {Name(input, "B", "Escape")}: close" + (row >= 2 && profile.Get((WeaponKind)(row - 2)) is not null ? "    Left, right: choose an upgrade" : "");
-        hud.CenteredText(hint, width / 2, y + 560, Soft);
-
-        void DrawRow(string name, string state, int index, bool canBuy, WeaponKind? icon)
-        {
-            hud.Rectangle(x + 30, spot, 410, 48, index == row ? Chosen : Panel);
-            if (index == row)
-            {
-                hud.Rectangle(x + 30, spot, 5, 48, Gold);
-            }
-
-            if (icon is { } kind)
-            {
-                DrawIcon(kind, x + 46, spot + 10, 3.4f);
-            }
-
-            hud.Text(name, x + 106, spot + 16, index == row ? Text : Soft);
-            hud.Text(state, x + 428 - hud.Measure(state, 2), spot + 16, canBuy ? Gold : Soft * 0.7f);
-            spot += 55;
-        }
+        return new Rectangle((int)(width / 2) + 44, (int)(height / 2) - 224, 416, 190);
     }
 
-    private void DrawDetails(Profile profile, int row, int column, float x, float y)
+    public void DrawShop(Profile profile, Shop shop, InputReader input, float width, float height)
     {
-        if (row < 2)
+        const float tileWidth = 236;
+        const float tileHeight = 118;
+        var (x, y) = ((width / 2) - 480, (height / 2) - 310);
+        var stage = GetStage(width, height);
+        // leaves a hole for the article, which is drawn with the world
+        hud.Rectangle(x, y, 960, stage.Y - y, Panel);
+        hud.Rectangle(x, stage.Y, stage.X - x, stage.Height, Panel);
+        hud.Rectangle(stage.Right, stage.Y, x + 960 - stage.Right, stage.Height, Panel);
+        hud.Rectangle(x, stage.Bottom, 960, y + 620 - stage.Bottom, Panel);
+
+        hud.Text("The stall of Dot", x + 24, y + 28, Gold, 4);
+        hud.Rectangle(x + 700, y + 32, 16, 16, Gold);
+        hud.Rectangle(x + 705, y + 37, 6, 6, Panel);
+        hud.Text($"{profile.Cogs}", x + 726, y + 31, Text, 3);
+        hud.Rectangle(x + 846, y + 31, 11, 18, Teal);
+        hud.Text($"{profile.Glass}", x + 868, y + 31, Text, 3);
+
+        for (var i = 0; i < Shop.Count; i++)
         {
-            Write(row == 0 ? "Ammo" : "Armor", row == 0 ? "Fills every weapon. With few cogs, a part of it." : "Thirty more points of health, and a full repair.");
+            DrawTile(profile, i, i == shop.Chosen, shop.IsUpgrading, x + 24 + (i % Shop.Columns * (tileWidth + 8)), y + 86 + (i / Shop.Columns * (tileHeight + 8)), tileWidth, tileHeight);
+        }
+
+        DrawArticle(profile, shop, stage.X, stage.Bottom + 14);
+        var (offer, isPossible) = shop.GetOffer();
+        var top = y + 536;
+        hud.Rectangle(stage.X, top, stage.Width, 46, isPossible ? Gold : Chosen);
+        if (isPossible)
+        {
+            hud.Rectangle(stage.X + 2, top + 2, stage.Width - 4, 42, Panel);
+        }
+
+        var button = isPossible ? $"{Name(input, "A", "Space")}   " : "";
+        var left = stage.X + ((stage.Width - hud.Measure(button + offer, 3)) / 2);
+        hud.Text(button, left, top + 15, Gold, 3);
+        hud.Text(offer, left + hud.Measure(button, 3), top + 15, isPossible ? Text : Soft, 3);
+        hud.CenteredText($"{Name(input, "B", "Escape")}: {(shop.IsUpgrading ? "back to the articles" : "leave the stall")}", stage.X + (stage.Width / 2f), y + 594, Soft);
+    }
+
+    /// <summary>
+    /// Tells for a moment that the game is saved.
+    /// </summary>
+    public void DrawSaved(bool isDone, float width, float strength)
+    {
+        hud.Rectangle(width - 214, 72, 194, 38, Panel * (0.78f * strength));
+        hud.Picture(_disk, width - 202, 79, 2, Color.White * strength);
+        hud.Text(isDone ? "Game saved" : "The save failed", width - 168, 85, (isDone ? Teal : s_low) * strength);
+    }
+
+    private void DrawTile(Profile profile, int index, bool isChosen, bool isLeft, float x, float y, float width, float height)
+    {
+        var spec = index >= Shop.FirstWeapon ? WeaponSpec.All[index - Shop.FirstWeapon] : null;
+        var weapon = spec is null ? null : profile.Get(spec.Kind);
+        var isLocked = spec is not null && weapon is null && !profile.IsOnSale(spec.Kind);
+        hud.Rectangle(x, y, width, height, isChosen ? isLeft ? Soft : Gold : Chosen * 0.6f);
+        hud.Rectangle(x + 3, y + 3, width - 6, height - 6, isChosen ? Chosen : new Color(42, 39, 60));
+        if (isLocked)
+        {
+            hud.CenteredText("?", x + 56, y + 28, Soft * 0.6f, 5);
+            hud.Text("Not ready yet", x + 16, y + 92, Soft * 0.8f);
             return;
         }
 
-        var spec = WeaponSpec.Get((WeaponKind)(row - 2));
-        var weapon = profile.Get(spec.Kind);
-        if (weapon is null && !profile.IsOnSale(spec.Kind))
+        if (spec is null)
         {
-            Write("???", "Dot still works on this one. Come back in another world.");
-            return;
-        }
-
-        DrawIcon(spec.Kind, x, y, 7);
-        y += 76;
-        Write(weapon?.Name ?? spec.Name, spec.Hint);
-        y += 118;
-        if (weapon is null)
-        {
-            hud.Text($"At level {Weapon.LastLevel}:", x, y, Soft);
-            hud.Text(spec.Gift, x, y + 22, Teal, 2);
-            return;
-        }
-
-        if (weapon.IsMaster)
-        {
-            hud.Text(spec.Gift, x, y, Teal);
+            hud.Picture(index == Shop.Ammo ? _ammo : _armor, x + 16, y + 18, 5.6f);
         }
         else
         {
-            hud.Text($"Level {weapon.Level} to {weapon.Level + 1}, learns from each hit", x, y, Soft);
-            hud.Bar(x + 2, y + 24, 410, 8, weapon.Experience / weapon.NextLevel, Teal);
+            DrawIcon(spec.Kind, x + 16, y + 18, 5.6f);
         }
 
-        y += 52;
-        foreach (var upgrade in Enum.GetValues<Upgrade>())
+        var name = index == Shop.Ammo ? "Ammo" : index == Shop.Armor ? "Armor" : weapon?.Name ?? spec!.Name;
+        hud.Text(name, x + 16, y + 92, Text);
+        if (weapon is not null)
         {
-            var isChosen = (int)upgrade == column;
-            var left = x + ((int)upgrade * 142);
-            hud.Rectangle(left, y, 134, 96, isChosen ? Gold : Panel);
-            hud.Rectangle(left + 2, y + 2, 130, 92, isChosen ? Chosen : Panel);
-            hud.CenteredText(upgrade.ToString(), left + 67, y + 12, isChosen ? Text : Soft);
-            for (var tier = 0; tier < Weapon.LastTier; tier++)
+            // shows a full mark for each level, which is read faster than a number
+            for (var i = 0; i < Weapon.LastLevel; i++)
             {
-                hud.Rectangle(left + 28 + (tier * 28), y + 38, 22, 12, tier < weapon.Tiers[(int)upgrade] ? Teal : Color.Black * 0.5f);
+                hud.Rectangle(x + width - 98 + (i * 17), y + 94, 13, 8, i < weapon.Level ? Teal : Color.Black * 0.45f);
             }
 
-            var isFull = weapon.Tiers[(int)upgrade] >= Weapon.LastTier;
-            hud.CenteredText(isFull ? "Best" : $"{Profile.GlassPrice} glass", left + 67, y + 66, !isFull && profile.Glass >= Profile.GlassPrice ? Teal : Soft * 0.7f);
+            return;
         }
 
-        void Write(string title, string text)
+        var price = index == Shop.Ammo ? profile.AmmoPrice : index == Shop.Armor ? profile.ArmorPrice ?? 0 : spec!.Price;
+        var text = price > 0 ? $"{price}" : index == Shop.Ammo ? "Full" : "Best";
+        var left = x + width - 16 - hud.Measure(text, 3);
+        var canPay = price > 0 && (index == Shop.Ammo ? profile.Cogs > 0 : price <= profile.Cogs);
+        hud.Text(text, left, y + 89, price > 0 ? canPay ? Gold : s_low : Soft, 3);
+        if (price > 0)
         {
-            hud.Text(title, x, y, Gold, 3);
-            var line = y + 34;
-            foreach (var part in hud.Wrap(text, 420, 3))
+            hud.Rectangle(left - 22, y + 91, 13, 13, canPay ? Gold : s_low);
+            hud.Rectangle(left - 18, y + 95, 5, 5, Panel);
+        }
+
+        if (spec is not null)
+        {
+            hud.Rectangle(x + width - 62, y + 14, 46, 24, Teal);
+            hud.Rectangle(x + width - 60, y + 16, 42, 20, Panel);
+            hud.CenteredText("New", x + width - 39, y + 20, Teal);
+        }
+    }
+
+    private void DrawArticle(Profile profile, Shop shop, float x, float y)
+    {
+        var (spec, weapon) = (shop.Spec, shop.Weapon);
+        if (spec is null)
+        {
+            var isAmmo = shop.Chosen == Shop.Ammo;
+            hud.Text(isAmmo ? "Ammo" : "Armor", x, y, Gold, 4);
+            Write(isAmmo ? "Fills every weapon." : "More health, and a full repair.", y + 42);
+            if (isAmmo)
             {
-                hud.Text(part, x, line, Text);
-                line += 30;
+                var line = y + 84;
+                foreach (var owned in profile.Weapons)
+                {
+                    hud.Text(owned.Name, x, line, Soft);
+                    hud.Bar(x + 130, line + 2, 280, 9, owned.Ammo / owned.MaxAmmo, owned.Ammo < owned.MaxAmmo * 0.2f ? s_low : Teal);
+                    line += 26;
+                }
+            }
+            else
+            {
+                DrawChange("Health", (int)profile.MaxHealth, profile.ArmorPrice is null ? null : (int)profile.MaxHealth + Profile.ArmorHealth, "", profile.Armor, Profile.LastArmor, y + 96, false);
+            }
+
+            return;
+        }
+
+        if (weapon is null && !profile.IsOnSale(spec.Kind))
+        {
+            hud.Text("???", x, y, Gold, 4);
+            Write("Dot still works on this one. Come back later.", y + 42);
+            return;
+        }
+
+        hud.Text(weapon?.Name ?? spec.Name, x, y, Gold, 4);
+        if (weapon is null)
+        {
+            Write(spec.Hint, y + 42);
+            hud.Text($"At level {Weapon.LastLevel}: {spec.Gift.ToLowerInvariant()}", x, y + 120, Teal);
+            return;
+        }
+
+        var level = weapon.IsMaster ? "Best level" : $"Level {weapon.Level}";
+        hud.Text(level, x + 412 - hud.Measure(level, 2), y + 8, Soft);
+        hud.Bar(x + 2, y + 36, 410, 6, weapon.IsMaster ? 1 : weapon.Experience / weapon.NextLevel, Teal);
+        foreach (var upgrade in Enum.GetValues<Upgrade>())
+        {
+            var tier = weapon.Tiers[(int)upgrade];
+            var next = tier < Weapon.LastTier ? Weapon.GetValue(weapon.WithUpgrade(upgrade), upgrade) : (int?)null;
+            var name = upgrade switch { Upgrade.Power => "Damage", Upgrade.Pockets => "Ammo", _ => "Speed" };
+            DrawChange(name, Weapon.GetValue(weapon, upgrade), next, upgrade == Upgrade.Pace ? "%" : "", tier, Weapon.LastTier, y + 58 + ((int)upgrade * 50), shop.IsUpgrading && upgrade == shop.Upgrade);
+        }
+
+        void DrawChange(string name, int now, int? next, string unit, int tier, int last, float top, bool isChosen)
+        {
+            hud.Rectangle(x, top, 414, 44, isChosen ? Gold : Chosen * 0.6f);
+            hud.Rectangle(x + 2, top + 2, 410, 40, isChosen ? Chosen : new Color(42, 39, 60));
+            hud.Text(name, x + 14, top + 16, Text);
+            for (var i = 0; i < last; i++)
+            {
+                hud.Rectangle(x + 112 + (i * 26), top + 17, 20, 10, i < tier ? Teal : Color.Black * 0.5f);
+            }
+
+            var result = next is { } better ? $"{better}{unit}" : "Best";
+            hud.Text(result, x + 400 - hud.Measure(result, 3), top + 14, next is null ? Soft : Teal, 3);
+            hud.Text($"{now}{unit}", x + 262, top + 14, Text, 3);
+            if (next is not null)
+            {
+                hud.Text(">", x + 328, top + 14, Soft, 3);
+            }
+        }
+
+        void Write(string text, float line)
+        {
+            foreach (var part in hud.Wrap(text, 414, 3))
+            {
+                hud.Text(part, x, line, Text, 3);
+                line += 28;
             }
         }
     }

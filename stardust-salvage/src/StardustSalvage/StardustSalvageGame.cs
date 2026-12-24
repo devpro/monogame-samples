@@ -10,6 +10,12 @@ namespace StardustSalvage;
 /// </summary>
 public sealed class StardustSalvageGame : SampleGame
 {
+    private const string HammerHint = "Strike with the hammer, three times for a combo";
+    private const string DashHint = "Dash through the shots";
+    private const string GlideHint = "Jump, jump again, glide";
+    private const string WindHint = "Glide in the wind";
+    private const string RailHint = "Jump on the rail";
+
     private const float MouseTurn = 0.0026f;
     private const float StickTurn = 3;
     private const float TriggerLevel = 0.35f;
@@ -40,14 +46,16 @@ public sealed class StardustSalvageGame : SampleGame
     private float _sinceGain = 9;
     private float _noticeLeft;
     private string _notice = "";
+    private readonly Hints _hints = new();
     private Color _noticeColor;
     private IReadOnlyList<Line> _talk = [];
     private int _line;
     private float _letters;
     private Action? _afterTalk;
     private int _choice;
-    private int _shopRow;
-    private int _shopColumn;
+    private Shop _shop = null!;
+    private float _savedLeft;
+    private bool _isSaved;
     private int _mapRow;
     private Screen _beforeMap;
     private WeaponKind _wheel;
@@ -147,6 +155,7 @@ public sealed class StardustSalvageGame : SampleGame
         _sinceScreen += elapsed;
         _sinceGain += elapsed;
         _noticeLeft -= elapsed;
+        _savedLeft -= elapsed;
         _wildlife.Update(_mission.Hero.Position, elapsed);
         _fade = MathF.Max(0, _fade - (elapsed / FadeTime));
         HoldsMouse = _screen == Screen.Play;
@@ -245,7 +254,12 @@ public sealed class StardustSalvageGame : SampleGame
         Shapes.BlendState = BlendState.Opaque;
         if (_screen == Screen.Talk && _talk[_line].Speaker != Speaker.Narrator)
         {
-            DrawPortrait(_talk[_line].Speaker);
+            DrawInside(SalvageHud.GetPortrait(_canvas.Width, _canvas.Height), _ => _cast.DrawPortrait(_talk[_line].Speaker, _time));
+        }
+        else if (_screen == Screen.Shop)
+        {
+            var isSecret = _shop is { Spec: { } spec, Weapon: null } && !_profile.IsOnSale(spec.Kind);
+            DrawInside(SalvageHud.GetStage(_canvas.Width, _canvas.Height), aspect => _cast.DrawArticle(_shop, aspect, isSecret, _time));
         }
     }
 
@@ -265,7 +279,7 @@ public sealed class StardustSalvageGame : SampleGame
                 _hud.DrawTalk(_talk[_line], (int)_letters, Input, width, height);
                 break;
             case Screen.Shop:
-                _hud.DrawShop(_mission, _shopRow, _shopColumn, Input, width, height);
+                _hud.DrawShop(_profile, _shop, Input, width, height);
                 break;
             case Screen.Pause:
                 DrawPause(width, height);
@@ -283,6 +297,11 @@ public sealed class StardustSalvageGame : SampleGame
                 _canvas.CenteredText($"Hidden stars: {_profile.Found.Count}/{Chapters.Count * 3}   Treasures: {_profile.Treasures.Count}/{Chapters.Count}", width / 2f, 116, SalvageHud.Text);
                 _hud.DrawPrompt(Name("A", "Space"), "Thank you for playing", width, height + 60);
                 break;
+        }
+
+        if (_savedLeft > 0 && _screen != Screen.Shop)
+        {
+            _hud.DrawSaved(_isSaved, width, MathF.Min(1, _savedLeft * 2));
         }
 
         if (_fade > 0)
@@ -331,10 +350,8 @@ public sealed class StardustSalvageGame : SampleGame
 
     private void Save()
     {
-        if (!_isScripted)
-        {
-            _file.Save(_profile);
-        }
+        // tells the player in a script too, so that a screenshot shows it
+        (_isSaved, _savedLeft) = (_isScripted || _file.Save(_profile), 2.6f);
     }
 
     private string Name(string pad, string keyboard)
@@ -574,9 +591,9 @@ public sealed class StardustSalvageGame : SampleGame
         _camera.Update(_mission, turn, _isAiming, _isFiring && _profile.Current is not null, IsPad, step);
 
         var isUse = Input.IsPressed(Keys.E);
-        if (isUse && _mission.IsNearStall && !_mission.IsFighting)
+        if (isUse && _mission.IsStallOpen && _mission.Hero.StrikeLeft <= 0)
         {
-            _shopRow = 0;
+            _shop = new Shop(_profile);
             ShowScreen(Screen.Shop);
             return;
         }
@@ -590,6 +607,12 @@ public sealed class StardustSalvageGame : SampleGame
         foreach (var happening in _mission.Events)
         {
             Answer(happening);
+        }
+
+        LearnMoves();
+        if (GetHint() is { } hint && !_mission.IsNearStall)
+        {
+            _hints.Update(hint.Text, elapsed);
         }
 
         _mission.ClearEvents();
@@ -680,6 +703,9 @@ public sealed class StardustSalvageGame : SampleGame
                 _hitStop = 0.045f * happening.Value;
                 _camera.Shake(0.05f * happening.Value);
                 break;
+            case EventKind.HammerSlam:
+                _camera.Shake(0.12f);
+                break;
             case EventKind.LevelUp:
                 Notify($"{_profile.Get(happening.Weapon)!.Name}: level {happening.Value:0}", SalvageHud.Gold);
                 break;
@@ -757,19 +783,22 @@ public sealed class StardustSalvageGame : SampleGame
 
     private void StepShop()
     {
-        var rows = 2 + WeaponSpec.All.Count;
         var (x, y) = GetMenuMove();
-        if (y != 0)
+        // waits a moment, because a hero who walks to the stall still holds a direction
+        if ((x, y) != (0, 0) && _sinceScreen > 0.25f)
         {
-            _shopRow = (_shopRow + y + rows) % rows;
+            _shop.Move(x, y);
             _sounds?.Play("coin", 0.1f, -0.4f);
         }
 
-        _shopColumn = Math.Clamp(_shopColumn + x, 0, 2);
         if (Input.IsPressed(Keys.Escape, Keys.LeftShift, Keys.E, Keys.Enter) && _sinceScreen > 0.15f)
         {
-            Save();
-            ShowScreen(Screen.Play);
+            if (!_shop.Leave())
+            {
+                Save();
+                ShowScreen(Screen.Play);
+            }
+
             return;
         }
 
@@ -778,18 +807,15 @@ public sealed class StardustSalvageGame : SampleGame
             return;
         }
 
-        var isBought = _shopRow switch
-        {
-            0 => _profile.BuyAmmo(),
-            1 => _profile.BuyArmor(),
-            _ => _profile.Get((WeaponKind)(_shopRow - 2)) is { } weapon ? _profile.BuyUpgrade(weapon, (Upgrade)_shopColumn) : _profile.BuyWeapon((WeaponKind)(_shopRow - 2))
-        };
-        if (isBought && _shopRow == 1)
+        var (wasUpgrading, isArmor) = (_shop.IsUpgrading, _shop.Chosen == Shop.Armor);
+        var isBought = _shop.Press();
+        if (isBought && isArmor)
         {
             _mission.Heal();
         }
 
-        _sounds?.Play(isBought ? "level" : "land", isBought ? 0.4f : 0.3f, 0);
+        var isOpened = _shop.IsUpgrading && !wasUpgrading;
+        _sounds?.Play(isBought ? "level" : isOpened ? "coin" : "land", isBought ? 0.4f : 0.3f, 0);
     }
 
     private (int X, int Y) GetMenuMove()
@@ -903,12 +929,11 @@ public sealed class StardustSalvageGame : SampleGame
         }
     }
 
-    private void DrawPortrait(Speaker speaker)
+    private void DrawInside(Rectangle place, Action<float> draw)
     {
         var whole = GraphicsDevice.Viewport;
         // is read before the view becomes the small place of the face
         var scale = _canvas.Scale;
-        var place = SalvageHud.GetPortrait(_canvas.Width, _canvas.Height);
         GraphicsDevice.Viewport = new Viewport(Round(place.X), Round(place.Y), Round(place.Right) - Round(place.X), Round(place.Bottom) - Round(place.Y));
         // covers the world behind the face, and lets the face draw over it
         GraphicsDevice.Clear(ClearOptions.DepthBuffer, Color.Black, 1, 0);
@@ -917,7 +942,7 @@ public sealed class StardustSalvageGame : SampleGame
         Shapes.Triangle(new Vector3(-1, -1, 0.99f), new Vector3(1, -1, 0.99f), new Vector3(1, 1, 0.99f), low, low, high);
         Shapes.Triangle(new Vector3(-1, -1, 0.99f), new Vector3(1, 1, 0.99f), new Vector3(-1, 1, 0.99f), low, high, high);
         Shapes.End();
-        _cast.DrawPortrait(speaker, _time);
+        draw(place.Width / (float)place.Height);
         GraphicsDevice.Viewport = whole;
 
         int Round(int units)
@@ -969,7 +994,7 @@ public sealed class StardustSalvageGame : SampleGame
             ("Run, look", "Left stick, right stick", "ZQSD or WASD, mouse"),
             ("Jump, again, hold to glide", "A", "Space"),
             ("Dash through the shots", "B", "Shift"),
-            ("Hammer, three times for a combo; stall", "X", "E"),
+            ("Hammer, three times or in the air; stall", "X", "E"),
             ("Fire", "Right trigger", "Left button or F"),
             ("Aim freely", "Hold left trigger", "Hold right button or C"),
             ("Weapons, time almost stops", "Hold Y", "Hold Tab"),
@@ -981,6 +1006,8 @@ public sealed class StardustSalvageGame : SampleGame
             _canvas.Text(rows[i].Action, (width / 2f) - 306, top + 20 + (i * 34), SalvageHud.Text);
             _canvas.Text(Name(rows[i].Pad, rows[i].Keys), (width / 2f) + 40, top + 20 + (i * 34), SalvageHud.Gold);
         }
+
+        _canvas.CenteredText("The game saves by itself after each goal, at the stall and when you leave", width / 2f, top + 342, SalvageHud.Text);
     }
 
     private void DrawPlayHud(int width, int height)
@@ -1019,11 +1046,11 @@ public sealed class StardustSalvageGame : SampleGame
         {
             _canvas.Banner("Tock needs a repair", "Dot brings you back", SalvageHud.Gold);
         }
-        else if (_mission.IsNearStall && !_mission.IsFighting)
+        else if (_mission.IsNearStall)
         {
-            _hud.DrawPrompt(Name("X", "E"), "Open the stall", width, height);
+            _hud.DrawPrompt(_mission.IsStallOpen ? Name("X", "E") : "Stall", _mission.IsStallOpen ? "Open the stall" : "Closed while an enemy is near", width, height);
         }
-        else if (GetHint() is { } hint)
+        else if (GetHint() is { } hint && _hints.IsShown(hint.Text))
         {
             _hud.DrawPrompt(hint.Button, hint.Text, width, height);
         }
@@ -1035,6 +1062,34 @@ public sealed class StardustSalvageGame : SampleGame
     }
 
     /// <summary>
+    /// Ends the advice about a move that the player has done.
+    /// </summary>
+    private void LearnMoves()
+    {
+        var hero = _mission.Hero;
+        if (hero.IsGliding)
+        {
+            _hints.Learn(GlideHint);
+            _hints.Learn(WindHint);
+        }
+
+        if (hero.Rail is not null)
+        {
+            _hints.Learn(RailHint);
+        }
+
+        if (hero.HasDashed)
+        {
+            _hints.Learn(DashHint);
+        }
+
+        if (hero.HasStruck && hero.Blow == Blow.All[^1])
+        {
+            _hints.Learn(HammerHint);
+        }
+    }
+
+    /// <summary>
     /// Names the button that the goal needs, the first time that it is needed.
     /// </summary>
     private (string Button, string Text)? GetHint()
@@ -1042,17 +1097,17 @@ public sealed class StardustSalvageGame : SampleGame
         return (_mission.Chapter, _profile.Step) switch
         {
             (0, 0) when _mission.Time < 14 => (Name("Left stick", "ZQSD or WASD"), "Run to the light"),
-            (0, 1) => (Name("X", "E"), "Strike with the hammer, three times for a combo"),
+            (0, 1) => (Name("X", "E"), HammerHint),
             (0, 2) => _isAiming
                 ? (Name("Right trigger", "Left button"), "Fire at the cross")
                 : (Name("Left trigger", "Right button"), "Hold it to aim, then fire"),
-            (0, 3) when _mission.Time < 200 && _mission.SinceHurt < 4 => (Name("B", "Shift"), "Dash through the shots"),
-            (1, 1) when _mission.Hero.Position.Z < -24 => (Name("A, A, hold A", "Space, space, hold"), "Jump, jump again, glide"),
+            (0, 3) when _mission.Time < 200 && _mission.SinceHurt < 4 => (Name("B", "Shift"), DashHint),
+            (1, 1) when _mission.Hero.Position.Z < -24 => (Name("A, A, hold A", "Space, space, hold"), GlideHint),
             (4, 1) when IsNear(_mission.Zone.Springs[0].Place) => ("Flower", "Step on it to fly up"),
             (6, 3) or (8, 0) or (8, 2) when _mission.Lamps.Exists(lamp => !lamp.IsLit && IsNear(lamp.Position)) => (Name("X", "E"), "Strike the lamp"),
             (6, 5) when _mission.Boss is SnowBear { State: SnowBear.Mode.Throw } => (Name("X", "E"), "Strike the snowball back"),
-            (7, 1) or (7, 2) when !_mission.Hero.IsGliding => (Name("A, A, hold A", "Space, space, hold"), "Glide in the wind"),
-            (2, 2) or (2, 6) or (3, 3) or (6, 2) or (7, 4) when _mission.Hero.Rail is null => (Name("A", "Space"), "Jump on the rail"),
+            (7, 1) or (7, 2) when !_mission.Hero.IsGliding => (Name("A, A, hold A", "Space, space, hold"), WindHint),
+            (2, 2) or (2, 6) or (3, 3) or (6, 2) or (7, 4) when _mission.Hero.Rail is null => (Name("A", "Space"), RailHint),
             _ => null
         };
     }

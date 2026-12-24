@@ -136,6 +136,7 @@ public sealed class SalvageSounds : IDisposable
                     EventKind.Dash => ("jump", 0.24f, 0.7f),
                     EventKind.Strike => ("jump", 0.22f, -0.5f),
                     EventKind.StrikeHit => ("enemy_hurt", 0.4f, -0.3f),
+                    EventKind.HammerSlam => ("boom", 0.4f, 0.1f),
                     EventKind.Lob => ("jump", 0.3f, -0.8f),
                     EventKind.Empty => ("weapon_change", 0.3f, -0.4f),
                     EventKind.FoeShot => ("enemy_attack", 0.25f, 0.1f),

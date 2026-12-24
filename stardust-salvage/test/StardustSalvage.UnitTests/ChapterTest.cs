@@ -100,7 +100,7 @@ public class ChapterTest
         for (var chapter = 0; chapter < Chapters.Count; chapter++)
         {
             var zone = Chapters.Create(chapter);
-            var places = zone.Crates.Concat(zone.Barrels).Concat(zone.Stalls).Concat(zone.Goals.Select(goal => goal.Start)).Concat(zone.Cells).Concat(zone.Stars).Append(zone.Treasure)
+            var places = zone.Crates.Concat(zone.Barrels).Concat(zone.Stalls.Select(stall => stall + new Vector3(0, 0, 1.6f))).Concat(zone.Goals.Select(goal => goal.Start)).Concat(zone.Cells).Concat(zone.Stars).Append(zone.Treasure)
                 .Concat(zone.Lamps.Select(lamp => lamp.Place)).Concat(zone.Springs.Select(spring => spring.Place))
                 .Concat(zone.Spawns.Where(spawn => spawn.Kind is not FoeKind.Drone and not FoeKind.Target).Select(spawn => spawn.Place));
             foreach (var place in places)

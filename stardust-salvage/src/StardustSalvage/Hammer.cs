@@ -8,8 +8,6 @@ namespace StardustSalvage;
 /// </summary>
 public sealed class Hammer
 {
-    public const float Length = 1.4f;
-
     // is the place of the head, from the middle of the handle
     private const float Head = 0.5f;
     private const int Sides = 18;
@@ -59,15 +57,15 @@ public sealed class Hammer
 
     private static (float, float, Vector3)[] CreateHandle()
     {
-        var points = new List<(float, float, Vector3)> { (-0.7f, 0, s_steel), (-0.7f, 0.045f, s_steel), (-0.68f, 0.062f, s_steel), (-0.62f, 0.062f, s_steel), (-0.6f, 0.04f, s_dark) };
+        var points = new List<(float, float, Vector3)> { (-0.86f, 0, s_steel), (-0.86f, 0.045f, s_steel), (-0.84f, 0.062f, s_steel), (-0.79f, 0.062f, s_steel), (-0.77f, 0.04f, s_dark) };
         // gives the grip soft rings, which the hands hold
         for (var i = 0; i < 9; i++)
         {
-            var along = -0.58f + (i * 0.058f);
+            var along = -0.75f + (i * 0.058f);
             points.AddRange([(along, 0.04f, s_orange), (along + 0.012f, 0.05f, s_orange), (along + 0.044f, 0.05f, s_dark)]);
         }
 
-        points.AddRange([(-0.05f, 0.036f, s_dark), (0.2f, 0.036f, s_dark), (0.21f, 0.07f, s_steel), (0.3f, 0.1f, s_steel), (0.7f, 0.1f, s_steel), (0.75f, 0.075f, s_steel), (0.76f, 0, s_steel)]);
+        points.AddRange([(-0.22f, 0.036f, s_dark), (0.2f, 0.036f, s_dark), (0.21f, 0.07f, s_steel), (0.3f, 0.1f, s_steel), (0.7f, 0.1f, s_steel), (0.75f, 0.075f, s_steel), (0.76f, 0, s_steel)]);
         return [.. points];
     }
 

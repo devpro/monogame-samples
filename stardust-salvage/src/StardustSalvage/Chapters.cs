@@ -91,6 +91,12 @@ public static partial class Chapters
             _ => CreateFoundry()
         };
         Scenery.Fill(zone, chapter);
+        foreach (var stall in zone.Stalls)
+        {
+            // is as high as the roof, so that nobody walks through the counter or stands on it
+            zone.AddBlock(stall + new Vector3(0, 3.16f, 0), new(2.6f, 3.2f, 1.2f), Stuff.Hidden, Color.White);
+        }
+
         zone.Update(0, []);
         return zone;
     }

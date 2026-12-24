@@ -38,6 +38,7 @@ public sealed class HeroBody : IDisposable
     private float _landing;
     private float _wings;
     private Matrix[]? _lastBlow;
+    private float _heldTime;
     private (Vector3 Handle, Vector3 Face) _lastHold;
     private (Matrix[] Nodes, Vector3 Handle, Vector3 Face)? _before;
     private float _lastAge;
@@ -146,6 +147,7 @@ public sealed class HeroBody : IDisposable
 
     public void Update(Hero hero, bool isDown, bool isArmed, bool isRaised, float elapsed)
     {
+        _heldTime = hero.IsSlamming && hero.StrikeAge >= hero.Blow.Hold ? _heldTime + elapsed : 0;
         _aim = MathHelper.Lerp(_aim, isRaised && hero.StrikeLeft <= 0 && !isDown ? 1 : 0, 1 - MathF.Exp(-16 * elapsed));
         _wings = MathHelper.Lerp(_wings, hero.IsGliding ? 1 : 0, 1 - MathF.Exp(-14 * elapsed));
         _airTime = hero.IsGrounded ? 0 : hero.HasJumped || hero.HasSprung ? 0 : _airTime + elapsed;
@@ -337,7 +339,7 @@ public sealed class HeroBody : IDisposable
         const float trailStep = 0.007f;
         var age = hero.StrikeAge;
         // is measured in the units of the model, which is not as large as the hero
-        var reach = 0.3f / _rig.Scale;
+        var reach = BlowPose.HandReach / _rig.Scale;
         var (nodes, handle, face) = _blows.Get(hero.Blow, age, reach);
         if (age < _lastAge && _lastBlow is not null)
         {
@@ -358,7 +360,8 @@ public sealed class HeroBody : IDisposable
         Trail.Clear();
         for (var i = 0; i < 14 && age - (i * trailStep) > 0; i++)
         {
-            var (old, oldHandle, _) = _blows.Get(hero.Blow, age - (i * trailStep), reach);
+            // stands still behind a hero who waits for the ground, because the hammer does not turn there
+            var (old, oldHandle, _) = _blows.Get(hero.Blow, MathF.Max(0, age - MathF.Max(0, (i * trailStep) - _heldTime)), reach);
             Trail.Add((GetPlace(old[_hand] * world), Vector3.Normalize(Vector3.TransformNormal(oldHandle, world))));
         }
 
