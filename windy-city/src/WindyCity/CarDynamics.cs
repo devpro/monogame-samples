@@ -81,6 +81,7 @@ public sealed partial class Car
         var isSport = Handling == Handling.Sport;
         var (throttle, brake) = (MathHelper.Clamp(pedals.Throttle, 0, 1), MathHelper.Clamp(pedals.Brake, 0, 1));
         var isReverse = IsReversing(throttle, brake, elapsed) && !pedals.IsHandBraking;
+        (throttle, brake) = StopRollingBack(throttle, brake);
         IsBraking = brake > 0 && !isReverse;
         // moves the pedals at the pace of a foot, because a key is only up or down
         _throttle = MoveTo(_throttle, throttle, (throttle > _throttle ? 5 : 12) * elapsed);
@@ -103,7 +104,8 @@ public sealed partial class Car
         (frontGrip, rearGrip) = (frontGrip * bite, rearGrip * bite);
 
         var engine = isReverse
-            ? Speed > -ReverseSpeed ? -brake * weight * 0.3f : 0
+            // stays under the grip of the driven wheels, because the back is light in reverse, or the wheels would only spin
+            ? -brake * MathF.Min(GetReverseForce(weight), Setup.Drive switch { Drive.Front => frontGrip, Drive.Rear => rearGrip, _ => frontGrip + rearGrip } * 0.92f)
             : (MathF.Pow(_throttle, 1.3f) * GetEngineForce(_throttle)) - ((1 - _throttle) * EngineDrag * weight * MathHelper.Clamp(Speed / 4, -1, 1));
         if (isSport)
         {

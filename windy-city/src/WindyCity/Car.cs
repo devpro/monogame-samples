@@ -26,7 +26,7 @@ public sealed partial class Car(CarSpec setup, Vector2 position, float heading)
     private const float WeightHeight = 0.5f;
     private const float RollingDrag = 0.014f;
     private const float EngineDrag = 0.065f;
-    private const float ReverseSpeed = 9;
+    private const float ReverseSpeed = 14;
     private const float ShiftTime = 0.16f;
     private const float SlideShiftTime = 0.5f;
     private const float LargestAngle = 0.6f;
@@ -218,7 +218,15 @@ public sealed partial class Car(CarSpec setup, Vector2 position, float heading)
     {
         // stands for a moment first, or a hard stop would end in a jump back
         _standingTime = brake > throttle && Speed < 0.4f ? _standingTime + elapsed : 0;
-        return _standingTime > 0.3f || (_standingTime > 0 && Speed < -0.4f);
+        return _standingTime > 0.15f || (_standingTime > 0 && Speed < -0.4f);
+    }
+
+    /// <summary>
+    /// Brakes with the throttle while the car rolls back, because the engine alone takes too long to turn it around.
+    /// </summary>
+    private (float Throttle, float Brake) StopRollingBack(float throttle, float brake)
+    {
+        return throttle > brake && Speed < -1 ? (0, throttle) : (throttle, brake);
     }
 
     private void Step(Pedals pedals, float elapsed)
@@ -230,6 +238,7 @@ public sealed partial class Car(CarSpec setup, Vector2 position, float heading)
         var (throttle, brake) = (MathHelper.Clamp(pedals.Throttle, 0, 1), MathHelper.Clamp(pedals.Brake, 0, 1));
         // goes back with the brake, once the car stands
         var isReverse = IsReversing(throttle, brake, elapsed);
+        (throttle, brake) = StopRollingBack(throttle, brake);
         IsBraking = brake > 0 && !isReverse;
         Shift(throttle, elapsed, MathF.Abs(Speed));
         (FrontSpin, RearSpin, FrontSlide) = (Speed, pedals.IsHandBraking ? 0 : Speed, 0);
@@ -266,7 +275,7 @@ public sealed partial class Car(CarSpec setup, Vector2 position, float heading)
         var frontAngle = MathF.Atan2(_side + (frontArm * TurnRate), pace) - (WheelAngle * MathF.Sign(Speed == 0 ? 1 : Speed));
         var rearAngle = MathF.Atan2(_side - (rearArm * TurnRate), pace);
 
-        var push = isReverse ? (Speed > -ReverseSpeed ? -brake * weight * 0.3f : 0) : throttle * GetEngineForce(throttle);
+        var push = isReverse ? -brake * GetReverseForce(weight) : throttle * GetEngineForce(throttle);
         var frontShare = Setup.Drive switch { Drive.Front => 1, Drive.Rear => 0, _ => 0.4f };
         var stop = IsBraking ? -brake * Setup.BrakeForce * 1.3f * weight * MathF.Sign(Speed) : 0;
         var frontPush = Limit((push * frontShare) + (stop * FrontBrakes), frontGrip, frontAngle);
@@ -417,6 +426,14 @@ public sealed partial class Car(CarSpec setup, Vector2 position, float heading)
         var blend = share * (1 - MathF.Exp(-25 * elapsed));
         TurnRate = MathHelper.Lerp(TurnRate, turn, blend);
         _side = MathHelper.Lerp(_side, turn * CarSpec.Wheelbase * Setup.FrontShare, blend);
+    }
+
+    /// <summary>
+    /// Gets the push of the reverse gear. It is strong at first, to get away from a wall, and ends at the top speed.
+    /// </summary>
+    private float GetReverseForce(float weight)
+    {
+        return weight * 0.7f * MathHelper.Clamp((ReverseSpeed + Speed) / (ReverseSpeed * 0.6f), 0, 1);
     }
 
     private float GetEngineForce(float throttle)

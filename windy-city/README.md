@@ -12,8 +12,10 @@ The Loop          | 5.2 km | Michigan Avenue, the river, the Willis Tower, under
 Magnificent Mile  | 2.5 km | South over the DuSable Bridge, along the river, and back over the bridge of LaSalle Street
 Lakefront         | 4.0 km | Lake Shore Drive beside the lake, and the long straight of Michigan Avenue: wide and very fast
 Skyscraper Sprint | 2.1 km | State Street, Randolph Street and LaSalle Street: short, with tight corners between the towers
+City Zigzag       | 2.7 km | Sixteen corners between LaSalle Street and Michigan Avenue, one at almost every block
+Loop Labyrinth    | 4.8 km | Twenty corners up and down the streets of the Loop, and a chicane on Michigan Avenue
 
-The menu shows the map of each circuit.
+The menu shows the map of each circuit, and starts with the Loop Labyrinth.
 A checkered flag marks the start, and the dots after it go the way of the race.
 
 ## Ways to play
@@ -34,6 +36,8 @@ The menu offers three ways to drive, also during a pause:
 In Sport and Real, a short pull of the hand brake in a corner starts a slide.
 Power holds it in the Exterminator, which drives its rear wheels, and steering against it ends it.
 The rivals always drive in Easy.
+
+While the car rolls back, the throttle brakes it first, and then drives ahead.
 
 ## Life in the city
 

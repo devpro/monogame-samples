@@ -63,7 +63,7 @@ public sealed class WindyCityGame : SampleGame
     private CityMap _map = null!;
 
     // are the track of the menu, and the one for which the city stands
-    private int _track;
+    private int _track = Track.All.Count - 1;
     private int _built;
     private Task<(Circuit[] Circuits, CityBuilder City)>? _building;
     private float _progress;
@@ -102,7 +102,8 @@ public sealed class WindyCityGame : SampleGame
         : base("Windy City", options)
     {
         _isScripted = options.IsScripted;
-        _circuits = CreateCircuits(0);
+        _built = _track;
+        _circuits = CreateCircuits(_track);
         _circuit = _circuits[0];
         _car = new Car(CarSpec.All[0], Vector2.Zero, 0) { Handling = _handling };
         var driving = new MenuItem("Driving", GetValue: () => $"{_handling}", Change: ChangeHandling);

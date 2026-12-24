@@ -38,4 +38,30 @@ public class ReverseTest
 
         car.Speed.Should().BeGreaterThan(3, "the throttle drives ahead again");
     }
+
+    [Theory]
+    [InlineData(0, Handling.Sport)]
+    [InlineData(0, Handling.Real)]
+    [InlineData(0, Handling.Easy)]
+    [InlineData(1, Handling.Sport)]
+    [InlineData(1, Handling.Real)]
+    [InlineData(1, Handling.Easy)]
+    public void Brake_DrivesBackQuickly_FromTheStart(int model, Handling handling)
+    {
+        var car = new Car(CarSpec.All[model], Vector2.Zero, 0) { Handling = handling };
+        for (var i = 0; i < 60; i++)
+        {
+            car.Update(new Pedals(0, 1, 0), 1 / 60f);
+        }
+
+        (car.Speed * 3.6f).Should().BeInRange(-25, -13, "a car that stands before a wall must get away");
+        for (var i = 0; i < 240; i++)
+        {
+            car.Update(new Pedals(0, 1, 0.5f), 1 / 60f);
+        }
+
+        (car.Speed * 3.6f).Should().BeInRange(-55, -35);
+        // follows its wheels, and does not spin around
+        MathF.Abs(car.TurnRate).Should().BeInRange(0.05f, 1.6f);
+    }
 }

@@ -75,6 +75,28 @@ public sealed class TrackTest
         Enumerable.Range(0, circuit.Count).Should().OnlyContain(i => MathF.Abs(circuit.GetSide(circuit.GetLine(i), i)) < circuit.GetHalfWidth(i) - 1);
     }
 
+    [Theory]
+    [InlineData("City Zigzag", 16)]
+    [InlineData("Loop Labyrinth", 20)]
+    public void Track_TurnsAsOftenAsItsHintSays(string name, int corners)
+    {
+        var bends = Track.All.Single(track => track.Name == name).Bends;
+        var turns = bends.Select((bend, i) =>
+        {
+            var (before, after) = (bend.Place - bends[(i + bends.Count - 1) % bends.Count].Place, bends[(i + 1) % bends.Count].Place - bend.Place);
+            return MathF.Abs(MathHelper.WrapAngle(Car.GetHeading(after) - Car.GetHeading(before)));
+        });
+        turns.Count(turn => turn > 1.2f).Should().Be(corners);
+    }
+
+    [Fact]
+    public void Chicane_MakesTheDriversBrake()
+    {
+        var circuit = s_circuits.Select(circuits => circuits[0]).Last();
+        var slowest = Enumerable.Range(0, circuit.Count).Where(i => circuit.GetCenter(i).X > 205 && circuit.GetCenter(i).Y is > -520 and < -400).Min(circuit.GetSpeed);
+        (slowest * 3.6f).Should().BeInRange(60, 125);
+    }
+
     [Fact]
     public void Tracks_HaveTheirOwnStart()
     {
