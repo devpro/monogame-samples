@@ -106,7 +106,7 @@ public sealed class SandShark : Boss
     private float _turn = 1;
 
     public SandShark(Vector3 arena)
-        : base("Old Sawtooth", 3000)
+        : base("Old Sawtooth", 4200)
     {
         _arena = arena;
         Position = arena + new Vector3(0, 0, -16);
