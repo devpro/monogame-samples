@@ -34,6 +34,7 @@ public sealed class Cast : IDisposable
     private readonly Rig _beetle;
     private readonly Rig _bee;
     private readonly Rig _brute;
+    private readonly byte[] _bruteSkin;
     private readonly Rig _shark;
     private readonly Rig _saucer;
     private readonly Rig _titan;
@@ -112,6 +113,9 @@ public sealed class Cast : IDisposable
         _helpers = [.. rigs[29..].Select(rig => new Creature(rig))];
         _animals = rigs[19..25];
         _hero = new HeroBody(device, _robot, rigs[25].Model, Path.Combine(folder, "godot", "textures"));
+        _bruteSkin = File.ReadAllBytes(Path.Combine(folder, "godot", "textures", "red_robot_albedo.png"));
+        // reads the skin now, because a large picture takes longer than a frame
+        _renderer.GetTexture(_bruteSkin);
         _friend = new Animator(_dot.Model, "Idle");
         _neck = _titan.Model.FindNode("Neck");
         _wreck.Prepare([_grunt.Model, _beetle.Model, _bee.Model, _brute.Model, _shark.Model, _saucer.Model, _titan.Model]);
@@ -344,8 +348,9 @@ public sealed class Cast : IDisposable
             * Matrix.CreateRotationY(foe.Heading + (dance * 0.7f)) * Matrix.CreateTranslation(GetFoot(foe) + new Vector3(0, MathF.Abs(dance) * 0.35f, 0));
         var rig = GetRig(foe.Kind);
         _renderer.Paint = GetPaint(foe.Kind);
+        _renderer.Replacement = GetCover(foe.Kind);
         _renderer.Draw(rig.Model, animator.Matrices, rig.GetWorld(world), s_glass);
-        _renderer.Paint = null;
+        (_renderer.Paint, _renderer.Replacement) = (null, null);
         if (foe.Kind == FoeKind.Grunt)
         {
             var forward = foe.GetForward();
@@ -360,11 +365,18 @@ public sealed class Cast : IDisposable
         return foe.Position + new Vector3(0, foe.Kind == FoeKind.Drone ? foe.Spec.Middle : 0, 0);
     }
 
+    // gives the large robot its skin, which is not inside its model
+    private Texture2D? GetCover(FoeKind kind)
+    {
+        return kind == FoeKind.Brute ? _renderer.GetTexture(_bruteSkin) : null;
+    }
+
     private static Func<ModelPart, Vector3>? GetPaint(FoeKind kind)
     {
         return kind switch
         {
-            FoeKind.Brute => part => part.Color.X < 0.1f ? new Vector3(0.12f, 0.1f, 0.14f) : new Vector3(0.58f, 0.25f, 0.23f),
+            // makes the skin lighter, because it is made for a light that shines on the metal
+            FoeKind.Brute => part => part.Color.X < 0.1f ? new Vector3(0.12f) : new Vector3(1.5f),
             // gives the soldiers of the magnate a dress that is not the color of a friend
             FoeKind.Grunt => part => part.Emissive != Vector3.Zero ? part.Color : new Vector3(0.86f, 0.56f, 0.52f),
             _ => null
@@ -391,7 +403,7 @@ public sealed class Cast : IDisposable
             var rig = GetRig(foe.Kind);
             var world = rig.GetWorld(Matrix.CreateRotationY(foe.Heading) * Matrix.CreateTranslation(GetFoot(foe)));
             _wreck.Break(rig.Model, _animators.GetValue(foe, _ => CreateAnimator(foe)).Matrices, world, GetPaint(foe.Kind), GetPush(mission, foe), foe.Kind == FoeKind.Brute
-                ? 4.6f : 4, s_glass);
+                ? 4.6f : 4, s_glass, GetCover(foe.Kind));
         }
 
         foreach (var barrel in mission.Barrels.Where(barrel => !barrel.IsAlive && _broken.Add(barrel)))

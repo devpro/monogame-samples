@@ -88,7 +88,9 @@ public sealed class SandShark : Boss
 {
     private const float PillarSize = 3;
     private const float PillarRest = 16;
-    private const float PillarHelp = 8;
+    private const float PillarHeight = 4.5f;
+    // points the nose at the hero quickly, because a wide curve passes beside the pillar where the hero hides
+    private const float RushTurn = 4;
     private const float LeapTime = 1.15f;
     private const float Ring = 25;
     private const float LastReach = 46;
@@ -100,6 +102,7 @@ public sealed class SandShark : Boss
     private Vector3 _from;
     private Vector3 _to;
     private bool _hasBitten;
+    private bool _isAimed;
     private float _turn = 1;
 
     public SandShark(Vector3 arena)
@@ -178,13 +181,17 @@ public sealed class SandShark : Boss
                 Swim(mission, _arena + new Vector3(MathF.Sin(angle) * 21, 0, MathF.Cos(angle) * 21), 14, 3, elapsed);
                 if (_left <= 0)
                 {
-                    Change(mission, Mode.Rush, 3.4f);
+                    _isAimed = false;
+                    Change(mission, Mode.Rush, 3.8f);
                     mission.Tell(EventKind.Roar, Position);
                 }
 
                 break;
             case Mode.Rush:
-                Swim(mission, hero, Left < 0.5f ? 17 : 15, 1.5f, elapsed);
+                // turns almost in place before the charge, which also warns the player
+                var way = Vector3.Normalize((hero - Position) with { Y = 0 } + new Vector3(0, 0, 0.001f));
+                _isAimed |= Vector3.Dot(GetForward(), way) > 0.98f;
+                Swim(mission, hero, !_isAimed ? 2 : Left < 0.5f ? 17 : 15, RushTurn, elapsed);
                 if (HitPillar(mission))
                 {
                     break;
@@ -246,9 +253,10 @@ public sealed class SandShark : Boss
         var nose = Position + (GetForward() * 1.6f);
         foreach (var pillar in _pillars)
         {
-            // swims under a pillar that the hero does not use, so that the stun is always the work of the player
-            if (pillar.IsUp && GetFlatDistance(pillar.Place, nose) < (PillarSize / 2) + 0.9f && GetFlatDistance(pillar.Place, mission.Hero.Position) < PillarHelp)
+            if (pillar.IsUp && GetFlatDistance(pillar.Place, nose) < (PillarSize / 2) + 0.9f && Position.Y < pillar.Place.Y + PillarHeight)
             {
+                // falls to the foot of the pillar when a jump ends there
+                Position = Position with { Y = mission.Zone.GetGround(Position.X, Position.Z) };
                 pillar.DownLeft = PillarRest;
                 Change(mission, Mode.Stunned, 5.5f);
                 mission.Tell(EventKind.Crash, pillar.Place + Vector3.Up);
@@ -290,7 +298,7 @@ public sealed class SandShark : Boss
             mission.HurtHero(16, Position);
         }
 
-        if (_left > 0)
+        if (HitPillar(mission) || _left > 0)
         {
             return;
         }
@@ -315,7 +323,7 @@ public sealed class SandShark : Boss
 
         public bool IsUp => DownLeft <= 0;
 
-        public BoundingBox Box { get; } = new(place - new Vector3(PillarSize / 2, 1, PillarSize / 2), place + new Vector3(PillarSize / 2, 4.5f, PillarSize / 2));
+        public BoundingBox Box { get; } = new(place - new Vector3(PillarSize / 2, 1, PillarSize / 2), place + new Vector3(PillarSize / 2, PillarHeight, PillarSize / 2));
     }
 }
 

@@ -161,9 +161,6 @@ public sealed class SalvageHud(Canvas hud, GraphicsDevice device) : IDisposable
 
     public const int MapRow = 42;
 
-    // fills the panel with the three rows of the longest talk
-    private const int TalkSize = 5;
-
     /// <summary>
     /// Gets the place of the first row of the map.
     /// </summary>
@@ -319,20 +316,20 @@ public sealed class SalvageHud(Canvas hud, GraphicsDevice device) : IDisposable
         if (hasFace)
         {
             var color = line.Speaker switch { Speaker.Tock => Gold, Speaker.Dot => new Color(126, 170, 226), Speaker.Friend => Teal, _ => new Color(150, 190, 110) };
-            hud.Text(line.Speaker == Speaker.Friend ? friend : Story.GetName(line.Speaker), left, height - 214, color, 4);
+            hud.Text(line.Speaker == Speaker.Friend ? friend : Story.GetName(line.Speaker), left, height - 212, color, 3);
         }
 
         var y = height - (hasFace ? 174 : 196);
         var rest = letters;
-        foreach (var row in hud.Wrap(line.Text, hasFace ? 725 : 880, TalkSize))
+        foreach (var row in hud.Wrap(line.Text, hasFace ? 725 : 880, Canvas.Reading))
         {
-            hud.Text(row[..Math.Clamp(rest, 0, row.Length)], left, y, Text, TalkSize);
+            hud.Text(row[..Math.Clamp(rest, 0, row.Length)], left, y, Text, Canvas.Reading);
             rest -= row.Length;
-            y += 42;
+            y += 38;
         }
 
         var hint = $"{Name(input, "A", "Space")}: next    {Name(input, "Start", "Enter")}: skip";
-        hud.Text(hint, x + 940 - hud.Measure(hint, 3), height - 44, Soft, 3);
+        hud.Text(hint, x + 940 - hud.Measure(hint, 2), height - 42, Soft);
     }
 
     /// <summary>

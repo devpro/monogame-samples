@@ -16,6 +16,12 @@ public sealed class Canvas : IDisposable
     private readonly GraphicsDevice _device;
     private readonly SpriteBatch _batch;
     private readonly Texture2D _pixel;
+    /// <summary>
+    /// Is the size of a text to read, which is large but thin.
+    /// </summary>
+    public const int Reading = 1;
+
+    private readonly FontSystem _thin = new();
     private readonly FontSystem _plain = new();
     private readonly FontSystem _bold = new();
 
@@ -25,6 +31,7 @@ public sealed class Canvas : IDisposable
         _batch = new SpriteBatch(device);
         _pixel = new Texture2D(device, 1, 1);
         _pixel.SetData([Color.White]);
+        _thin.AddFont(File.ReadAllBytes(Path.Combine(folder, "Kanit-Regular.ttf")));
         _plain.AddFont(File.ReadAllBytes(Path.Combine(folder, "Kanit-Medium.ttf")));
         _bold.AddFont(File.ReadAllBytes(Path.Combine(folder, "Kanit-SemiBold.ttf")));
     }
@@ -131,6 +138,7 @@ public sealed class Canvas : IDisposable
     {
         _batch.Dispose();
         _pixel.Dispose();
+        _thin.Dispose();
         _plain.Dispose();
         _bold.Dispose();
     }
@@ -142,7 +150,7 @@ public sealed class Canvas : IDisposable
 
     private SpriteFontBase GetFont(int size)
     {
-        var height = size switch { <= 2 => 21, 3 => 27, 4 => 37, 5 => 46, _ => size * 9.6f };
-        return (size < 3 ? _plain : _bold).GetFont(MathF.Round(height * Scale));
+        var height = size switch { Reading => 35, <= 2 => 21, 3 => 27, 4 => 37, 5 => 46, _ => size * 9.6f };
+        return (size == Reading ? _thin : size < 3 ? _plain : _bold).GetFont(MathF.Round(height * Scale));
     }
 }

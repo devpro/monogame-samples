@@ -44,7 +44,7 @@ public sealed class Wreck(GraphicsDevice device, Func<byte[]?, Texture2D> getTex
     /// <summary>
     /// Replaces a body by its pieces, in the pose that it has now.
     /// </summary>
-    public void Break(GltfModel model, Matrix[] nodes, Matrix world, Func<ModelPart, Vector3>? paint, Vector3 push, float speed, IReadOnlySet<string>? hidden = null)
+    public void Break(GltfModel model, Matrix[] nodes, Matrix world, Func<ModelPart, Vector3>? paint, Vector3 push, float speed, IReadOnlySet<string>? hidden = null, Texture2D? cover = null)
     {
         var cuts = _cuts.GetOrAdd(model, Cut);
         var batches = new List<(int Piece, ModelPart Part, List<VertexPositionNormalTexture> Vertices)>();
@@ -76,7 +76,7 @@ public sealed class Wreck(GraphicsDevice device, Func<byte[]?, Texture2D> getTex
         var middle = batches.SelectMany(batch => batch.Vertices).Aggregate(Vector3.Zero, (sum, vertex) => sum + vertex.Position) / batches.Sum(batch => batch.Vertices.Count);
         foreach (var group in batches.GroupBy(batch => batch.Piece))
         {
-            _pieces.Add(CreatePiece([.. group.Select(batch => (batch.Part, batch.Vertices.ToArray()))], paint, middle, push, speed));
+            _pieces.Add(CreatePiece([.. group.Select(batch => (batch.Part, batch.Vertices.ToArray()))], paint, middle, push, speed, cover));
         }
     }
 
@@ -217,7 +217,7 @@ public sealed class Wreck(GraphicsDevice device, Func<byte[]?, Texture2D> getTex
         return groups;
     }
 
-    private Piece CreatePiece(List<(ModelPart Part, VertexPositionNormalTexture[] Vertices)> skins, Func<ModelPart, Vector3>? paint, Vector3 middle, Vector3 push, float speed)
+    private Piece CreatePiece(List<(ModelPart Part, VertexPositionNormalTexture[] Vertices)> skins, Func<ModelPart, Vector3>? paint, Vector3 middle, Vector3 push, float speed, Texture2D? cover)
     {
         var (min, max) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
         foreach (var vertex in skins.SelectMany(skin => skin.Vertices))
@@ -232,7 +232,7 @@ public sealed class Wreck(GraphicsDevice device, Func<byte[]?, Texture2D> getTex
             buffer.SetData(skin.Vertices.Select(vertex => vertex with { Position = vertex.Position - center }).ToArray());
             // turns the lights of the body off
             var color = skin.Part.Emissive == Vector3.Zero ? paint?.Invoke(skin.Part) ?? skin.Part.Color : skin.Part.Emissive * 0.25f;
-            return (buffer, getTexture(skin.Part.Image), color);
+            return (buffer, cover ?? getTexture(skin.Part.Image), color);
         }).ToList();
         var away = center - middle;
         away = away.LengthSquared() < 0.0001f ? Vector3.Up : Vector3.Normalize(away);

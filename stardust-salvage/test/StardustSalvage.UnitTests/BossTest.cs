@@ -66,6 +66,38 @@ public class BossTest
         shark.Pillars.Should().Contain(other => !other.IsUp);
     }
 
+    [Theory]
+    [InlineData(2.5f)]
+    [InlineData(4)]
+    [InlineData(6)]
+    [InlineData(10)]
+    public void Shark_IsStunned_EachTimeTheHeroHides(float away)
+    {
+        var mission = CreateMission(1, 3);
+        var shark = (SandShark)mission.Boss!;
+        var (before, spot, charges, stuns) = (shark.State, mission.Hero.Position, 0, 0);
+        for (var i = 0; i < 60 * 200; i++)
+        {
+            if (shark.State == SandShark.Mode.Rush && before != SandShark.Mode.Rush)
+            {
+                // waits behind the pillar that is between the shark and the middle, also after the pillars came back
+                var pillar = shark.Pillars.Where(pillar => pillar.IsUp).MinBy(pillar => Vector3.Distance(pillar.Place, shark.Position))!;
+                spot = pillar.Place + (Vector3.Normalize((pillar.Place - shark.Position) with { Y = 0 }) * away);
+                charges++;
+            }
+
+            stuns += shark.State == SandShark.Mode.Stunned && before != SandShark.Mode.Stunned ? 1 : 0;
+            before = shark.State;
+            mission.Hero.Place(spot with { Y = mission.Zone.GetGround(spot.X, spot.Z) }, 0);
+            mission.Heal();
+            mission.Update(default, Elapsed);
+        }
+
+        TestContext.Current.TestOutputHelper?.WriteLine($"pillars at {away}: {stuns} of {charges}");
+        charges.Should().BeGreaterThan(8);
+        stuns.Should().BeGreaterThan(charges * 3 / 4);
+    }
+
     [Fact]
     public void Saucer_Falls_WhenItsPylonsAreBroken()
     {
