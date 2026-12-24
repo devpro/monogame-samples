@@ -6,6 +6,11 @@ namespace WindyCity.UnitTests;
 
 public class DynamicsTest
 {
+    private static readonly Circuit s_first = new(Track.All[0].Bends, CarSpec.All[0]);
+
+    public static IEnumerable<TheoryDataRow<int, Handling>> EveryCar =>
+        from model in Enumerable.Range(0, CarSpec.All.Length) from handling in Enum.GetValues<Handling>() select new TheoryDataRow<int, Handling>(model, handling);
+
     [Fact]
     public void Tyre_SharesItsGrip_BetweenBrakingAndTurning()
     {
@@ -45,12 +50,7 @@ public class DynamicsTest
     }
 
     [Theory]
-    [InlineData(0, Handling.Easy)]
-    [InlineData(1, Handling.Easy)]
-    [InlineData(0, Handling.Sport)]
-    [InlineData(1, Handling.Sport)]
-    [InlineData(0, Handling.Real)]
-    [InlineData(1, Handling.Real)]
+    [MemberData(nameof(EveryCar))]
     public void Brakes_KeepTheCarStraight_WithAnUnsteadyThumb(int model, Handling handling)
     {
         // holds the stick a little aside, corrects for a moment, and moves from side to side
@@ -156,13 +156,10 @@ public class DynamicsTest
     }
 
     [Theory]
-    [InlineData(0, Handling.Sport)]
-    [InlineData(0, Handling.Real)]
-    [InlineData(1, Handling.Sport)]
-    [InlineData(1, Handling.Real)]
+    [MemberData(nameof(EveryCar))]
     public void Driver_FinishesALap_WithRealTyres(int model, Handling handling)
     {
-        var circuit = new Circuit(Track.All[0].Bends, CarSpec.All[model]);
+        var circuit = new Circuit(s_first, CarSpec.All[model]);
         var car = new Car(CarSpec.All[model], circuit.GetCenter(-10), Car.GetHeading(circuit.GetForward(-10))) { Handling = handling };
         var (progress, hardest) = (-10f, 0f);
         var clock = new LapClock(circuit.Count, progress);
@@ -174,7 +171,8 @@ public class DynamicsTest
             (hardest, car.LastHit) = (MathF.Max(hardest, car.LastHit), 0);
         }
 
-        clock.Last.Should().BeInRange(80, 150);
+        // gives the taxi and the small Lasley more time, because they are slow
+        clock.Last.Should().BeInRange(80, CarSpec.All[model].IsFast ? 150 : 175);
         hardest.Should().BeLessThan(6);
     }
 

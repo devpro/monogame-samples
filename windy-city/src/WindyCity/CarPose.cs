@@ -47,6 +47,11 @@ public sealed class CarPose
 
     public float WheelAngle { get; private set; }
 
+    /// <summary>
+    /// Gets or sets the radius of the wheels of the model, because a small wheel turns more often.
+    /// </summary>
+    public float WheelRadius { get; set; } = CarSpec.WheelRadius;
+
     public bool IsBraking { get; private set; }
 
     /// <summary>
@@ -56,7 +61,7 @@ public sealed class CarPose
     {
         (_stand, _body, _bodySpeed) = (Vector3.Zero, Vector3.Zero, Vector3.Zero);
         (Place, Forward) = (MeshBuilder.At(position), MeshBuilder.At(Car.GetForward(heading)));
-        FrontRoll = RearRoll = MathHelper.WrapAngle(FrontRoll + (speed * elapsed / CarSpec.WheelRadius));
+        FrontRoll = RearRoll = MathHelper.WrapAngle(FrontRoll + (speed * elapsed / WheelRadius));
         (IsBraking, WheelAngle) = (isBraking, wheelAngle);
         World = Body = Matrix.CreateRotationY(MathHelper.PiOver2 + heading) * Matrix.CreateTranslation(Place);
     }
@@ -76,8 +81,8 @@ public sealed class CarPose
         }
 
         (Place, Forward) = (MeshBuilder.At(car.Position, _stand.X), MeshBuilder.At(car.Forward));
-        FrontRoll = MathHelper.WrapAngle(FrontRoll + (car.FrontSpin * elapsed / CarSpec.WheelRadius));
-        RearRoll = MathHelper.WrapAngle(RearRoll + (car.RearSpin * elapsed / CarSpec.WheelRadius));
+        FrontRoll = MathHelper.WrapAngle(FrontRoll + (car.FrontSpin * elapsed / WheelRadius));
+        RearRoll = MathHelper.WrapAngle(RearRoll + (car.RearSpin * elapsed / WheelRadius));
         (IsBraking, WheelAngle) = (car.IsBraking, car.WheelAngle);
         // turns the model, which looks to +X, to the -Z of the game
         World = GetWorld(_stand);

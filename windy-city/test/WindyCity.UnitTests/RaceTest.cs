@@ -8,7 +8,10 @@ public class RaceTest
 {
     private const float Step = 1 / 60f;
 
-    private static readonly Circuit[] s_circuits = [.. CarSpec.All.Select(spec => new Circuit(Track.All[0].Bends, spec))];
+    // are the cars that the game gives to the rivals
+    private static readonly CarSpec[] s_fast = [.. CarSpec.All.Where(spec => spec.IsFast)];
+
+    private static readonly Circuit[] s_circuits = CreateCircuits();
 
     [Fact]
     public void Update_HoldsTheCars_UntilTheCountdownEnds()
@@ -25,12 +28,14 @@ public class RaceTest
     }
 
     [Theory]
-    [InlineData(0.84f)]
-    [InlineData(0.92f)]
-    [InlineData(0.98f)]
-    public void Rivals_FinishTheRace_WithoutStanding(float pace)
+    [InlineData(0.84f, 0)]
+    [InlineData(0.92f, 0)]
+    [InlineData(0.98f, 0)]
+    [InlineData(0.92f, 2)]
+    [InlineData(0.98f, 3)]
+    public void Rivals_FinishTheRace_WithoutStanding(float pace, int first)
     {
-        var race = CreateRace(pace);
+        var race = CreateRace(pace, first);
         var player = race.Player;
         var slowest = float.MaxValue;
         for (var time = 0f; time < 300 && race.Racers.Any(racer => racer.FinishTime is null); time += Step)
@@ -93,10 +98,24 @@ public class RaceTest
         one.LastHit.Should().BeGreaterThan(5);
     }
 
-    private static Race CreateRace(float pace)
+    private static Circuit[] CreateCircuits()
+    {
+        var first = new Circuit(Track.All[0].Bends, s_fast[0]);
+        return [first, .. s_fast.Skip(1).Select(spec => new Circuit(first, spec))];
+    }
+
+    /// <param name="first">The car of the player, when the cars differ. The rivals take the next ones.</param>
+    private static Race CreateRace(float pace, int first = 0)
     {
         return new Race(
-            [.. Enumerable.Range(0, 4).Select(i => new Racer($"{i}", new Car(CarSpec.All[i % 2], default, 0), s_circuits[i % 2], i == 0 ? 0 : pace - ((i - 1) * 0.015f)))], 1);
+            [
+                .. Enumerable.Range(0, 4).Select(i =>
+                {
+                    var model = first == 0 ? i % 2 : (first + i) % s_fast.Length;
+                    return new Racer($"{i}", new Car(s_fast[model], default, 0), s_circuits[model], i == 0 ? 0 : pace - ((i - 1) * 0.015f));
+                })
+            ],
+            1);
     }
 
     private static void Run(Race race, Pedals pedals, float time)

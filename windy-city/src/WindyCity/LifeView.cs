@@ -119,7 +119,7 @@ public sealed class LifeView(GraphicsDevice device, string assets) : IDisposable
         {
             var (forward, half) = (vehicle.Pose.Forward, vehicle.Kind.HalfLength);
             var right = Vector3.Cross(forward, Vector3.Up);
-            var isBig = vehicle.Kind == VehicleKind.Bus || vehicle.Kind == VehicleKind.Van;
+            var isBig = vehicle.Kind.IsBig;
             if (weather.HasLights)
             {
                 // lies flat and soft on the road, so that a car that comes never dazzles

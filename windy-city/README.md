@@ -21,7 +21,7 @@ A checkered flag marks the start, and the dots after it go the way of the race.
 ## Ways to play
 
 - **Race**: four cars, from one to five laps, and three levels for the rivals.
-  The player chooses between two race cars, a police car and a slow taxi.
+  The player chooses between eight cars: race cars, a muscle car, a hot rod, a tiny Lasley, a police car and a slow taxi. The rivals take the fast ones.
 - **Time trial**: alone against the clock.
 - **Free drive**: the walls of the race are away, and the whole center is open. Thirteen sights wait there, and the panel always names the next one.
   The map also shows the start of each race: L, or X on the pad, begins the race there.
@@ -43,7 +43,7 @@ While the car rolls back, the throttle brakes it first, and then drives ahead.
 
 ## Life in the city
 
-Taxis, cars, vans, buses and the police drive on the real streets, in the real directions.
+Taxis, cars, vans, trucks, buses, ambulances and the police drive on the real streets, in the real directions.
 They stop at red lights, keep their distance and brake for the player.
 A hit pushes them away, and then they drive back into their lane.
 People walk on the pavements and always jump out of the way of a car, so nobody is ever hit.
@@ -93,6 +93,7 @@ File                                             | Role
 `Track.cs`                                       | Lists the races, with the bends of each lap
 `Circuit.cs`                                     | Holds the lap, its walls, and the fast line
 `Car.cs`, `CarSpec.cs`                           | Move the car from the forces of its tyres
+`Garage.cs`                                      | Reads the model of each car once
 `CarDynamics.cs`, `Tyre.cs`                      | Follow each axle and its grip, for Sport and Real
 `Weather.cs`, `Precipitation.cs`                 | Choose the light and the grip, and let rain and snow fall
 `TyreTraces.cs`                                  | Remembers the marks and the smoke of the tyres
@@ -139,11 +140,18 @@ The city is made from [OpenStreetMap](https://www.openstreetmap.org/copyright), 
 The cars and the [downtown buildings](https://sketchfab.com/3d-models/downtown-buildings-set-low-poly-model-7378e7fb9c914c39880d9913a6f4e1d6) are made by [Daniel Zhabotinsky](https://sketchfab.com/DanielZhabotinsky):
 [Exterminator '00](https://sketchfab.com/3d-models/exterminator-00-low-poly-model-857f048c4bbb40b4be4fb0b765a52116),
 [Kiri '94 Racemod](https://sketchfab.com/3d-models/kiri-94-racemod-low-poly-model-64d5d6f074a84717ac6d764f35c95285),
-[Canyon '75 Taxi](https://sketchfab.com/3d-models/canyon-75-taxi-low-poly-model-9e8f92a215784f3d8aaaaeab1bef54c4)
-and [Exterminator '00 Interceptor](https://sketchfab.com/3d-models/none-c7f7365a7ef64c839ba55e802ff37319).
+[Canyon '75 Taxi](https://sketchfab.com/3d-models/canyon-75-taxi-low-poly-model-9e8f92a215784f3d8aaaaeab1bef54c4),
+[Exterminator '00 Interceptor](https://sketchfab.com/3d-models/none-c7f7365a7ef64c839ba55e802ff37319),
+[Phoenix 455 '71](https://sketchfab.com/3d-models/phoenix-455-71-low-poly-model-955edc733c6d44fabc0ad7c246a15896),
+[Tiara GT '83 Tuned](https://sketchfab.com/3d-models/tiara-gt-83-tuned-low-poly-model-59a0eaaa2af144b2956957e7032d0221),
+[Coupe '33 Hot Rod #2](https://sketchfab.com/3d-models/coupe-33-hot-rod-2-low-poly-model-c880d700b7ec445ea9718e1b73f97e3e),
+[Lasley '67](https://sketchfab.com/3d-models/lasley-67-low-poly-model-1269720ec7b84c899eac77c1d325141e),
+[LCT 3000 '95](https://sketchfab.com/3d-models/lct-3000-95-low-poly-model-663a0953c038434a918cb85725c88ffa),
+[Shvan '92](https://sketchfab.com/3d-models/shvan-92-low-poly-model-09d718c9cf72401b8534d265a06a803f)
+and [Shvan '92 Ambulance](https://sketchfab.com/3d-models/shvan-92-ambulance-low-poly-model-2856dd3c61f940909dced9a5c0379484).
 Two more sets of [Chicago](https://sketchfab.com/3d-models/chicago-buildings-950b3d8a998c41ecb06e6ba85da3e1f6)
 [buildings](https://sketchfab.com/3d-models/realistic-chicago-buildings-c4a3993ef1e84e6d9d5a15c78da88aae) are made by [99.Miles](https://sketchfab.com/Mazen220).
-All these models are under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/). The game gives the two race cars another paint.
+All these models are under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/). The game gives another paint to the cars without a livery.
 The people are made by [Quaternius](https://quaternius.com), under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/):
 [Man](https://poly.pizza/m/HMnuH5geEG), [Man in Suit](https://poly.pizza/m/mQnGoME1ez), [Woman Casual](https://poly.pizza/m/jpKRgGDxhk),
 [Woman in Dress](https://poly.pizza/m/zMyPlQXBzq), [Woman](https://poly.pizza/m/AQsd9ngvKU) and [Woman in Tank Top](https://poly.pizza/m/XqzeZGB7iU).

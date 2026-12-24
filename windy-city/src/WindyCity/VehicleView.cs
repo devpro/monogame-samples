@@ -37,12 +37,14 @@ public sealed class VehicleView : IDisposable
     {
         _white = new Texture2D(device, 1, 1);
         _white.SetData([Color.White]);
-        foreach (var (kind, file) in new[]
-                 {
-                     (VehicleKind.Taxi, "canyon_75_taxi"), (VehicleKind.Coupe, "exterminator_00"), (VehicleKind.Sedan, "kiri_94_racemod"), (VehicleKind.Police, "exterminator_00_interceptor")
-                 })
+        foreach (var kind in VehicleKind.All)
         {
-            var model = GltfModel.Load(Path.Combine(folder, $"{file}_-_low_poly_model.glb"));
+            if (kind.File is not { } file)
+            {
+                continue;
+            }
+
+            var model = Garage.Load(folder, file);
             _views[kind] = new CarView(device, model);
             for (var paint = 0; paint < CountPaints(kind); paint++)
             {
@@ -63,6 +65,7 @@ public sealed class VehicleView : IDisposable
     public void DrawNear(Effect effect, Vehicle vehicle, bool hasLights)
     {
         vehicle.Pose.Paint = Paints[vehicle.Paint % Paints.Length];
+        vehicle.Pose.WheelRadius = _views[vehicle.Kind].WheelRadius;
         _views[vehicle.Kind].Draw(effect, vehicle.Pose, hasLights);
     }
 
@@ -108,6 +111,6 @@ public sealed class VehicleView : IDisposable
 
     private static int CountPaints(VehicleKind kind)
     {
-        return kind == VehicleKind.Van ? Coachwork.Vans.Length : kind == VehicleKind.Coupe || kind == VehicleKind.Sedan ? Paints.Length : 1;
+        return kind == VehicleKind.Van ? Coachwork.Vans.Length : kind.HasPaint ? Paints.Length : 1;
     }
 }

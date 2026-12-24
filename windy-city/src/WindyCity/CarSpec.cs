@@ -23,9 +23,10 @@ public enum Drive
 /// <param name="Gears">The number of gears.</param>
 /// <param name="Hint">What a player must know before the choice.</param>
 /// <param name="HasPaint">Tells if the player chooses the color. A taxi and a police car keep their own.</param>
+/// <param name="HalfLength">The half of the length, where the car touches a wall.</param>
 public sealed record CarSpec(
     string Name, string File, Drive Drive, float Power, float Mass, float FrontShare, float Grip, float Downforce, float BrakeForce, float Redline, int Gears,
-    string Hint = "", bool HasPaint = true)
+    string Hint = "", bool HasPaint = true, float HalfLength = 2.25f)
 {
     public const float Gravity = 9.81f;
     public const float WheelRadius = 0.35f;
@@ -45,7 +46,11 @@ public sealed record CarSpec(
         new("Exterminator '00", "exterminator_00", Drive.Rear, 330_000, 1420, 0.5f, 1.3f, 0.00007f, 1.3f, 8000, 6, "Strong and heavy"),
         new("Kiri '94 Racemod", "kiri_94_racemod", Drive.All, 270_000, 1230, 0.54f, 1.33f, 0.00008f, 1.32f, 8000, 6, "Light and easy"),
         new("Interceptor '00", "exterminator_00_interceptor", Drive.Rear, 300_000, 1560, 0.53f, 1.28f, 0.00006f, 1.3f, 7600, 6, "Police: strong, calm at the back", false),
-        new("Canyon '75 Taxi", "canyon_75_taxi", Drive.Rear, 125_000, 1820, 0.54f, 1.06f, 0.00001f, 1.08f, 5400, 4, "Slow and soft: better for a visit", false)
+        new("Canyon '75 Taxi", "canyon_75_taxi", Drive.Rear, 125_000, 1820, 0.54f, 1.06f, 0.00001f, 1.08f, 5400, 4, "Slow and soft: better for a visit", false, 2.5f),
+        new("Phoenix 455 '71", "phoenix_455_71", Drive.Rear, 290_000, 1640, 0.55f, 1.22f, 0.00003f, 1.2f, 6200, 4, "Muscle car: wild and heavy", HalfLength: 2.35f),
+        new("Tiara GT '83 Tuned", "tiara_gt_83_tuned", Drive.Rear, 205_000, 1080, 0.52f, 1.3f, 0.00006f, 1.3f, 8200, 5, "Light: slides early", HalfLength: 2.05f),
+        new("Coupe '33 Hot Rod", "coupe_33_hot_rod_2", Drive.Rear, 260_000, 1120, 0.48f, 1.14f, 0, 1.1f, 6400, 4, "Much power on old tyres", HalfLength: 2.1f),
+        new("Lasley '67", "lasley_67", Drive.Front, 88_000, 700, 0.62f, 1.24f, 0, 1.22f, 7200, 4, "Tiny: slow, but quick to turn", HalfLength: 1.6f)
     ];
 
     /// <summary>

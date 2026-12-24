@@ -155,8 +155,9 @@ public sealed partial class WindyCityGame : SampleGame
         var assets = Path.Combine(AppContext.BaseDirectory, "Assets");
         _map = CityMap.Load(Path.Combine(assets, "City/chicago.json"));
         _streets = new StreetFinder(_map.Streets);
+        Garage.Prepare(Path.Combine(assets, "Car"));
         Open(CreateCity(_circuit));
-        _carViews = [.. CarSpec.All.Select(spec => new CarView(GraphicsDevice, GltfModel.Load(Path.Combine(assets, $"Car/{spec.File}_-_low_poly_model.glb"))))];
+        _carViews = [.. CarSpec.All.Select(spec => new CarView(GraphicsDevice, Garage.Load(Path.Combine(assets, "Car"), spec.File)))];
         _lifeView = new LifeView(GraphicsDevice, assets);
         _sounds = new CarSounds(Path.Combine(assets, "Sounds"));
         _citySounds = new CitySounds(Path.Combine(assets, "Sounds"));
@@ -401,6 +402,7 @@ public sealed partial class WindyCityGame : SampleGame
     private void UpdatePoses(float elapsed)
     {
         _poses[0].Paint = s_paints[_paint].Color;
+        _poses[0].WheelRadius = _carViews[_model].WheelRadius;
         _poses[0].Update(_car, elapsed);
         if (_race is null)
         {
@@ -411,6 +413,7 @@ public sealed partial class WindyCityGame : SampleGame
         {
             // gives the rivals the paints after the one of the player, so that no two cars look the same
             _poses[i].Paint = s_paints[(_paint + i) % s_paints.Length].Color;
+            _poses[i].WheelRadius = _carViews[Array.IndexOf(CarSpec.All, _race.Racers[i].Car.Setup)].WheelRadius;
             _poses[i].Update(_race.Racers[i].Car, elapsed);
         }
     }

@@ -756,7 +756,7 @@ public sealed class CityBuilder
     private void AddParkedCars(string folder)
     {
         string[] files = ["canyon_75_taxi", "exterminator_00", "kiri_94_racemod", "exterminator_00_interceptor"];
-        var models = files.Select(file => GltfModel.Load(Path.Combine(folder, $"{file}_-_low_poly_model.glb"))).ToArray();
+        var models = files.Select(file => Garage.Load(folder, file)).ToArray();
         Vector3[] paints = [new(0.02f, 0.02f, 0.022f), new(0.35f, 0.35f, 0.34f), new(0.03f, 0.05f, 0.08f), new(0.16f, 0.02f, 0.02f), new(0.12f, 0.13f, 0.13f)];
         var crossings = FindCrossings();
         foreach (var (index, _) in crossings)
@@ -915,7 +915,9 @@ public sealed class CityBuilder
     {
         // takes numbers of its own, so that the rest of the city does not change with the cars
         var random = new Random(11);
-        VehicleKind[] kinds = [VehicleKind.Coupe, VehicleKind.Sedan, VehicleKind.Sedan, VehicleKind.Taxi, VehicleKind.Van];
+        VehicleKind[] kinds = [
+            VehicleKind.Coupe, VehicleKind.Sedan, VehicleKind.Muscle, VehicleKind.Hatchback, VehicleKind.Mini, VehicleKind.Taxi, VehicleKind.FamilyVan, VehicleKind.FamilyVan, VehicleKind.Truck, VehicleKind.Van
+        ];
         foreach (var way in new StreetGraph(_map.Streets, _ => true).Ways.Where(way => way.Street is { IsOneWay: true, IsBridge: false, Name: not null } && way is { Lanes: 3 or 4, Length: > 45 }))
         {
             var side = random.Next(3) - 1;

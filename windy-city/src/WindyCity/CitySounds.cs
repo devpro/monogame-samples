@@ -138,7 +138,7 @@ public sealed class CitySounds : IDisposable
             }
 
             _hornRest = 1.6f;
-            var isBig = vehicle.Kind == VehicleKind.Bus || vehicle.Kind == VehicleKind.Van;
+            var isBig = vehicle.Kind.IsBig;
             _horns[isBig ? 0 : 1 + (vehicle.Number % (_horns.Length - 1))].Play(0.3f * SoundField.GetVolume(offset.Length(), 16), 0, SoundField.GetPan(offset, player.Right));
         }
     }
@@ -185,7 +185,7 @@ public sealed class CitySounds : IDisposable
                 return;
             }
 
-            var isBig = _owner.Kind == VehicleKind.Bus || _owner.Kind == VehicleKind.Van;
+            var isBig = _owner.Kind.IsBig;
             _engineSpeed = MathHelper.Lerp(_engineSpeed, SoundField.GetEngineSpeed(_owner.Speed), GetPace(6, elapsed));
             var pitch = SoundField.GetPitch(offset, _owner.Body.Velocity - player.Velocity);
             var pan = SoundField.GetPan(offset, player.Right);

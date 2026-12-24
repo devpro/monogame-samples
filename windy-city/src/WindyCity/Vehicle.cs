@@ -8,16 +8,25 @@ namespace WindyCity;
 /// <param name="HalfLength">The half of the length, in meters.</param>
 /// <param name="Share">How often it comes, next to the other kinds.</param>
 /// <param name="Pace">How fast it drives, next to a usual car.</param>
-public sealed record VehicleKind(string Name, float HalfLength, float Mass, float Share, float Pace)
+/// <param name="File">The start of the name of its model, or null for a car that the game builds.</param>
+/// <param name="HasPaint">Tells if it comes in several colors.</param>
+/// <param name="IsBig">Tells if it is high and wide, with a deep sound.</param>
+public sealed record VehicleKind(string Name, float HalfLength, float Mass, float Share, float Pace, string? File = null, bool HasPaint = false, bool IsBig = false)
 {
-    public static readonly VehicleKind Taxi = new("Taxi", 2.5f, 1800, 0.3f, 1.08f);
-    public static readonly VehicleKind Coupe = new("Coupe", 2.4f, 1420, 0.22f, 1);
-    public static readonly VehicleKind Sedan = new("Sedan", 2.3f, 1230, 0.22f, 1);
-    public static readonly VehicleKind Police = new("Police", 2.4f, 1500, 0.05f, 0.95f);
-    public static readonly VehicleKind Van = new("Van", 3.1f, 2600, 0.12f, 0.92f);
-    public static readonly VehicleKind Bus = new("Bus", 6, 12_000, 0.09f, 0.8f);
+    public static readonly VehicleKind Taxi = new("Taxi", 2.5f, 1800, 0.26f, 1.08f, "canyon_75_taxi");
+    public static readonly VehicleKind Coupe = new("Coupe", 2.4f, 1420, 0.13f, 1, "exterminator_00", true);
+    public static readonly VehicleKind Sedan = new("Sedan", 2.3f, 1230, 0.13f, 1, "kiri_94_racemod", true);
+    public static readonly VehicleKind Muscle = new("Muscle car", 2.45f, 1640, 0.1f, 1.02f, "phoenix_455_71", true);
+    public static readonly VehicleKind Hatchback = new("Hatchback", 2.1f, 1080, 0.1f, 1, "tiara_gt_83_tuned", true);
+    public static readonly VehicleKind Mini = new("Mini", 1.6f, 700, 0.07f, 0.96f, "lasley_67", true);
+    public static readonly VehicleKind Police = new("Police", 2.4f, 1500, 0.05f, 0.95f, "exterminator_00_interceptor");
+    public static readonly VehicleKind Truck = new("Truck", 3, 3200, 0.08f, 0.9f, "lct_3000_95", true, true);
+    public static readonly VehicleKind FamilyVan = new("Family van", 2.45f, 2000, 0.1f, 0.96f, "shvan_92", true, true);
+    public static readonly VehicleKind Ambulance = new("Ambulance", 2.55f, 2400, 0.03f, 1, "shvan_92_ambulance", false, true);
+    public static readonly VehicleKind Van = new("Van", 3.1f, 2600, 0.05f, 0.92f, IsBig: true);
+    public static readonly VehicleKind Bus = new("Bus", 6, 12_000, 0.09f, 0.8f, IsBig: true);
 
-    public static readonly VehicleKind[] All = [Taxi, Coupe, Sedan, Police, Van, Bus];
+    public static readonly VehicleKind[] All = [Taxi, Coupe, Sedan, Muscle, Hatchback, Mini, Police, Truck, FamilyVan, Ambulance, Van, Bus];
 
     /// <summary>
     /// Gets how far the last circle that stops other cars is from the middle.
@@ -166,8 +175,10 @@ public sealed class Vehicle
             }
 
             var isAside = MathF.Abs(Vector2.Dot(other.Body.Forward, Body.Forward)) < 0.7f || Vector2.Dot(other.Body.Forward, Body.Forward) < 0;
+            // lets one of two cars leave first, when they came into the same lane side by side
+            var isMerged = !isAside && Number < other.Number && Vector2.DistanceSquared(other.Position, Position) < MathF.Pow(Kind.Reach + other.Kind.Reach + 1, 2);
             // passes a car that waits for this one, or both would wait for ever
-            if (isAside && _nerve > 0 && !other.IsStruck)
+            if ((isAside || isMerged) && _nerve > 0 && !other.IsStruck)
             {
                 continue;
             }
@@ -181,7 +192,7 @@ public sealed class Vehicle
 
             if (gap < blocked)
             {
-                (blocked, isCrossing) = (gap, isAside && !other.IsStruck);
+                (blocked, isCrossing) = (gap, (isAside || isMerged) && !other.IsStruck);
             }
         }
 

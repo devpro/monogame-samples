@@ -15,10 +15,10 @@ public static class Contact
     // puts two circles in the car, because one alone is too wide or too short
     public const float CircleOffset = 1.25f;
 
-    // adds a small circle in each corner, which would sink into a wall without it
-    private static readonly (float Ahead, float Right, float Radius)[] s_circles =
+    // adds a small circle in each corner, which would sink into a wall without it. The first number is the end of the car: 1 for the nose, and -1 for the tail
+    private static readonly (float End, float Right, float Radius)[] s_circles =
     [
-        (CircleOffset, 0, Radius), (-CircleOffset, 0, Radius), (1.75f, 0.43f, 0.5f), (1.75f, -0.43f, 0.5f), (-1.75f, 0.43f, 0.5f), (-1.75f, -0.43f, 0.5f)
+        (1, 0, Radius), (-1, 0, Radius), (1, 0.43f, 0.5f), (1, -0.43f, 0.5f), (-1, 0.43f, 0.5f), (-1, -0.43f, 0.5f)
     ];
 
     public static void Move(Car car, Pedals pedals, Circuit circuit, float progress, float elapsed)
@@ -46,9 +46,10 @@ public static class Contact
     /// <summary>
     /// Pushes two cars apart, and shares their speed as two real masses do.
     /// </summary>
-    /// <param name="reach">How far the last circle of the second car is from its middle, which is more for a bus.</param>
-    public static void Collide(Car one, Car two, float reach = CircleOffset)
+    /// <param name="longReach">How far the last circle of the second car is from its middle, which is more for a bus. The length of the car gives it otherwise.</param>
+    public static void Collide(Car one, Car two, float? longReach = null)
     {
+        var (own, reach) = (one.Setup.HalfLength - Radius, longReach ?? two.Setup.HalfLength - Radius);
         if (Vector2.DistanceSquared(one.Position, two.Position) > MathF.Pow(reach + 3.75f, 2))
         {
             return;
@@ -59,7 +60,7 @@ public static class Contact
         var count = Math.Max(2, (int)MathF.Ceiling(2 * reach / (2 * CircleOffset)) + 1);
         for (var i = 0; i < 2 * count; i++)
         {
-            var (first, second) = (i < count ? CircleOffset : -CircleOffset, reach - (2 * reach * (i % count) / (count - 1)));
+            var (first, second) = (i < count ? own : -own, reach - (2 * reach * (i % count) / (count - 1)));
             var gap = two.Position + (two.Forward * second) - one.Position - (one.Forward * first);
             var distance = gap.Length();
             if (distance is >= 2 * CarRadius or 0)
@@ -89,8 +90,9 @@ public static class Contact
     private static void Move(Car car, Pedals pedals, Func<Vector2, float, Vector2?> findWayBack, float elapsed)
     {
         car.Update(pedals, elapsed);
-        foreach (var (ahead, right, radius) in s_circles)
+        foreach (var (end, right, radius) in s_circles)
         {
+            var ahead = end * (car.Setup.HalfLength - radius);
             if (findWayBack(car.Position + (car.Forward * ahead) + (car.Right * right), radius) is { } way)
             {
                 Hit(car, way, ahead);

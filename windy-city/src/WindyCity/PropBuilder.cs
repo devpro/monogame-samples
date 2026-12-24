@@ -33,12 +33,26 @@ public sealed partial class PropBuilder
     }
 
     /// <summary>
-    /// Gets the wheel to which a part belongs, as "FL" for the front left one, or null.
+    /// Gets the axle to which a part belongs, as "F" for the front one, or null.
     /// </summary>
     public static string? FindWheel(ModelPart part)
     {
         var match = WheelName().Match(part.Name);
-        return match.Success ? match.Groups[1].Value : null;
+        return match.Success ? match.Groups[1].Value[..1] : null;
+    }
+
+    /// <summary>
+    /// Gets the wheel to which a part belongs, as "FL" for the front left one, or null.
+    /// </summary>
+    public static string? FindWheel(ModelPart part, GltfModel model)
+    {
+        // looks at the place for the side, because some models give both rear wheels the same name
+        return FindWheel(part) is not { } axle ? null : GetBox(part, model) is var box && box.Min.Z + box.Max.Z < 0 ? $"{axle}L" : $"{axle}R";
+    }
+
+    public static BoundingBox GetBox(ModelPart part, GltfModel model)
+    {
+        return BoundingBox.CreateFromPoints(part.Vertices.Select(vertex => Vector3.Transform(vertex.Position, model.RestMatrices[part.Node])));
     }
 
     /// <summary>

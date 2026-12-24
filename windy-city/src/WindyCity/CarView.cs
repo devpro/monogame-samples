@@ -17,20 +17,17 @@ public sealed class CarView : IDisposable
     {
         _device = device;
         // finds the axle in the middle of each tyre
-        var centers = model.Parts.Where(part => part.Name.Contains("_Wheel", StringComparison.Ordinal) && PropBuilder.FindWheel(part) is not null).ToDictionary(
-            part => PropBuilder.FindWheel(part)!,
-            part =>
-            {
-                var box = BoundingBox.CreateFromPoints(part.Vertices.Select(vertex => Vector3.Transform(vertex.Position, model.RestMatrices[part.Node])));
-                return (box.Min + box.Max) / 2;
-            });
+        var boxes = model.Parts.Where(part => part.Name.Contains("_Wheel", StringComparison.Ordinal) && PropBuilder.FindWheel(part) is not null)
+            .ToDictionary(part => PropBuilder.FindWheel(part, model)!, part => PropBuilder.GetBox(part, model));
+        var centers = boxes.ToDictionary(box => box.Key, box => (box.Value.Min + box.Value.Max) / 2);
+        WheelRadius = boxes.Values.Average(box => box.Max.Y - box.Min.Y) / 2;
         foreach (var part in model.Parts)
         {
             var vertices = new VertexBuffer(device, typeof(ModelVertex), part.Vertices.Length, BufferUsage.WriteOnly);
             var indices = new IndexBuffer(device, IndexElementSize.SixteenBits, part.Indices.Length, BufferUsage.WriteOnly);
             vertices.SetData(part.Vertices);
             indices.SetData(part.Indices);
-            var wheel = PropBuilder.FindWheel(part);
+            var wheel = PropBuilder.FindWheel(part, model);
             _pieces.Add(new Piece(
                 part, new Mesh(vertices, indices, default), model.RestMatrices[part.Node], wheel, wheel is null ? Vector3.Zero : centers[wheel],
                 GetImage(part.Material, part.Image),
@@ -43,6 +40,8 @@ public sealed class CarView : IDisposable
             return image is null ? null : _images.TryGetValue(name, out var found) ? found : _images[name] = Images.Load(device, image);
         }
     }
+
+    public float WheelRadius { get; }
 
     public void DrawDepth(Effect effect, CarPose pose)
     {
