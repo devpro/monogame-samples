@@ -3,18 +3,77 @@ using Microsoft.Xna.Framework;
 namespace StardustSalvage;
 
 /// <summary>
-/// Builds the four worlds of the tale.
+/// Builds the worlds of the tale.
+/// The number of a world never changes, because the saved games use it, so the order of the tale is a list of its own.
 /// </summary>
-public static class Chapters
+public static partial class Chapters
 {
-    public const int Last = 3;
+    /// <summary>
+    /// The number of the world where the tale ends.
+    /// </summary>
+    public const int Final = 3;
+
+    private static readonly int[] s_order = [0, 1, 4, 5, 2, 6, 7, 8, Final];
 
     private static readonly Color s_steel = new(92, 98, 118);
     private static readonly Color s_dark = new(62, 62, 82);
 
+    public static int Count => s_order.Length;
+
+    /// <summary>
+    /// Gets the numbers of the worlds, in the order of the tale.
+    /// </summary>
+    public static IReadOnlyList<int> Order => s_order;
+
+    /// <summary>
+    /// Gets the place of a world in the tale, from zero.
+    /// </summary>
+    public static int GetRank(int chapter)
+    {
+        return Array.IndexOf(s_order, chapter);
+    }
+
+    /// <summary>
+    /// Gets the world that follows. The first one follows the last one.
+    /// </summary>
+    public static int GetNext(int chapter)
+    {
+        return s_order[(GetRank(chapter) + 1) % s_order.Length];
+    }
+
     public static string GetName(int chapter)
     {
-        return chapter switch { 0 => "Lantern Yard", 1 => "Ember Dunes", 2 => "Halcyon Heights", _ => "The Perfect World" };
+        return chapter switch
+        {
+            0 => "Lantern Yard",
+            1 => "Ember Dunes",
+            2 => "Halcyon Heights",
+            4 => "Palmira Isles",
+            5 => "Gullmere Valley",
+            6 => "Frostbell",
+            7 => "The Tempest Rigs",
+            8 => "Murmur Woods",
+            _ => "The Perfect World"
+        };
+    }
+
+    /// <summary>
+    /// Names the weather of a world, for the map.
+    /// </summary>
+    public static string GetWeather(int chapter)
+    {
+        return chapter switch
+        {
+            0 => "Evening",
+            1 => "Dust",
+            2 => "Clouds",
+            4 => "Sun",
+            5 => "Rain",
+            6 => "Snow",
+            7 => "Storm",
+            8 => "Night",
+            _ => "None, he forbids it"
+        };
     }
 
     public static Zone Create(int chapter)
@@ -24,6 +83,11 @@ public static class Chapters
             0 => CreateYard(),
             1 => CreateDunes(),
             2 => CreateHeights(),
+            4 => CreateIsles(),
+            5 => CreateValley(),
+            6 => CreateFrost(),
+            7 => CreateRigs(),
+            8 => CreateWoods(),
             _ => CreateFoundry()
         };
         zone.Update(0, []);
@@ -52,6 +116,12 @@ public static class Chapters
         zone.AddCrates(0, (14, 4), (15.6f, 5), (17, 3), (15, 1.5f), (18.4f, 5), (-10, 12), (-27, 20), (25, 20), (-20, -22), (22, -18));
         zone.Stars.Add(zone.Drop(-14, 18, 7.8f));
         zone.Stars.Add(zone.Drop(0, -40, 1));
+
+        // leaves broken pieces of the moon beside the edge, up to the first treasure
+        zone.AddBlock(new(46, 0.8f, 9), new(4.5f, 3, 4.5f), Stuff.Rock, new(104, 94, 108));
+        zone.AddBlock(new(52, 2.6f, 5), new(4, 3, 4), Stuff.Rock, new(104, 94, 108));
+        zone.AddBlock(new(58, 4.4f, 0), new(5, 3.5f, 5), Stuff.Rock, new(104, 94, 108));
+        zone.Treasure = new(58, 4.4f, 0);
         zone.AddFoes("targets", (FoeKind.Target, -20, 2.2f, 0), (FoeKind.Target, -25, 3, -5), (FoeKind.Target, -18, 2.6f, -7));
         zone.AddFoes(
             "raid", (FoeKind.Grunt, -6, 0, -19), (FoeKind.Grunt, 6, 0, -19), (FoeKind.Grunt, 0, 0, -34), (FoeKind.Beetle, -10, 0, -28), (FoeKind.Beetle, 10, 0, -28),
@@ -120,6 +190,14 @@ public static class Chapters
         {
             zone.AddBlock(zone.Drop(x, z, size * 0.7f), new(size, size * 1.4f, size * 0.9f), Stuff.Rock, rock);
         }
+
+        // hides the treasure on top of the red stairs, away from the antenna
+        var foot = zone.GetGround(50, -42);
+        zone.AddBlock(new(50, foot + 2, -42), new(5, 5, 5), Stuff.Rock, rock);
+        zone.AddBlock(new(56, foot + 4, -48), new(4.5f, 7, 4.5f), Stuff.Rock, rock);
+        zone.AddBlock(new(50, foot + 6, -54), new(4.5f, 9, 4.5f), Stuff.Rock, rock);
+        zone.AddBlock(new(43, foot + 8, -58), new(5.5f, 11, 5.5f), Stuff.Rock, rock);
+        zone.Treasure = new(43, foot + 8, -58);
 
         zone.Stalls.Add(zone.Drop(10, 58));
         zone.Stalls.Add(zone.Drop(-10, -70));
@@ -190,6 +268,10 @@ public static class Chapters
         zone.AddBlock(new(0, 23, -309), new(10, 2, 8), Stuff.Deck, deck);
         zone.Rails.Add(new(new(0, 23.7f, -308), new(-4, 24.4f, -318), new(-22, 25, -340), new(-10, 20, -364), new(10, 16, -384), new(0, 13.6f, -399)));
         zone.AddBlock(new(0, 12, -420), new(54, 6, 52), Stuff.Deck, deck);
+        zone.AddBlock(new(-23.5f, 13.6f, -218), new(5, 3, 5), Stuff.Deck, wall);
+        zone.AddBlock(new(-31, 15.4f, -223), new(4.5f, 3, 4.5f), Stuff.Deck, wall);
+        zone.AddBlock(new(-38, 17.2f, -218), new(6, 3, 6), Stuff.Deck, wall);
+        zone.Treasure = new(-38, 17.2f, -218);
         zone.Stalls.AddRange([new(8, 0, 4), new(-13, 12, -212), new(8, 23, -288)]);
         zone.Stars.AddRange([new(20, 4, -36), new(-7, 9, -80), new(18, 26, -292)]);
         zone.AddCrates(1, (-9, -29), (-7.5f, -28.5f), (9, -43), (18, -34), (22, -38));
@@ -249,6 +331,10 @@ public static class Chapters
         zone.AddBlock(new(0, 30, -256.4f), new(28, 9, 0.8f), Stuff.Glow, look.Accent, "core");
         zone.AddBlock(new(0, 21, -263), new(7, 2, 14), Stuff.Deck, deck);
         zone.AddBlock(new(0, 21, -298), new(58, 8, 56), Stuff.Deck, deck);
+        zone.AddBlock(new(-19.5f, 10.6f, -92), new(5, 3, 5), Stuff.Deck, wall);
+        zone.AddBlock(new(-27, 12.4f, -97), new(4.5f, 3, 4.5f), Stuff.Deck, wall);
+        zone.AddBlock(new(-34, 14.2f, -92), new(6, 3, 6), Stuff.Deck, wall);
+        zone.Treasure = new(-34, 14.2f, -92);
         zone.Stalls.AddRange([new(8, 0, 4), new(-10, 9, -86), new(-10, 21, -237)]);
         zone.Stars.AddRange([new(-14, 4, -62), new(12, 12.5f, -119), new(12, 22, -254)]);
         zone.AddCrates(0, (-8, 5), (-9, 3.5f), (9, -7), (8, -8.5f));

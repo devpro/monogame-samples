@@ -25,6 +25,8 @@ public sealed class SaveFileTest : IDisposable
         profile.BuyUpgrade(profile.Give(WeaponKind.Popper), Upgrade.Pace);
         profile.BuyArmor();
         profile.Found.Add("1-2");
+        profile.Treasures.Add(Treasure.Umbrella);
+        profile.Travel(1);
         var file = new SaveFile(FilePath);
         file.Save(profile).Should().BeTrue();
         // writes over the first file, as each save does

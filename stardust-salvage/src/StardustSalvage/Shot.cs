@@ -12,7 +12,9 @@ public enum ShotKind
     Comet,
     Dart,
     Orb,
-    Rocket
+    Rocket,
+    Mud,
+    Snowball
 }
 
 /// <summary>

@@ -14,6 +14,8 @@ public sealed class SalvageSounds : IDisposable
     private readonly Dictionary<(int Piece, Voice Voice), SoundEffectInstance> _voices = [];
     private readonly SoundEffectInstance? _steps;
     private readonly SoundEffectInstance? _hum;
+    private readonly SoundEffectInstance? _rain;
+    private readonly SoundEffectInstance? _wind;
     private float _cogPitch;
     private float _fight;
     private int _piece = -1;
@@ -31,6 +33,8 @@ public sealed class SalvageSounds : IDisposable
             Add("thump", Score.PlayBoom(0.5f, 85));
             Add("low", Score.PlayBoom(1.6f, 40));
             Add("hum", Score.PlayHum());
+            Add("rain", Score.PlayNoise(0.45f, 0.15f));
+            Add("wind", Score.PlayNoise(0.03f, 0.6f));
             Add("goal", Score.PlayChime(0.1f, 69, 74, 78, 81));
             Add("level", Score.PlayChime(0.07f, 67, 71, 74, 79, 83));
             Add("star", Score.PlayChime(0.08f, 74, 78, 81, 86, 90));
@@ -49,6 +53,8 @@ public sealed class SalvageSounds : IDisposable
 
             _steps = CreateLoop("walking");
             _hum = CreateLoop("hum");
+            _rain = CreateLoop("rain");
+            _wind = CreateLoop("wind");
         }
         catch (NoAudioHardwareException)
         {
@@ -100,6 +106,9 @@ public sealed class SalvageSounds : IDisposable
         var speed = mission is null ? 0 : new Vector2(mission.Hero.Velocity.X, mission.Hero.Velocity.Z).Length() / Hero.Speed;
         Fade(_steps, mission is { IsDown: false } && mission.Hero.IsGrounded ? speed * 0.22f : 0, elapsed);
         Fade(_hum, mission is null ? 0 : mission.Ribbon.Count > 0 || mission.Hero.Rail is not null ? 0.16f : 0, elapsed);
+        Fade(_rain, mission?.Zone.Weather switch { Weather.Rain => 0.1f, Weather.Storm => 0.05f, _ => 0 }, elapsed);
+        var isLifted = mission is { Hero.IsGliding: true } && mission.Zone.GetWind(mission.Hero.Position) is not null;
+        Fade(_wind, isLifted ? 0.4f : mission?.Zone.Weather switch { Weather.Storm => 0.2f, Weather.Snow => 0.12f, _ => 0 }, elapsed);
     }
 
     public void Play(MissionEvent happening, Vector3 ear)
@@ -148,6 +157,14 @@ public sealed class SalvageSounds : IDisposable
                     EventKind.Slam => ("boom", 0.75f, -0.4f),
                     EventKind.Crash => ("boom", 0.8f, 0),
                     EventKind.Shield => ("star", 0.35f, -0.7f),
+                    EventKind.Spring => ("jump", 0.4f, 0.9f),
+                    EventKind.Splash => ("break", 0.25f, -0.8f),
+                    EventKind.LampLit => ("goal", 0.35f, 0.3f),
+                    EventKind.LampOut => ("fall", 0.3f, 0.4f),
+                    EventKind.Treasure => ("star", 0.6f, -0.2f),
+                    EventKind.Saved => ("level", 0.6f, -0.4f),
+                    EventKind.Coil => ("weapon_change", 0.25f, -0.6f),
+                    EventKind.Return => ("enemy_hurt", 0.5f, -0.6f),
                     EventKind.BossDown => ("low", 0.9f, -0.2f),
                     _ => ("coin", 0.4f, -0.2f)
                 };
@@ -168,6 +185,8 @@ public sealed class SalvageSounds : IDisposable
     {
         _steps?.Dispose();
         _hum?.Dispose();
+        _rain?.Dispose();
+        _wind?.Dispose();
         foreach (var voice in _voices.Values)
         {
             voice.Dispose();

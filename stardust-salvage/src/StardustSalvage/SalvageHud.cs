@@ -30,11 +30,27 @@ public sealed class SalvageHud(Hud hud, GraphicsDevice device) : IDisposable
         ["         #### ", "       ##+**# ", "  *   #+++*+# ", "    *#++++++# ", " *  *#+++++#  ", "   * *#+++#   ", " *  *  ###    ", "   *          "]
     ];
 
+    // draws the treasures in the same way
+    private static readonly (Color Color, string[] Rows)[] s_treasures =
+    [
+        (new(214, 110, 96), ["     ####     ", "   ##****##   ", "  #***+****#  ", " #****++****# ", " #***++*****# ", "  #***+****#  ", "   ##****##   ", "     ####     "]),
+        (new(206, 92, 92), ["  ###    ###  ", " #***#  #***# ", " #+++#  #+++# ", " #+++#  #+++# ", " #+++#  #+++# ", " #++++##++++# ", "  #++++++++#  ", "   ########   "]),
+        (new(134, 178, 220), ["    #####     ", "  ##*****##   ", " #*********## ", "#************#", "  ##########  ", "    #++++#    ", "     #++++#   ", "    ########  "]),
+        (new(230, 184, 88), ["   **    **   ", "  #**####**#  ", " #++++++++++# ", " #+*++++++++##", " #+*++++++++##", " #++++++++++# ", " ############ ", "  ##      ##  "]),
+        (new(236, 170, 84), ["  *   **   *  ", "    ######    ", " * #++++++# * ", "  #++****++#  ", "  #++****++#  ", " * #++++++# * ", "    ######    ", "  *   **   *  "]),
+        (new(112, 180, 104), ["      #       ", "   #######    ", " ##+++*+++##  ", "#+++++*+++++# ", "##  ##*##  ## ", "      *       ", "      *  *    ", "       **     "]),
+        (new(226, 116, 78), ["   ##    ##   ", "  #++#  #++#  ", " #++*+##++++# ", " #++**++++++# ", "  #++**++++#  ", "   #++*+++#   ", "    #++++#    ", "      ##      "]),
+        (new(126, 158, 226), ["  ##########  ", "      ***     ", "  ##########  ", "    ***       ", "  ##########  ", "      ***     ", "  ##########  ", "      ##      "]),
+        (new(176, 156, 222), ["    #####     ", "  ##+****##   ", " #++***  **#  ", " #+***    *#  ", " #++***  **#  ", "  ##+****###  ", "    #####  ## ", "            ##"])
+    ];
+
+    private readonly Texture2D[] _treasures = [.. s_treasures.Select(entry => CreateIcon(device, entry.Rows, entry.Color))];
+
     private readonly Texture2D[] _icons = [.. s_icons.Select((rows, i) => CreateIcon(device, rows, WeaponSpec.All[i].Color))];
 
     public void Dispose()
     {
-        foreach (var icon in _icons)
+        foreach (var icon in _icons.Concat(_treasures))
         {
             icon.Dispose();
         }
@@ -96,6 +112,112 @@ public sealed class SalvageHud(Hud hud, GraphicsDevice device) : IDisposable
         if (target is Foe { Kind: not FoeKind.Target } or Saucer.Pylon)
         {
             hud.Bar(place.X - 24, place.Y - 32, 48, 4, target.Health / target.MaxHealth, new Color(206, 116, 100));
+        }
+    }
+
+    /// <summary>
+    /// Shows a hidden thing that the compass feels, with a small mark.
+    /// </summary>
+    public void DrawFind(Vector2 place, string text, Color color)
+    {
+        hud.Rectangle(place.X - 6, place.Y - 6, 12, 12, Panel * 0.8f);
+        hud.Rectangle(place.X - 4, place.Y - 4, 8, 8, color);
+        hud.CenteredText(text, place.X, place.Y + 12, color);
+    }
+
+    public const int MapRow = 52;
+
+    /// <summary>
+    /// Gets the place of the first row of the map.
+    /// </summary>
+    public static Vector2 GetMapPlace(float width, float height)
+    {
+        return new Vector2((width / 2) - 450, (height / 2) - 238);
+    }
+
+    /// <summary>
+    /// Draws the list of the worlds, with what the hero found in each one. The row is a rank in the tale.
+    /// </summary>
+    public void DrawMap(Profile profile, int row, InputReader input, float width, float height)
+    {
+        hud.Rectangle(0, 0, width, height, Color.Black * 0.45f);
+        var place = GetMapPlace(width, height);
+        hud.Rectangle(place.X - 30, place.Y - 76, 960, 640, Panel);
+        hud.Text("Worlds and treasures", place.X, place.Y - 52, Gold, 4);
+        for (var i = 0; i < Chapters.Count; i++)
+        {
+            var chapter = Chapters.Order[i];
+            var y = place.Y + (i * MapRow);
+            var isOpen = profile.CanVisit(chapter);
+            hud.Rectangle(place.X, y, 520, MapRow - 6, i == row ? Chosen : Panel);
+            if (i == row)
+            {
+                hud.Rectangle(place.X, y, 5, MapRow - 6, Gold);
+            }
+
+            hud.Text(isOpen ? Chapters.GetName(chapter) : "???", place.X + 22, y + 15, isOpen ? i == row ? Text : Soft : Soft * 0.5f);
+            if (chapter == profile.TaleChapter && !profile.IsFinished)
+            {
+                hud.Rectangle(place.X + 12, y + 18, 5, 10, Teal);
+            }
+
+            if (!isOpen)
+            {
+                continue;
+            }
+
+            for (var star = 0; star < 3; star++)
+            {
+                var isFound = profile.Found.Contains($"{chapter}-{star}");
+                hud.Rectangle(place.X + 350 + (star * 24), y + 16, 14, 14, isFound ? Gold : Color.Black * 0.5f);
+            }
+
+            if (profile.Treasures.Contains((Treasure)chapter))
+            {
+                hud.Picture(_treasures[chapter], place.X + 444, y + 7, 4);
+            }
+            else
+            {
+                hud.CenteredText("?", place.X + 472, y + 15, Soft * 0.7f);
+            }
+        }
+
+        DrawWorld(profile, Chapters.Order[row], place.X + 545, place.Y);
+        hud.CenteredText($"{Name(input, "A", "Space")}: travel    {Name(input, "B", "Escape")}: back", width / 2, place.Y + 520, Soft);
+    }
+
+    private void DrawWorld(Profile profile, int chapter, float x, float y)
+    {
+        hud.Rectangle(x, y, 355, 462, Chosen * 0.55f);
+        if (!profile.CanVisit(chapter))
+        {
+            Write("The tale has not reached this world yet.", y + 24, Soft);
+            return;
+        }
+
+        hud.Text(Chapters.GetName(chapter), x + 20, y + 20, Gold, 3);
+        Write(profile.IsFinished || chapter != profile.TaleChapter ? "Look for its hidden stars and its treasure." : "The tale goes on here.", y + 56, Text);
+        hud.Text($"Weather: {Chapters.GetWeather(chapter)}", x + 20, y + 118, Soft);
+        hud.Text($"Stars: {Enumerable.Range(0, 3).Count(star => profile.Found.Contains($"{chapter}-{star}"))}/3", x + 20, y + 140, Text);
+        if (!profile.Treasures.Contains((Treasure)chapter))
+        {
+            hud.Text("Treasure: not found", x + 20, y + 172, Soft);
+            Write("It waits at the end of a side path.", y + 200, Soft);
+            return;
+        }
+
+        var spec = TreasureSpec.Get((Treasure)chapter);
+        hud.Picture(_treasures[chapter], x + 94, y + 196, 12);
+        hud.Text(spec.Name, x + 20, y + 316, Teal, 3);
+        Write(spec.Effect, y + 350, Text);
+
+        void Write(string text, float top, Color color)
+        {
+            foreach (var part in Hud.Wrap(text, 320, 3))
+            {
+                hud.Prose(part, x + 20, top, color);
+                top += 28;
+            }
         }
     }
 

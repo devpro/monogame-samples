@@ -15,6 +15,16 @@ public class ChapterTest
     [InlineData(2, 144)]
     [InlineData(3, 60)]
     [InlineData(3, 144)]
+    [InlineData(4, 60)]
+    [InlineData(4, 144)]
+    [InlineData(5, 60)]
+    [InlineData(5, 144)]
+    [InlineData(6, 60)]
+    [InlineData(6, 144)]
+    [InlineData(7, 60)]
+    [InlineData(7, 144)]
+    [InlineData(8, 60)]
+    [InlineData(8, 144)]
     public void Chapter_CanBePlayedToItsEnd(int chapter, int rate)
     {
         var mission = new Mission(chapter, CreateProfile(chapter), new Random(5));
@@ -29,13 +39,69 @@ public class ChapterTest
         isOver.Should().BeTrue();
     }
 
+    /// <summary>
+    /// Follows the side path of each world, with the jumps that every hero has.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 1, 38, 8)]
+    [InlineData(1, 1, 44, -36)]
+    [InlineData(2, 4, -15, -216)]
+    [InlineData(3, 3, -11, -92)]
+    [InlineData(4, 1, -46, -40)]
+    [InlineData(5, 1, -44, -72)]
+    [InlineData(6, 1, -28, -20)]
+    [InlineData(7, 2, -8, -70)]
+    [InlineData(8, 0, 10, 14)]
+    public void Treasure_CanBeReached(int chapter, int step, float x, float z)
+    {
+        var profile = CreateProfile(chapter);
+        profile.Step = step;
+        var mission = new Mission(chapter, profile, new Random(5));
+        mission.Foes.Clear();
+        mission.Zone.Update(0, []);
+        mission.Hero.Place(new Vector3(x, mission.Zone.GetFloor(new Vector3(x, 40, z)), z), 0);
+        var pilot = new Pilot(mission, 1 / 60f);
+        Stop[] way = chapter switch
+        {
+            0 => [new(46, 0.8f, 9), new(52, 2.6f, 5)],
+            1 => [Above(50, -42), Above(56, -48), Above(50, -54)],
+            2 => [new(-23.5f, 13.6f, -218), new(-31, 15.4f, -223)],
+            3 => [new(-19.5f, 10.6f, -92), new(-27, 12.4f, -97)],
+            4 => [new(-48, 1.8f, -47), new(-48, 8, -61)],
+            5 => [Above(-52, -76), Above(-58, -80), Above(-63, -74)],
+            6 => [Above(-34, -24), Above(-40, -29), Above(-42, -37)],
+            7 => [new(-18, 26.5f, -70, Stop.Wind), new(-28, 25, -70)],
+            _ => [new(16, mission.Zone.GetGround(16, 17), 17), new(20, mission.Zone.GetGround(20, 6), 6), new(22, 0, 0), new(35, 0.1f, 0)]
+        };
+
+        var isTaken = pilot.TakeTreasure(60, way);
+
+        TestContext.Current.TestOutputHelper?.WriteLine($"chapter {chapter}: {mission.Time:0} s, {pilot.Falls} falls, at {mission.Hero.Position}");
+        isTaken.Should().BeTrue();
+        profile.Treasures.Should().ContainSingle().Which.Should().Be((Treasure)chapter);
+
+        Stop Above(float px, float pz)
+        {
+            return new Stop(px, mission.Zone.GetFloor(new Vector3(px, 40, pz)), pz);
+        }
+    }
+
+    [Fact]
+    public void Order_GoesOnceThroughEveryWorld()
+    {
+        Chapters.Order.Order().Should().Equal(Enumerable.Range(0, Chapters.Count));
+        Chapters.Order[^1].Should().Be(Chapters.Final);
+        Enum.GetValues<Treasure>().Should().HaveCount(Chapters.Count);
+    }
+
     [Fact]
     public void EveryPlace_StandsOnSomething()
     {
-        for (var chapter = 0; chapter <= Chapters.Last; chapter++)
+        for (var chapter = 0; chapter < Chapters.Count; chapter++)
         {
             var zone = Chapters.Create(chapter);
-            var places = zone.Crates.Concat(zone.Barrels).Concat(zone.Stalls).Concat(zone.Goals.Select(goal => goal.Start)).Concat(zone.Cells).Concat(zone.Stars)
+            var places = zone.Crates.Concat(zone.Barrels).Concat(zone.Stalls).Concat(zone.Goals.Select(goal => goal.Start)).Concat(zone.Cells).Concat(zone.Stars).Append(zone.Treasure)
+                .Concat(zone.Lamps.Select(lamp => lamp.Place)).Concat(zone.Springs.Select(spring => spring.Place))
                 .Concat(zone.Spawns.Where(spawn => spawn.Kind is not FoeKind.Drone and not FoeKind.Target).Select(spawn => spawn.Place));
             foreach (var place in places)
             {
@@ -48,8 +114,9 @@ public class ChapterTest
     [Fact]
     public void EveryGoal_HasItsTalk()
     {
-        for (var chapter = 0; chapter <= Chapters.Last; chapter++)
+        for (var chapter = 0; chapter < Chapters.Count; chapter++)
         {
+            Story.Get(TreasureSpec.GetTalk((Treasure)chapter)).Should().NotBeEmpty();
             foreach (var goal in Chapters.Create(chapter).Goals.Where(goal => goal.Talk is not null))
             {
                 Story.Get(goal.Talk!).Should().NotBeEmpty();
@@ -63,21 +130,22 @@ public class ChapterTest
     private static Profile CreateProfile(int chapter)
     {
         var profile = new Profile { Chapter = chapter };
-        if (chapter > 0)
+        var rank = Chapters.GetRank(chapter);
+        if (rank > 0)
         {
             profile.Give(WeaponKind.Popper);
             var sparker = profile.Give(WeaponKind.Sparker);
-            sparker.Level = chapter + 1;
+            sparker.Level = Math.Min(Weapon.LastLevel, 1 + ((rank + 1) / 2));
         }
 
-        if (chapter > 1)
+        if (rank > 3)
         {
-            profile.Give(WeaponKind.Swarm).Level = chapter;
-            profile.Give(WeaponKind.Ribbon).Level = chapter - 1;
+            profile.Give(WeaponKind.Swarm).Level = rank / 2;
+            profile.Give(WeaponKind.Ribbon).Level = Math.Max(1, (rank / 2) - 1);
         }
 
-        profile.Cogs = 1300;
-        for (var i = 1; i < chapter; i++)
+        profile.Cogs = 2000;
+        for (var i = 1; i < (rank + 1) / 2; i++)
         {
             profile.BuyArmor();
         }

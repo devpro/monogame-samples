@@ -45,7 +45,7 @@ public sealed class Hero(Vector3 position)
     private float _dashPause;
     private float _railPause;
     private float _pushTime;
-    private bool _hasSecondJump = true;
+    private int _airJumps = 1;
     private bool _isRising;
 
     /// <summary>
@@ -72,6 +72,25 @@ public sealed class Hero(Vector3 position)
 
     public float StrikeLeft { get; private set; }
 
+    /// <summary>
+    /// Gets or sets how fast a glide goes down.
+    /// </summary>
+    public float GlideFall { get; set; } = GlideSpeed;
+
+    /// <summary>
+    /// Gets or sets the number of jumps in the air.
+    /// </summary>
+    public int MostAirJumps
+    {
+        get;
+        set => (field, _airJumps) = (value, value);
+    } = 1;
+
+    /// <summary>
+    /// Gets if the hero left a spring in the last step.
+    /// </summary>
+    public bool HasSprung { get; private set; }
+
     public Rail? Rail { get; private set; }
 
     /// <summary>
@@ -92,7 +111,7 @@ public sealed class Hero(Vector3 position)
 
     public void Place(Vector3 position, float heading)
     {
-        (Position, Heading, _velocity, IsGrounded, IsGliding, _hasSecondJump) = (position, heading, Vector3.Zero, true, false, true);
+        (Position, Heading, _velocity, IsGrounded, IsGliding, _airJumps) = (position, heading, Vector3.Zero, true, false, MostAirJumps);
         (Rail, DashLeft, StrikeLeft, _pushTime) = (null, 0, 0, 0);
     }
 
@@ -114,7 +133,7 @@ public sealed class Hero(Vector3 position)
 
     public void Update(Orders orders, Zone zone, bool canRide, float elapsed)
     {
-        (HasJumped, HasDashed, HasStruck, LandingSpeed) = (false, false, false, 0);
+        (HasJumped, HasDashed, HasStruck, HasSprung, LandingSpeed) = (false, false, false, false, 0);
         _wishTime = orders.IsJumpPressed ? 0 : MathF.Min(_wishTime + elapsed, 1);
         _dashPause -= elapsed;
         _railPause -= elapsed;
@@ -135,7 +154,7 @@ public sealed class Hero(Vector3 position)
         StartDash(orders);
         if (_pushTime <= 0)
         {
-            Run(orders, elapsed);
+            Run(orders, zone, elapsed);
         }
 
         Jump(orders);
@@ -143,8 +162,19 @@ public sealed class Hero(Vector3 position)
         // averages the speed over the step, so that a jump is as high at any frame rate
         var before = _velocity.Y;
         // waits after a press, because the press may ask for a jump from the ground that is near
-        IsGliding = orders.IsJumpHeld && !IsGrounded && !_hasSecondJump && _velocity.Y < 0 && _wishTime > EarlyJumpTime;
-        _velocity.Y = MathF.Max(_velocity.Y - ((_velocity.Y > 0 ? RiseGravity : FallGravity) * elapsed), IsGliding ? -GlideSpeed : -MaxFallSpeed);
+        var wind = IsGrounded ? null : zone.GetWind(Position);
+        IsGliding = orders.IsJumpHeld && !IsGrounded && _airJumps < MostAirJumps && (_velocity.Y < 0 || wind is not null) && _wishTime > EarlyJumpTime;
+        if (IsGliding && wind is not null)
+        {
+            // changes the speed softly, so that the wind feels like air and not like a lift
+            _velocity.Y = MathHelper.Lerp(_velocity.Y, wind.Speed, 1 - MathF.Exp(-3.5f * elapsed));
+            _isRising = false;
+        }
+        else
+        {
+            _velocity.Y = MathF.Max(_velocity.Y - ((_velocity.Y > 0 ? RiseGravity : FallGravity) * elapsed), IsGliding ? -GlideFall : -MaxFallSpeed);
+        }
+
         if (DashLeft > 0)
         {
             (_velocity.Y, before) = (0, 0);
@@ -154,6 +184,7 @@ public sealed class Hero(Vector3 position)
         MoveAside(new Vector3(_velocity.X * elapsed, 0, 0), zone);
         MoveAside(new Vector3(0, 0, _velocity.Z * elapsed), zone);
         MoveUp((before + _velocity.Y) / 2 * elapsed, zone);
+        FindSpring(zone);
         if (canRide && _railPause <= 0 && !IsGrounded && _velocity.Y <= 2)
         {
             FindRail(zone);
@@ -181,7 +212,18 @@ public sealed class Hero(Vector3 position)
         (DashLeft, _dashPause, HasDashed, _pushTime) = (DashTime, DashTime + DashPause, true, 0);
     }
 
-    private void Run(Orders orders, float elapsed)
+    private void FindSpring(Zone zone)
+    {
+        if (!IsGrounded || zone.Springs.Find(spring => Vector3.DistanceSquared(spring.Place, Position) < Spring.Reach * Spring.Reach) is not { } spring)
+        {
+            return;
+        }
+
+        (_airJumps, _isRising, IsGrounded, HasSprung, _airTime, _wishTime) = (MostAirJumps, false, false, true, LateJumpTime, float.MaxValue);
+        (_velocity.Y, LandingSpeed, DashLeft) = (spring.Speed, 0, 0);
+    }
+
+    private void Run(Orders orders, Zone zone, float elapsed)
     {
         var move = orders.Move;
         if (move.LengthSquared() > 1)
@@ -195,8 +237,9 @@ public sealed class Hero(Vector3 position)
         }
         else
         {
-            var speed = Speed * (orders.IsAiming ? 0.72f : 1);
-            var answer = 1 - MathF.Exp(-(IsGliding || IsGrounded ? 14 : 7) * elapsed);
+            var isIcy = IsGrounded && zone.Ice?.Invoke(Position.X, Position.Z) == true && Position.Y < zone.GetGround(Position.X, Position.Z) + 0.1f;
+            var speed = Speed * (orders.IsAiming ? 0.72f : 1) * (isIcy ? 1.2f : 1);
+            var answer = 1 - MathF.Exp(-(isIcy ? 2.4f : IsGliding || IsGrounded ? 14 : 7) * elapsed);
             _velocity.X = MathHelper.Lerp(_velocity.X, move.X * speed, answer);
             _velocity.Z = MathHelper.Lerp(_velocity.Z, move.Y * speed, answer);
         }
@@ -223,9 +266,9 @@ public sealed class Hero(Vector3 position)
         {
             Leap(JumpSpeed);
         }
-        else if (orders.IsJumpPressed && _hasSecondJump)
+        else if (orders.IsJumpPressed && _airJumps > 0)
         {
-            _hasSecondJump = false;
+            _airJumps--;
             Leap(SecondJumpSpeed);
         }
         else if (_isRising && !orders.IsJumpHeld && _velocity.Y > 0)
@@ -250,7 +293,7 @@ public sealed class Hero(Vector3 position)
             // does not catch the last meters, because the hero would leave them at once
             if (distance < RailReach && place < rail.Length - 3)
             {
-                (Rail, RailPlace, _hasSecondJump, IsGliding, DashLeft) = (rail, place, true, false, 0);
+                (Rail, RailPlace, _airJumps, IsGliding, DashLeft) = (rail, place, MostAirJumps, false, 0);
                 LandingSpeed = 6;
                 return;
             }
@@ -354,7 +397,7 @@ public sealed class Hero(Vector3 position)
         {
             LandingSpeed = wasGrounded ? 0 : MathF.Max(0, -_velocity.Y);
             _velocity.Y = 0;
-            (_hasSecondJump, _isRising, IsGliding) = (true, false, false);
+            (_airJumps, _isRising, IsGliding) = (MostAirJumps, false, false);
         }
     }
 }

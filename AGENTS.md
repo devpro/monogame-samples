@@ -13,7 +13,7 @@ Path                | Role
 `planet-hopper`     | Third-person platform game over floating islands
 `quiet-vale`        | Role-playing game: a valley, a snowy road, old galleries, a harbour in the rain, a sunny island, a companion, stones that give spells
 `space-shooter`     | Shooter with waves of enemies
-`stardust-salvage`  | Third-person adventure with a tale: six weapons that grow, a stall, three bosses, four worlds
+`stardust-salvage`  | Third-person adventure with a tale: six weapons that grow, a stall, eight bosses, nine worlds with their weather, hidden treasures
 `tiny-civilization` | Turn-based strategy against one rival
 `war-of-realms`     | Turn-based war on hexagons, with allies and a group of heroes
 `shared`            | `SampleKit`: window, input, 3D shapes, animated models, text and screenshots, for every sample except `dungeon-slime`

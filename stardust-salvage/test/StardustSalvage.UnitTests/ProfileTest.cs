@@ -9,7 +9,7 @@ public class ProfileTest
     public void Weapon_IsBoughtOnce_AndOnlyWithEnoughCogs()
     {
         var spec = WeaponSpec.All.First(spec => spec.Price > 0);
-        var profile = new Profile { Chapter = spec.Chapter, Cogs = spec.Price - 1 };
+        var profile = new Profile { Chapter = Chapters.Order[spec.Rank], Cogs = spec.Price - 1 };
 
         profile.BuyWeapon(spec.Kind).Should().BeFalse();
         profile.Cogs += 1;
@@ -22,9 +22,9 @@ public class ProfileTest
     [Fact]
     public void Weapon_IsNotSold_BeforeItsWorld()
     {
-        var spec = WeaponSpec.All.MaxBy(spec => spec.Chapter)!;
+        var spec = WeaponSpec.All.MaxBy(spec => spec.Rank)!;
 
-        new Profile { Chapter = spec.Chapter - 1, Cogs = 9999 }.BuyWeapon(spec.Kind).Should().BeFalse();
+        new Profile { Chapter = Chapters.Order[spec.Rank - 1], Cogs = 9999 }.BuyWeapon(spec.Kind).Should().BeFalse();
     }
 
     [Fact]

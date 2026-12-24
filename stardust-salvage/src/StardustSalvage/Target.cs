@@ -82,6 +82,31 @@ public sealed class Barrel : Target
 }
 
 /// <summary>
+/// A lamp that any hit lights.
+/// </summary>
+public sealed class Lamp : Target
+{
+    public Lamp(LampSpot spot)
+        : base(1)
+    {
+        (Spot, Position) = (spot, spot.Place);
+    }
+
+    public LampSpot Spot { get; }
+
+    public bool IsLit => !IsAlive;
+
+    public override Vector3 Center => Position + new Vector3(0, 1.5f, 0);
+
+    public override float Radius => 0.8f;
+
+    public void Light()
+    {
+        Health = 0;
+    }
+}
+
+/// <summary>
 /// A wooden crate with cogs inside.
 /// </summary>
 public sealed class Crate : Target

@@ -256,7 +256,8 @@ public sealed class Foe : Target
         }
 
         // stays on its deck, because an enemy that falls is no fun for anybody
-        if (Kind != FoeKind.Drone && zone.GetFloor(next + (Vector3.Normalize(move) * Radius)) < Position.Y - 1.4f)
+        var floor = zone.GetFloor(next + (Vector3.Normalize(move) * Radius));
+        if (Kind != FoeKind.Drone && (floor < Position.Y - 1.4f || floor < zone.WaterLevel - 0.3f))
         {
             return;
         }

@@ -36,7 +36,14 @@ public enum EventKind
     Crash,
     Shield,
     BossDown,
-    Bought
+    Spring,
+    Splash,
+    LampLit,
+    LampOut,
+    Treasure,
+    Saved,
+    Coil,
+    Return
 }
 
 public readonly record struct MissionEvent(EventKind Kind, Vector3 Place, float Value, WeaponKind Weapon);
@@ -55,6 +62,8 @@ public sealed class Mission
     private const float AimReach = 46;
     private const float StrikeReach = 2.4f;
     private const float BossGift = 0.09f;
+    private const float WaterDepth = 1.1f;
+    private const float CoilReach = 6;
 
     private readonly List<MissionEvent> _events = [];
     private readonly HashSet<int> _takenCells = [];
@@ -65,6 +74,8 @@ public sealed class Mission
     private float _strikeDelay;
     private float _downLeft;
     private float _shield;
+    private bool _hasEmber;
+    private string? _treasureTalk;
 
     public Mission(int chapter, Profile profile, Random random)
     {
@@ -76,6 +87,17 @@ public sealed class Mission
             Zone.OpenGates.Add(goal.Opens!);
         }
 
+        foreach (var spot in Zone.Lamps)
+        {
+            var lamp = new Lamp(spot);
+            Lamps.Add(lamp);
+            if (done.Exists(goal => goal.Kind == GoalKind.Light && goal.Group == spot.Group))
+            {
+                lamp.Light();
+                Zone.OpenGates.Add(spot.Name);
+            }
+        }
+
         if (done.Exists(goal => goal.Kind == GoalKind.Cells))
         {
             _takenCells.UnionWith(Enumerable.Range(0, Zone.Cells.Count));
@@ -84,7 +106,7 @@ public sealed class Mission
         // leaves out the groups that are beaten, and the ones that come later in the first world
         var groups = Zone.Goals.Skip(step).Select(goal => goal.Group).ToHashSet();
         var doneGroups = done.Select(goal => goal.Group).ToHashSet();
-        foreach (var spawn in Zone.Spawns.Where(spawn => !doneGroups.Contains(spawn.Group) && (chapter > 0 || !groups.Contains(spawn.Group))))
+        foreach (var spawn in Zone.Spawns.Where(spawn => !doneGroups.Contains(spawn.Group) && (chapter > 0 || !groups.Contains(spawn.Group)) && !IsFlooded(spawn.Place)))
         {
             Foes.Add(new Foe(spawn, Zone.Strength, random));
         }
@@ -92,10 +114,13 @@ public sealed class Mission
         Crates.AddRange(Zone.Crates.Select(place => new Crate(place)));
         Barrels.AddRange(Zone.Barrels.Select(place => new Barrel(place)));
         Hero = new Hero(Zone.Goals[step].Start);
+        UseTreasures();
         Health = profile.MaxHealth;
         _safePlace = Hero.Position;
         profile.Step = step;
         Begin();
+        // brings the guardian back for a tale that starts again after its fight
+        Friend = Goal == Zone.Goals[^1] ? Boss.Create(Chapter, Zone.Arena) as Guardian : null;
         Zone.Update(0, Boss?.Solids ?? []);
     }
 
@@ -123,11 +148,18 @@ public sealed class Mission
 
     public List<Barrel> Barrels { get; } = [];
 
+    public List<Lamp> Lamps { get; } = [];
+
     public List<Loot> Loots { get; } = [];
 
     public List<Jukebox> Jukeboxes { get; } = [];
 
     public Boss? Boss { get; private set; }
+
+    /// <summary>
+    /// Gets the guardian that is free of its mask, and stays to look at the hero.
+    /// </summary>
+    public Guardian? Friend { get; private set; }
 
     /// <summary>
     /// Gets the places that the beam of the ribbon links in this step.
@@ -177,13 +209,13 @@ public sealed class Mission
     {
         GoalKind.Smash => 5,
         GoalKind.Cells => Zone.Cells.Count,
+        GoalKind.Light => Zone.Lamps.Count(lamp => lamp.Group == Goal.Group),
         GoalKind.Clear => Zone.Spawns.Count(spawn => spawn.Group == Goal.Group),
         _ => 0
     };
 
-    /// <summary>
-    /// Gets the place that the player must go to.
-    /// </summary>
+    public bool HasTreasure => Profile.Treasures.Contains((Treasure)Chapter);
+
     /// <summary>
     /// Gets the place to go to now.
     /// </summary>
@@ -194,6 +226,11 @@ public sealed class Mission
             if (Goal.Kind == GoalKind.Cells)
             {
                 return Zone.Cells.Where((_, i) => !_takenCells.Contains(i)).MinBy(cell => Vector3.DistanceSquared(cell, Hero.Position));
+            }
+
+            if (Goal.Kind == GoalKind.Light && Lamps.Where(lamp => !lamp.IsLit && lamp.Spot.Group == Goal.Group).MinBy(lamp => Vector3.DistanceSquared(lamp.Position, Hero.Position)) is { } dark)
+            {
+                return dark.Position;
             }
 
             if (Goal.Kind == GoalKind.Clear && Foes.Where(foe => foe.IsAlive && foe.Group == Goal.Group).MinBy(foe => Vector3.DistanceSquared(foe.Position, Hero.Position)) is { } near)
@@ -213,7 +250,7 @@ public sealed class Mission
     }
 
     private IEnumerable<Target> Targets => Foes.Where(foe => foe.IsAlive).Concat<Target>(Boss is { IsAlive: true } boss ? boss.Parts.Where(part => part.IsAlive).Append(boss) : [])
-        .Concat(Barrels.Where(barrel => barrel.IsAlive)).Concat(Crates.Where(crate => crate.IsAlive));
+        .Concat(Barrels.Where(barrel => barrel.IsAlive)).Concat(Crates.Where(crate => crate.IsAlive)).Concat(Lamps.Where(lamp => lamp.IsAlive));
 
     public void Tell(EventKind kind, Vector3 place, float value = 0, WeaponKind weapon = WeaponKind.Sparker)
     {
@@ -312,12 +349,59 @@ public sealed class Mission
         UpdateWaves(elapsed);
         UpdateJukeboxes(elapsed);
         UpdateLoots(elapsed);
+        UpdateTreasures(elapsed);
+        Friend?.Rest(this, elapsed);
         CheckGoal();
     }
 
     public void Heal()
     {
         Health = Profile.MaxHealth;
+    }
+
+    /// <summary>
+    /// Tells if a place is still under water. Its enemies come when the water is gone.
+    /// </summary>
+    private bool IsFlooded(Vector3 place)
+    {
+        return Zone.Water is { } water && place.Y < water.Level - 0.5f && (water.Gate is null || !Zone.OpenGates.Contains(water.Gate));
+    }
+
+    private void UseTreasures()
+    {
+        Hero.GlideFall = Profile.Treasures.Contains(Treasure.Umbrella) ? 1.5f : 2.4f;
+        Hero.MostAirJumps = Profile.Treasures.Contains(Treasure.Spring) ? 2 : 1;
+        _hasEmber = Profile.Treasures.Contains(Treasure.Ember);
+    }
+
+    private void UpdateTreasures(float elapsed)
+    {
+        if (!HasTreasure && !IsDown && Zone.Treasure != Vector3.Zero && Vector3.Distance(Zone.Treasure + new Vector3(0, 0.8f, 0), Hero.Center) < 1.8f)
+        {
+            Profile.Treasures.Add((Treasure)Chapter);
+            Tell(EventKind.Treasure, Zone.Treasure + Vector3.Up);
+            UseTreasures();
+            _treasureTalk = TreasureSpec.GetTalk((Treasure)Chapter);
+        }
+
+        // waits for its turn, because a goal can give its own talk at the same moment
+        if (Talk is null && _treasureTalk is not null)
+        {
+            (Talk, _treasureTalk) = (_treasureTalk, null);
+        }
+
+        if (Profile.Treasures.Contains(Treasure.Sunstone) && !IsDown && SinceHurt > 4 && !IsFighting)
+        {
+            Health = MathF.Min(Profile.MaxHealth, Health + (Profile.MaxHealth * 0.05f * elapsed));
+        }
+
+        if (Profile.Treasures.Contains(Treasure.Toaster))
+        {
+            foreach (var weapon in Profile.Weapons)
+            {
+                weapon.Ammo = MathF.Min(weapon.MaxAmmo, weapon.Ammo + (weapon.MaxAmmo * 0.012f * elapsed));
+            }
+        }
     }
 
     private void CarryHero(float before)
@@ -343,6 +427,11 @@ public sealed class Mission
     private void MoveHero(Orders orders, float elapsed)
     {
         Hero.Update(orders, Zone, Profile.HasBoots, elapsed);
+        if (Hero.HasSprung)
+        {
+            Tell(EventKind.Spring, Hero.Position);
+        }
+
         if (Hero.HasJumped)
         {
             Tell(EventKind.Jump, Hero.Position);
@@ -374,8 +463,10 @@ public sealed class Mission
         }
 
         RememberSafePlace(elapsed);
-        if (Hero.Rail is null && Hero.Position.Y < _safePlace.Y - FallDepth)
+        var isInWater = Hero.Position.Y < Zone.WaterLevel - WaterDepth;
+        if (Hero.Rail is null && (isInWater || Hero.Position.Y < _safePlace.Y - FallDepth))
         {
+            Tell(isInWater ? EventKind.Splash : EventKind.HeroFell, Hero.Position);
             Tell(EventKind.HeroFell, Hero.Position);
             Hero.Place(_safePlace, Hero.Heading);
             _shield = 0;
@@ -393,8 +484,8 @@ public sealed class Mission
         // takes only a place in the middle of something that does not move
         const float margin = 0.8f;
         var feet = Hero.Position;
-        var isSafe = Hero.IsGrounded && (MathF.Abs(Zone.GetGround(feet.X, feet.Z) - feet.Y) < 0.1f
-            || Zone.Blocks.Exists(block => block.Gate is null && MathF.Abs(block.Box.Max.Y - feet.Y) < 0.05f
+        var isSafe = Hero.IsGrounded && feet.Y > Zone.WaterLevel - 0.5f && (MathF.Abs(Zone.GetGround(feet.X, feet.Z) - feet.Y) < 0.1f
+            || Zone.Blocks.Exists(block => block.Gate is null && block.Stuff != Stuff.Hidden && Zone.IsThere(block) && MathF.Abs(block.Box.Max.Y - feet.Y) < 0.05f
                 && feet.X > block.Box.Min.X + margin && feet.X < block.Box.Max.X - margin && feet.Z > block.Box.Min.Z + margin && feet.Z < block.Box.Max.Z - margin));
         _safeTime = isSafe ? _safeTime + elapsed : 0;
         if (_safeTime > 0.25f)
@@ -411,6 +502,31 @@ public sealed class Mission
             Tell(EventKind.StrikeHit, target.Center);
             Hit(target, 22 * MathF.Pow(Zone.Strength, 0.8f), null);
             (target as Foe)?.Push(Hero.Facing * 9);
+        }
+
+        ReturnSnowballs(place);
+        if (Profile.Treasures.Contains(Treasure.Coil))
+        {
+            Tell(EventKind.Coil, Hero.Center, CoilReach);
+            foreach (var target in Targets.Where(target => target is Foe or StardustSalvage.Boss && Vector3.Distance(target.Center, Hero.Center) < CoilReach + target.Radius).ToList())
+            {
+                Hit(target, 16 * MathF.Pow(Zone.Strength, 0.8f), null);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Sends a snowball back to the one who rolled it.
+    /// </summary>
+    private void ReturnSnowballs(Vector3 place)
+    {
+        foreach (var ball in Shots.Where(shot => shot is { Kind: ShotKind.Snowball, IsFoe: true } && Vector3.Distance(shot.Place, place) < StrikeReach + 1).ToList())
+        {
+            var way = Boss is { } boss ? boss.Position - ball.Place : Hero.Facing;
+            way.Y = 0;
+            ball.IsOver = true;
+            Shots.Add(new Shot(ShotKind.Snowball, ball.Place, Vector3.Normalize(way) * 24, 260 * Zone.Strength / 2.7f) { Life = 3, Goal = Boss });
+            Tell(EventKind.Return, ball.Place);
         }
     }
 
@@ -475,7 +591,7 @@ public sealed class Mission
 
             // looks at the ground plan more than at the height, because the camera looks down
             var flat = Vector2.Dot(Vector2.Normalize(new Vector2(way.X, way.Z)), Vector2.Normalize(new Vector2(look.X, look.Z)));
-            var score = flat - (distance * 0.004f) - (target is Barrel ? 0.12f : 0);
+            var score = flat - (distance * 0.004f) - (target is Barrel or Lamp ? 0.12f : 0);
             if (flat > narrowest - (target.Radius / distance * 0.3f) && score > bestScore && Zone.IsClear(Hero.Center, target.Center))
             {
                 (best, bestScore) = (target, score);
@@ -588,6 +704,13 @@ public sealed class Mission
             return;
         }
 
+        if (target is Lamp lamp)
+        {
+            Tell(EventKind.LampLit, lamp.Center);
+            Zone.OpenGates.Add(lamp.Spot.Name);
+            return;
+        }
+
         if (target is Barrel)
         {
             Burst(target.Center, 5, 60 * Zone.Strength, null);
@@ -595,9 +718,9 @@ public sealed class Mission
         }
 
         Tell(EventKind.FoeHit, target.Center, real);
-        if (weapon?.Learn(real) == true)
+        if (weapon is not null)
         {
-            Tell(EventKind.LevelUp, Hero.Center, weapon.Level, weapon.Kind);
+            Learn(weapon, real);
         }
 
         if (target.IsAlive)
@@ -649,6 +772,7 @@ public sealed class Mission
                 Waves.Clear();
                 break;
             default:
+                (Boss as NightOwl)?.Answer(this, target);
                 Burst(target.Center, 2, 0, null);
                 break;
         }
@@ -735,6 +859,13 @@ public sealed class Mission
     private void Steer(Shot shot, float elapsed)
     {
         shot.Speed -= new Vector3(0, shot.Weight * elapsed, 0);
+        if (shot.Kind == ShotKind.Snowball)
+        {
+            // rolls over the ground
+            var floor = Zone.GetFloor(shot.Place + Vector3.Up, 2);
+            shot.Place = shot.Place with { Y = (float.IsInfinity(floor) ? shot.Place.Y - 1 : floor) + SnowBear.BallRadius };
+        }
+
         if (shot.Kind == ShotKind.Rocket && shot.Age > 0.7f)
         {
             var way = Vector3.Normalize(Hero.Center - shot.Place);
@@ -764,7 +895,7 @@ public sealed class Mission
     {
         if (shot.IsFoe)
         {
-            var reach = shot.Kind == ShotKind.Dart ? 0.55f : 0.8f;
+            var reach = shot.Kind switch { ShotKind.Dart => 0.55f, ShotKind.Snowball => 1.5f, _ => 0.8f };
             if (!IsDown && Hero.DashLeft <= 0 && Vector3.Distance(shot.Place, Hero.Center) < reach)
             {
                 HurtHero(shot.Damage, shot.Place - shot.Speed);
@@ -831,6 +962,11 @@ public sealed class Mission
         }
         else if (target is not null)
         {
+            if (shot.Kind == ShotKind.Snowball)
+            {
+                (target as SnowBear)?.Stun(this);
+            }
+
             Hit(target, shot.Damage, shot.Weapon);
         }
     }
@@ -872,7 +1008,7 @@ public sealed class Mission
 
     private void Learn(Weapon weapon, float damage)
     {
-        if (weapon.Learn(damage))
+        if (weapon.Learn(damage * (Profile.Treasures.Contains(Treasure.Lens) ? 1.6f : 1)))
         {
             Tell(EventKind.LevelUp, Hero.Center, weapon.Level, weapon.Kind);
         }
@@ -885,7 +1021,7 @@ public sealed class Mission
             loot.Age += elapsed;
             var way = Hero.Center - loot.Place;
             var distance = way.Length();
-            if (loot.Age > 0.55f && !IsDown && (distance < 7 || loot.Age > 1.5f))
+            if (loot.Age > 0.55f && !IsDown && (distance < (Profile.Treasures.Contains(Treasure.Magnet) ? 18 : 7) || loot.Age > 1.5f))
             {
                 // flies faster and faster, so that it always arrives
                 loot.Place += way / MathF.Max(0.01f, distance) * MathF.Min(distance, (12 + (loot.Age * 9)) * elapsed);
@@ -930,7 +1066,8 @@ public sealed class Mission
         switch (loot.Kind)
         {
             case LootKind.Cog:
-                Profile.Cogs += loot.Value;
+                // gives one more cog for each four, which a small pile rounds up
+                Profile.Cogs += Profile.Treasures.Contains(Treasure.Magnet) ? loot.Value + ((loot.Value + 3) / 4) : loot.Value;
                 Tell(EventKind.Cog, loot.Place, loot.Value);
                 break;
             case LootKind.Health:
@@ -954,6 +1091,13 @@ public sealed class Mission
 
     private void Fail()
     {
+        if (_hasEmber)
+        {
+            (_hasEmber, Health, _shield) = (false, Profile.MaxHealth * 0.5f, 2);
+            Tell(EventKind.Saved, Hero.Center);
+            return;
+        }
+
         (Health, _downLeft) = (0, DownTime);
         Tell(EventKind.HeroDown, Hero.Center);
     }
@@ -961,6 +1105,7 @@ public sealed class Mission
     private void Restart()
     {
         Hero.Place(Goal.Start, Zone.Heading);
+        UseTreasures();
         (Health, _shield, _safePlace) = (Profile.MaxHealth, 1.5f, Goal.Start);
         Shots.Clear();
         Waves.Clear();
@@ -986,12 +1131,13 @@ public sealed class Mission
     {
         Count = 0;
         Talk = Goal.Talk;
+        UseTreasures();
         if (Chapter == 0 && Profile.Step >= 2)
         {
             Profile.Give(WeaponKind.Sparker);
         }
 
-        if (Chapter == 0 && Goal.Kind == GoalKind.Clear)
+        if (Goal.Kind == GoalKind.Clear && !Foes.Exists(foe => foe.Group == Goal.Group))
         {
             Foes.AddRange(Zone.Spawns.Where(spawn => spawn.Group == Goal.Group).Select(spawn => new Foe(spawn, Zone.Strength, Random)));
         }
@@ -1000,9 +1146,10 @@ public sealed class Mission
         if (Chapter > 0)
         {
             Profile.Give(WeaponKind.Sparker);
-            Profile.HasBoots |= Chapter > 1 || Goal == Zone.Goals[^1];
+            Profile.HasBoots |= Chapters.GetRank(Chapter) > 1 || Goal == Zone.Goals[^1];
         }
 
+        Friend = Boss as Guardian;
         Boss = Goal.Kind == GoalKind.Boss ? Boss.Create(Chapter, Zone.Arena) : null;
     }
 
@@ -1037,6 +1184,10 @@ public sealed class Mission
                 }
 
                 Count = _takenCells.Count;
+                isDone = Count >= Total;
+                break;
+            case GoalKind.Light:
+                Count = Lamps.Count(lamp => lamp.IsLit && lamp.Spot.Group == goal.Group);
                 isDone = Count >= Total;
                 break;
             case GoalKind.Boss:

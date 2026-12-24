@@ -12,13 +12,19 @@ public class BossTest
     [InlineData(1, 3)]
     [InlineData(2, 7)]
     [InlineData(3, 6)]
+    [InlineData(4, 3)]
+    [InlineData(5, 3)]
+    [InlineData(6, 5)]
+    [InlineData(7, 5)]
+    [InlineData(8, 4)]
     public void Boss_CanBeBeaten_ButIsNoWalk(int chapter, int step)
     {
         var profile = new Profile { Chapter = chapter, Step = step, HasBoots = chapter > 1 };
-        profile.Give(WeaponKind.Popper).Level = chapter;
-        profile.Give(WeaponKind.Swarm).Level = chapter;
+        var level = Math.Max(1, (Chapters.GetRank(chapter) + 1) / 2);
+        profile.Give(WeaponKind.Popper).Level = level;
+        profile.Give(WeaponKind.Swarm).Level = level;
         var sparker = profile.Give(WeaponKind.Sparker);
-        sparker.Level = Math.Min(Weapon.LastLevel, chapter + 1);
+        sparker.Level = Math.Min(Weapon.LastLevel, level + 1);
         var mission = new Mission(chapter, profile, new Random(3));
         var boss = mission.Boss!;
         var hurts = 0;

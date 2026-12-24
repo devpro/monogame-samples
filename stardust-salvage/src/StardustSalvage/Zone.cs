@@ -7,6 +7,29 @@ public enum Stuff
     Rock,
     Deck,
     Wall,
+    Glow,
+
+    /// <summary>
+    /// Is solid but not drawn as a box, because something else is drawn there, such as a tree.
+    /// </summary>
+    Hidden
+}
+
+public enum Weather
+{
+    Clear,
+    Sun,
+    Rain,
+    Snow,
+    Storm,
+    Night
+}
+
+public enum TreeKind
+{
+    Palm,
+    Willow,
+    Pine,
     Glow
 }
 
@@ -16,13 +39,37 @@ public enum GoalKind
     Smash,
     Clear,
     Cells,
+    Light,
     Boss
 }
 
 /// <summary>
-/// A solid box of the scenery. A gate is one that goes away when its goal is reached.
+/// A solid box of the scenery. A gate is one that goes away when its goal is reached, and a bridge of light is one that appears.
 /// </summary>
-public sealed record Block(BoundingBox Box, Stuff Stuff, Color Color, string? Gate = null);
+public sealed record Block(BoundingBox Box, Stuff Stuff, Color Color, string? Gate = null, string? Needs = null);
+
+/// <summary>
+/// A flower that throws the hero up.
+/// </summary>
+public sealed record Spring(Vector3 Place, float Speed)
+{
+    public const float Reach = 1.5f;
+}
+
+/// <summary>
+/// A place where the air rises, and lifts a hero who glides.
+/// </summary>
+public sealed record Wind(BoundingBox Box, float Speed);
+
+/// <summary>
+/// The water of a world. It goes down to its second level when the gate is open.
+/// </summary>
+public sealed record Water(float Level, Color Color, float LowLevel = 0, string? Gate = null);
+
+/// <summary>
+/// A lamp that a blow or a shot lights. It opens what has its name.
+/// </summary>
+public sealed record LampSpot(Vector3 Place, string Name, string Group);
 
 /// <summary>
 /// A platform that goes from one place to another and back. The places are the middles of its top.
@@ -64,7 +111,10 @@ public sealed record Look(
 /// </summary>
 public sealed class Zone(string name, Look look, float wealth, float strength)
 {
+    private const float DrainSpeed = 1.6f;
+
     private readonly List<BoundingBox> _solids = [];
+    private float _time;
 
     public string Name { get; } = name;
 
@@ -114,6 +164,48 @@ public sealed class Zone(string name, Look look, float wealth, float strength)
 
     public List<Vector3> Stars { get; } = [];
 
+    /// <summary>
+    /// Gets or sets the place of the treasure, at the end of the side path.
+    /// </summary>
+    public Vector3 Treasure { get; set; }
+
+    public Weather Weather { get; init; }
+
+    public Water? Water { get; init; }
+
+    /// <summary>
+    /// Gets the height of the water now, or minus infinity in a dry world.
+    /// </summary>
+    public float WaterLevel { get; private set; } = float.NegativeInfinity;
+
+    /// <summary>
+    /// Gets the function that tells where the ground is slippery.
+    /// </summary>
+    public Func<float, float, bool>? Ice { get; init; }
+
+    /// <summary>
+    /// Gets the place where the ship stands.
+    /// </summary>
+    public Vector3 Ship { get; set; } = new(0, 0, 9);
+
+    public List<Spring> Springs { get; } = [];
+
+    public List<Wind> Winds { get; } = [];
+
+    public List<LampSpot> Lamps { get; } = [];
+
+    /// <summary>
+    /// Gets the lights that shine on the ground around them.
+    /// </summary>
+    public List<(Vector3 Place, Color Color, float Reach)> Lights { get; } = [];
+
+    public List<(Vector3 Place, float Size, TreeKind Kind)> Trees { get; } = [];
+
+    /// <summary>
+    /// Gets the roofs of the houses, which are only looked at.
+    /// </summary>
+    public List<(Vector3 Foot, Vector3 Size, Color Color)> Roofs { get; } = [];
+
     public List<Goal> Goals { get; } = [];
 
     /// <summary>
@@ -136,7 +228,7 @@ public sealed class Zone(string name, Look look, float wealth, float strength)
         _solids.Clear();
         foreach (var block in Blocks)
         {
-            if (block.Gate is null || !OpenGates.Contains(block.Gate))
+            if (IsThere(block))
             {
                 _solids.Add(block.Box);
             }
@@ -148,6 +240,27 @@ public sealed class Zone(string name, Look look, float wealth, float strength)
         }
 
         _solids.AddRange(others);
+        if (Water is not null)
+        {
+            var level = Water.Gate is not null && OpenGates.Contains(Water.Gate) ? Water.LowLevel : Water.Level;
+            // lets the water go down slowly in a game, but starts at the right level
+            WaterLevel = time <= 0 ? level : MathF.Max(level, WaterLevel - (DrainSpeed * (time - _time)));
+        }
+
+        _time = time;
+    }
+
+    /// <summary>
+    /// Tells if a block is solid now.
+    /// </summary>
+    public bool IsThere(Block block)
+    {
+        return (block.Gate is null || !OpenGates.Contains(block.Gate)) && (block.Needs is null || OpenGates.Contains(block.Needs));
+    }
+
+    public Wind? GetWind(Vector3 place)
+    {
+        return Winds.Find(wind => wind.Box.Contains(place) != ContainmentType.Disjoint);
     }
 
     public float GetGround(float x, float z)
@@ -253,10 +366,64 @@ public sealed class Zone(string name, Look look, float wealth, float strength)
         return new Vector3(x, GetGround(x, z) + lift, z);
     }
 
-    public void AddBlock(Vector3 top, Vector3 size, Stuff stuff, Color color, string? gate = null)
+    public void AddBlock(Vector3 top, Vector3 size, Stuff stuff, Color color, string? gate = null, string? needs = null)
     {
         var half = new Vector3(size.X / 2, 0, size.Z / 2);
-        Blocks.Add(new Block(new BoundingBox(top - half - new Vector3(0, size.Y, 0), top + half), stuff, color, gate));
+        Blocks.Add(new Block(new BoundingBox(top - half - new Vector3(0, size.Y, 0), top + half), stuff, color, gate, needs));
+    }
+
+    /// <summary>
+    /// Builds a small house with a roof.
+    /// </summary>
+    public void AddHouse(Vector3 foot, Vector3 size, Color wall, Color roof)
+    {
+        AddBlock(foot + new Vector3(0, size.Y, 0), size + new Vector3(0, 1.5f, 0), Stuff.Wall, wall);
+        Roofs.Add((foot + new Vector3(0, size.Y, 0), new Vector3(size.X * 1.25f, size.Y * 0.6f, size.Z * 1.25f), roof));
+    }
+
+    public void AddTree(Vector3 foot, float size, TreeKind kind)
+    {
+        Trees.Add((foot, size, kind));
+        AddBlock(foot + new Vector3(0, size * 0.8f, 0), new Vector3(0.6f, (size * 0.8f) + 0.5f, 0.6f), Stuff.Hidden, Color.White);
+    }
+
+    /// <summary>
+    /// Plants trees where nothing else stands. The way stays free, so that nobody runs into a trunk.
+    /// </summary>
+    public void Plant(TreeKind kind, int seed, int count, float size, params Vector2[] way)
+    {
+        var random = new Random(seed);
+        var busy = Crates.Concat(Barrels).Concat(Stalls).Concat(Cells).Concat(Stars).Concat(Spawns.Select(spawn => spawn.Place)).Concat(Springs.Select(spring => spring.Place))
+            .Concat(Lamps.Select(lamp => lamp.Place)).Concat(Goals.Select(goal => goal.Start)).Append(Treasure).Append(Ship).ToList();
+        for (var i = 0; i < count * 12 && Trees.Count < count; i++)
+        {
+            var place = Drop(MathHelper.Lerp(Extent.Min.X, Extent.Max.X, random.NextSingle()), MathHelper.Lerp(Extent.Min.Y, Extent.Max.Y, random.NextSingle()));
+            var isFree = place.Y > (Water?.Level ?? -99) + 0.5f && !IsTooSteep(place, Vector3.Right, 0.6f) && !IsTooSteep(place, Vector3.Forward, 0.6f)
+                && !IsTooSteep(place, Vector3.Left, 0.6f) && !IsTooSteep(place, Vector3.Backward, 0.6f)
+                && Vector3.Distance(place, Arena) > ArenaRadius + 1 && Ice?.Invoke(place.X, place.Z) != true
+                && !busy.Exists(other => new Vector2(other.X - place.X, other.Z - place.Z).Length() < 3.5f)
+                && !Blocks.Exists(block => Vector3.Distance(Vector3.Clamp(place, block.Box.Min, block.Box.Max), place) < 2.6f)
+                && !IsNearWay(new Vector2(place.X, place.Z), way);
+            if (isFree)
+            {
+                AddTree(place, size * (0.75f + (0.5f * random.NextSingle())), kind);
+            }
+        }
+    }
+
+    private static bool IsNearWay(Vector2 place, Vector2[] way)
+    {
+        for (var i = 0; i + 1 < way.Length; i++)
+        {
+            var line = way[i + 1] - way[i];
+            var amount = MathHelper.Clamp(Vector2.Dot(place - way[i], line) / MathF.Max(0.01f, line.LengthSquared()), 0, 1);
+            if (Vector2.Distance(place, way[i] + (line * amount)) < 4)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public void AddFoes(string group, params (FoeKind Kind, float X, float Y, float Z)[] foes)

@@ -18,7 +18,6 @@ public static class Score
 {
     public const int Rate = 22050;
     public const int Boss = 4;
-    public const int Count = 5;
 
     private const int Bars = 16;
     private const int TableSize = 2048;
@@ -35,8 +34,29 @@ public static class Score
         new(112, [(40, true), (40, true), (36, false), (38, false), (40, true), (40, true), (45, true), (35, false)],
             [0, -1, 0, 2, -1, 0, -1, 3, 2, -1, 0, -1, 1, -1, -1, -1, 0, -1, 0, 4, -1, 3, -1, 2, 1, -1, 2, -1, 0, -1, -1, -1], 0.7f),
         new(144, [(38, true), (38, true), (34, false), (36, false), (38, true), (43, true), (34, false), (33, false)],
-            [0, 0, 2, 0, 4, 0, 2, 3, 0, 0, 2, 0, 5, 4, 2, 1, 0, 0, 2, 0, 4, 5, 6, 4, 5, 4, 2, 1, 2, -1, 1, -1], 0.8f)
+            [0, 0, 2, 0, 4, 0, 2, 3, 0, 0, 2, 0, 5, 4, 2, 1, 0, 0, 2, 0, 4, 5, 6, 4, 5, 4, 2, 1, 2, -1, 1, -1], 0.8f),
+        // follows with the worlds of the sun, the rain, the snow, the storm and the night
+        new(124, [(48, false), (53, false), (48, false), (43, false), (45, true), (53, false), (43, false), (48, false)],
+            [2, -1, 4, -1, 5, 4, -1, 2, 3, -1, 2, 1, -1, -1, 0, -1, 2, -1, 4, -1, 5, -1, 6, 5, 4, -1, 3, 2, -1, -1, -1, -1], 0.55f),
+        new(88, [(43, true), (39, false), (46, false), (41, false), (43, true), (36, true), (39, false), (38, false)],
+            [4, -1, -1, 2, -1, -1, 3, -1, 2, -1, 1, -1, -1, -1, -1, -1, 4, -1, -1, 5, -1, -1, 4, 2, 1, -1, -1, -1, 0, -1, -1, -1], 0.5f),
+        new(100, [(50, false), (45, false), (47, true), (42, true), (43, false), (50, false), (43, false), (45, false)],
+            [4, -1, 5, -1, 4, -1, 2, -1, -1, -1, 1, 2, 4, -1, -1, -1, 5, -1, 6, -1, 5, -1, 4, -1, -1, -1, 2, 1, 2, -1, -1, -1], 0.5f),
+        new(126, [(40, true), (43, false), (38, false), (45, true), (40, true), (36, false), (38, false), (47, true)],
+            [0, -1, 2, 3, -1, 4, -1, 2, 3, -1, -1, 1, 2, -1, -1, -1, 4, -1, 5, 6, -1, 5, -1, 4, 3, -1, 2, -1, 0, -1, -1, -1], 0.7f),
+        new(84, [(42, true), (38, false), (45, false), (40, false), (42, true), (38, false), (47, true), (37, true)],
+            [2, -1, -1, -1, 4, -1, 3, -1, -1, -1, 1, -1, 0, -1, -1, -1, 2, -1, -1, -1, 5, -1, 4, -1, -1, -1, 2, -1, 1, -1, -1, -1], 0.4f)
     ];
+
+    public static int Count => s_pieces.Length;
+
+    /// <summary>
+    /// Gets the piece of a world. The piece of the bosses stands between the first worlds and the others.
+    /// </summary>
+    public static int GetPiece(int chapter)
+    {
+        return chapter < Boss ? chapter : chapter + 1;
+    }
 
     /// <summary>
     /// Plays one voice of a piece, with values from -1 to 1. The end of the last notes goes on over the start, so that the loop is not heard.
@@ -120,6 +140,32 @@ public static class Score
         }
 
         return sound;
+    }
+
+    /// <summary>
+    /// Plays the soft noise of the rain or of the wind, as a loop. A lower tone sounds like wind.
+    /// </summary>
+    public static float[] PlayNoise(float tone, float swing)
+    {
+        const int length = 6;
+        var random = new Random(8);
+        var sound = new float[(length + 1) * Rate];
+        var low = 0f;
+        for (var i = 0; i < sound.Length; i++)
+        {
+            var wave = 1 - (swing * (0.5f + (0.5f * MathF.Cos(i / (float)Rate * MathF.Tau / length * 2))));
+            low += ((random.NextSingle() * 2) - 1 - low) * tone * wave;
+            sound[i] = low * wave * 0.5f / MathF.Sqrt(tone);
+        }
+
+        // mixes the end into the start, so that the loop has no edge
+        for (var i = 0; i < Rate; i++)
+        {
+            var amount = i / (float)Rate;
+            sound[i] = (sound[i] * amount) + (sound[(length * Rate) + i] * (1 - amount));
+        }
+
+        return sound[..(length * Rate)];
     }
 
     public static byte[] ToBytes(float[] sound)

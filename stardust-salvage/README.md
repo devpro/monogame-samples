@@ -2,17 +2,31 @@
 
 ![The fight for the hearth of Lantern Yard](screenshot.png)
 
-An adventure of two robots, with a start, an end and three bosses.
+An adventure of two robots, with a start, an end, nine worlds and eight bosses.
 Every world has a hearth, which keeps it warm.
 Magnate Orlo Grasp steals them to build a perfect world for himself, and Tock and Dot go to bring them back.
 
 - **Lantern Yard**: the home moon, where Tock learns to run, strike and shoot.
 - **Ember Dunes**: an open desert to explore. Three power cells open the canyon, where Old Sawtooth swims under the sand.
+- **Palmira Isles**: sun and a warm sea. Large flowers throw Tock up to the high rocks, and King Clack stops the shots with his claws.
+- **Gullmere Valley**: rain over a drowned village. The keys of the dam let the water go away, and Mudwick rolls where the river was.
 - **Halcyon Heights**: a city above the clouds, with moving platforms and rails to ride. The Auditor guards it from the air.
+- **Frostbell**: snow, and a frozen lake to slide on. Fires open the pass to Grumblefrost, who does not like his own snowballs.
+- **The Tempest Rigs**: platforms in a storm. Rising air carries a glide from one to the next, up to the dragon Skyrend.
+- **Murmur Woods**: night. Each lamp that Tock strikes makes a bridge of light, and Hush the owl blows them out.
 - **The Perfect World**: the factory of Grasp, who waits in a machine of his own.
 
 The light in the world and the arrow on the screen always show the next place to go.
 The game saves after each goal, and a fall or a defeat only brings Tock back a few steps.
+
+## Treasures
+
+Each world hides a treasure at the end of a side path, which the tale never needs.
+It gives something for the rest of the tale, such as a third jump, a longer glide or cogs that come from far away.
+The first one, in Lantern Yard, shows the stars and the treasures that are near.
+
+The page **Worlds and treasures**, in the menu and in the pause, shows what is found in each world.
+It also brings Tock back to a world that he knows, and the tale waits for him.
 
 ## Weapons
 
@@ -60,24 +74,29 @@ The tale is a JSON file, and the game starts anew without it:
 
 File                                    | Role
 ----------------------------------------|---------------------------------------------------------------
-`Chapters.cs`, `Zone.cs`, `Rail.cs`     | Build the four worlds, their goals and their rails
+`Chapters.cs`, `Zone.cs`, `Rail.cs`     | Build the worlds, their goals and their rails
+`Chapters.Weather.cs`                   | Builds the worlds of the sun, the rain, the snow, the storm and the night
+`Treasure.cs`                           | Describes the treasures
 `Story.cs`                              | Holds the talks
 `Mission.cs`                            | Holds the rules: goals, shots, loot, health
 `Hero.cs`                               | Moves the hero: run, jumps, glide, dash, wrench, rails
 `Weapon.cs`, `Profile.cs`               | Describe the weapons, the prices and what the hero owns
-`Foe.cs`, `Boss.cs`                     | Move the enemies and the three bosses
+`Foe.cs`, `Boss.cs`, `Guardians.cs`     | Move the enemies, the bosses and the five guardians
 `Shot.cs`, `Target.cs`                  | Describe what flies, and what can be hit
 `SaveFile.cs`                           | Keeps the profile on the disk
 `ZoneView.cs`, `Cast.cs`, `Effects.cs`  | Draw the world, the characters, the shots and the sparks
+`WeatherView.cs`                        | Draws the water, the rain, the snow, the wind and the fireflies
+`Creature.cs`                           | Bends the bones of the guardians, whose models have no animation
 `Rig.cs`                                | Gives a size to the models, whose packs use different units
 `ChaseCamera.cs`                        | Follows the hero, and looks up at a boss that flies
 `SalvageHud.cs`                         | Draws the health, the talks, the weapons and the stall
 `Score.cs`, `SalvageSounds.cs`          | Write the music, and add the drums in a fight
 `StardustSalvageGame.cs`                | Reads the keys, the mouse and the game pad, and draws
 
-In the tests, `Pilot.cs` plays each world to its end at two frame rates, and beats the three bosses.
+In the tests, `Pilot.cs` plays each world to its end at two frame rates, beats the bosses and reaches the treasures.
 
 With `--screenshot`, the seed chooses the place: 23 is the world 2 and its goal 3, both counted from zero, and 423 does the same with the weapon 4.
+The worlds 4 to 8 are the sun, the rain, the snow, the storm and the night, and 1000 more gives all the treasures.
 
 ## Credits
 
@@ -90,7 +109,7 @@ Tock, the body of the last boss            | Tomás Laulhé (Quaternius), [Robot
 Dot, the soldiers, the beetles, the bees   | [GDQuest](https://github.com/gdquest-demos/godot-4-3D-Characters)                                      | CC-BY-NC-SA 4.0
 The large robots                           | Juan Linietsky and Fernando Miguel Calabró, [Godot TPS demo](https://github.com/godotengine/tps-demo)  | CC-BY 3.0
 The shark, the saucer, Grasp, the barrels  | [Babylon.js Assets](https://github.com/BabylonJS/Assets)                                               | CC-BY 4.0
-The rocket, the mushrooms                  | [Polygonal Mind](https://github.com/ToxSam/cc0-models-Polygonal-Mind)                                  | CC0 1.0
+The rocket, the mushrooms, the guardians   | [Polygonal Mind](https://github.com/ToxSam/cc0-models-Polygonal-Mind)                                  | CC0 1.0
 The weapons, the sounds                    | [Kenney](https://kenney.nl), [Starter Kit FPS](https://github.com/KenneyNL/Starter-Kit-FPS) and [3D Platformer](https://github.com/KenneyNL/Starter-Kit-3D-Platformer) | CC0 1.0
 
 The colors of the soldiers, the large robots and the bosses are changed when they are drawn.

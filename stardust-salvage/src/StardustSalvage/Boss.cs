@@ -39,8 +39,20 @@ public abstract class Boss(string name, float health) : Target(health)
         {
             1 => new SandShark(arena),
             2 => new Saucer(arena),
+            4 => new ClawKing(arena),
+            5 => new ShellRoller(arena),
+            6 => new SnowBear(arena),
+            7 => new StormDragon(arena),
+            8 => new NightOwl(arena),
             _ => new Titan(arena)
         };
+    }
+
+    /// <summary>
+    /// Moves the body after the end of the fight.
+    /// </summary>
+    public virtual void Rest(Mission mission, float elapsed)
+    {
     }
 
     public void Update(Mission mission, float elapsed)
@@ -49,6 +61,7 @@ public abstract class Boss(string name, float health) : Target(health)
         if (!IsAlive)
         {
             DownTime += elapsed;
+            Rest(mission, elapsed);
             return;
         }
 

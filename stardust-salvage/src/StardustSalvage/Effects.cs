@@ -11,6 +11,7 @@ public sealed class Effects(Shapes shapes)
     private static readonly Color s_cog = new(214, 172, 96);
     private static readonly Color s_glass = new(120, 206, 214);
     private static readonly Color s_hearth = new(244, 186, 110);
+    private static readonly Color s_flame = new(240, 190, 112);
 
     public Sparks Sparks { get; } = new();
 
@@ -54,6 +55,29 @@ public sealed class Effects(Shapes shapes)
             case EventKind.Star or EventKind.Cell or EventKind.LevelUp or EventKind.GoalDone:
                 Sparks.Ring(place, 6, s_glass, 0.8f);
                 Sparks.Burst(place, 20, 5, new Color(220, 226, 190), 0.15f, 0.9f, 1);
+                break;
+            case EventKind.Spring:
+                Sparks.Burst(place, 14, 5, new Color(232, 150, 140), 0.18f, 0.6f, 3);
+                break;
+            case EventKind.Splash:
+                Sparks.Burst(place, 30, 7, new Color(150, 200, 210), 0.24f, 0.8f, 11);
+                break;
+            case EventKind.LampLit:
+                Sparks.Burst(place, 20, 4, s_flame, 0.16f, 1, -1);
+                Sparks.Ring(place, 4, s_flame, 0.8f);
+                break;
+            case EventKind.LampOut:
+                Sparks.Burst(place, 14, 3, new Color(120, 124, 150), 0.3f, 0.9f, -1);
+                break;
+            case EventKind.Treasure or EventKind.Saved:
+                Sparks.Ring(place, 7, s_flame, 1);
+                Sparks.Burst(place, 40, 6, new Color(236, 200, 120), 0.2f, 1.3f, 1);
+                break;
+            case EventKind.Coil:
+                Sparks.Ring(place, happening.Value * 2.2f, new Color(126, 170, 214), 0.45f);
+                break;
+            case EventKind.Return:
+                Sparks.Burst(place, 22, 8, new Color(206, 216, 228), 0.2f, 0.6f, 6);
                 break;
             case EventKind.Sand:
                 Sparks.Burst(place, 24, 7, new Color(206, 168, 124), 0.4f, 0.8f, 9);
@@ -137,6 +161,29 @@ public sealed class Effects(Shapes shapes)
             DrawStall(stall, time);
         }
 
+        foreach (var spring in mission.Zone.Springs)
+        {
+            DrawFlower(spring.Place, time);
+        }
+
+        foreach (var lamp in mission.Lamps)
+        {
+            DrawLamp(lamp.Position, lamp.IsLit);
+        }
+
+        if (!mission.HasTreasure && mission.Zone.Treasure != Vector3.Zero)
+        {
+            DrawChest(mission.Zone.Treasure, time);
+        }
+
+        if (mission.Boss is NightOwl owl)
+        {
+            foreach (var beacon in owl.Parts.Cast<NightOwl.Beacon>())
+            {
+                DrawLamp(beacon.Position, beacon.IsLit);
+            }
+        }
+
         if (mission.Boss is Saucer saucer)
         {
             foreach (var pylon in saucer.Parts)
@@ -172,6 +219,16 @@ public sealed class Effects(Shapes shapes)
         foreach (var wave in mission.Waves)
         {
             DrawWave(wave);
+        }
+
+        foreach (var lamp in mission.Lamps.Where(lamp => lamp.IsLit))
+        {
+            DrawGlow(mission, lamp.Position, right, up, time);
+        }
+
+        if (!mission.HasTreasure && mission.Zone.Treasure != Vector3.Zero)
+        {
+            shapes.Disc(mission.Zone.Treasure + new Vector3(0, 1, 0), right * 2, up * 2, s_flame * 0.3f, Color.Transparent);
         }
 
         if (mission.Boss is { } boss)
@@ -227,6 +284,66 @@ public sealed class Effects(Shapes shapes)
             shapes.Triangle(place - side, place + side, place + top + side, color * strength, color * strength, Color.Transparent);
             shapes.Triangle(place - side, place + top + side, place + top - side, color * strength, Color.Transparent, Color.Transparent);
         }
+    }
+
+    /// <summary>
+    /// Draws a lamp on a post. Only the color of its glass tells if it burns, and a soft light around it.
+    /// </summary>
+    private void DrawLamp(Vector3 foot, bool isLit)
+    {
+        var (iron, glass) = (new Color(78, 74, 98), isLit ? s_flame : new Color(98, 108, 142));
+        shapes.Box(foot + new Vector3(0, 0.15f, 0), new Vector3(0.9f, 0.3f, 0.9f), iron);
+        shapes.Box(foot + new Vector3(0, 0.7f, 0), new Vector3(0.22f, 1.2f, 0.22f), iron);
+        shapes.Box(foot + new Vector3(0, 1.3f, 0), new Vector3(0.8f, 0.14f, 0.8f), iron);
+        shapes.Box(foot + new Vector3(0, 1.7f, 0), new Vector3(0.52f, 0.66f, 0.52f), glass);
+        foreach (var (x, z) in new[] { (-0.32f, -0.32f), (0.32f, -0.32f), (-0.32f, 0.32f), (0.32f, 0.32f) })
+        {
+            shapes.Box(foot + new Vector3(x, 1.7f, z), new Vector3(0.09f, 0.7f, 0.09f), iron);
+        }
+
+        shapes.Pyramid(foot + new Vector3(0, 2.05f, 0), new Vector3(1, 0.5f, 1), iron);
+    }
+
+    private void DrawGlow(Mission mission, Vector3 foot, Vector3 right, Vector3 up, float time)
+    {
+        var size = 2.4f + (0.1f * MathF.Sin((time * 1.3f) + foot.X));
+        shapes.Disc(foot + new Vector3(0, 1.7f, 0), right * size, up * size, s_flame * 0.34f, Color.Transparent);
+        var floor = mission.Zone.GetFloor(foot + new Vector3(0, 0.2f, 0));
+        if (!float.IsInfinity(floor))
+        {
+            shapes.Disc(new Vector3(foot.X, floor + 0.06f, foot.Z), 3.4f, s_flame * 0.24f, Color.Transparent);
+        }
+    }
+
+    /// <summary>
+    /// Draws the flower that throws the hero up.
+    /// </summary>
+    private void DrawFlower(Vector3 foot, float time)
+    {
+        var breath = 1 + (0.05f * MathF.Sin(time * 2));
+        shapes.Box(foot + new Vector3(0, 0.12f, 0), new Vector3(0.9f, 0.24f, 0.9f), new Color(96, 150, 92));
+        for (var i = 0; i < 8; i++)
+        {
+            var world = Matrix.CreateTranslation(0, 0, 0.95f * breath) * Matrix.CreateRotationX(-0.22f) * Matrix.CreateRotationY(i * MathHelper.TwoPi / 8) * Matrix.CreateTranslation(foot + new Vector3(0, 0.3f, 0));
+            shapes.Box(world, new Vector3(0.62f, 0.12f, 1.15f), i % 2 == 0 ? new Color(222, 112, 122) : new Color(232, 146, 130));
+        }
+
+        shapes.Box(foot + new Vector3(0, 0.42f, 0), new Vector3(0.85f, 0.26f * breath, 0.85f), new Color(236, 196, 108));
+        shapes.Box(foot + new Vector3(0, 0.42f, 0), new Vector3(0.85f, 0.26f * breath, 0.85f), new Color(236, 196, 108), MathHelper.PiOver4);
+    }
+
+    private void DrawChest(Vector3 foot, float time)
+    {
+        var (wood, gold) = (new Color(120, 70, 96), new Color(232, 188, 98));
+        shapes.Box(foot + new Vector3(0, 0.34f, 0), new Vector3(1.3f, 0.68f, 0.86f), wood);
+        shapes.Box(foot + new Vector3(0, 0.82f, 0), new Vector3(1.36f, 0.3f, 0.92f), new Color(148, 88, 112));
+        foreach (var x in new[] { -0.5f, 0.5f })
+        {
+            shapes.Box(foot + new Vector3(x, 0.5f, 0), new Vector3(0.16f, 1.02f, 0.96f), gold);
+        }
+
+        shapes.Box(foot + new Vector3(0, 0.66f, 0), new Vector3(0.3f, 0.3f, 1), gold);
+        Diamond(foot + new Vector3(0, 1.75f + (0.1f * MathF.Sin(time * 1.6f)), 0), 0.28f, 0.42f, gold, time);
     }
 
     private void DrawStall(Vector3 foot, float time)
@@ -287,15 +404,32 @@ public sealed class Effects(Shapes shapes)
                 ShotKind.Comet => (new Color(160, 152, 240), 0.5f, 3.4f),
                 ShotKind.Dart => (new Color(232, 108, 96), 0.2f, 0.9f),
                 ShotKind.Orb => (new Color(126, 206, 160), 0.42f, 0),
+                ShotKind.Mud => (new Color(128, 94, 66), 0.5f, 0),
+                ShotKind.Snowball => (new Color(204, 214, 228), SnowBear.BallRadius, 0),
                 _ => (new Color(226, 128, 84), 0.26f, 1.4f)
             };
             if (!isSoft)
             {
-                if (shot.Kind is not ShotKind.Bolt and not ShotKind.Orb and not ShotKind.Comet)
+                if (shot.Kind == ShotKind.Snowball)
+                {
+                    // turns three boxes together, which look like a round ball
+                    var roll = Matrix.CreateFromAxisAngle(Vector3.Normalize(Vector3.Cross(Vector3.Up, way) + new Vector3(0.001f, 0, 0)), time * 9);
+                    for (var i = 0; i < 3; i++)
+                    {
+                        shapes.Box(Matrix.CreateRotationX(i * 0.8f) * Matrix.CreateRotationZ(i * 0.8f) * roll * Matrix.CreateTranslation(shot.Place), new Vector3(size * 1.5f), color);
+                    }
+                }
+                else if (shot.Kind is not ShotKind.Bolt and not ShotKind.Orb and not ShotKind.Comet)
                 {
                     shapes.Box(Matrix.CreateRotationX(time * 6) * Matrix.CreateRotationY(time * 5) * Matrix.CreateTranslation(shot.Place), new Vector3(size * 1.3f), color);
                 }
 
+                continue;
+            }
+
+            if (shot.Kind is ShotKind.Snowball or ShotKind.Mud)
+            {
+                DrawShadow(mission, shot.Place, size);
                 continue;
             }
 
@@ -402,6 +536,37 @@ public sealed class Effects(Shapes shapes)
                 break;
             case Titan titan:
                 DrawShadow(mission, titan.Position, 4);
+                break;
+            case StormDragon { IsAlive: true } dragon:
+                DrawShadow(mission, dragon.Position, 3);
+                if (dragon.State == StormDragon.Mode.Drink)
+                {
+                    // fills the rod and the dragon with light, slowly, so that the player sees the time that is left
+                    var blue = new Color(142, 176, 226);
+                    var size = 1.5f + (4 * dragon.Charge);
+                    shapes.Disc(dragon.Center, right * size, up * size, blue * (0.18f + (0.25f * dragon.Charge)), Color.Transparent);
+                    shapes.Disc(dragon.Rod + new Vector3(0, 2.4f, 0), right * 1.6f, up * 3, blue * 0.3f, Color.Transparent);
+                }
+
+                break;
+            case NightOwl owl:
+                DrawShadow(mission, owl.Position, 2.4f);
+                foreach (var beacon in owl.Parts.Cast<NightOwl.Beacon>().Where(beacon => beacon.IsLit))
+                {
+                    DrawGlow(mission, beacon.Position, right, up, time);
+                }
+
+                if (owl.IsAlive)
+                {
+                    // is the only thing that shows the owl in the dark
+                    var eye = owl.Center + (owl.GetForward() * 2.8f);
+                    var wide = owl.State == NightOwl.Mode.Stare ? 1.7f : 0.9f;
+                    shapes.Disc(eye, right * wide, up * wide, new Color(232, 116, 128) * 0.5f, Color.Transparent);
+                }
+
+                break;
+            case Guardian guardian:
+                DrawShadow(mission, guardian.Position, 3.2f);
                 break;
             case SandShark { IsAlive: true, State: SandShark.Mode.Rush or SandShark.Mode.Circle } shark:
                 // lets the sand rise at both sides of the fin

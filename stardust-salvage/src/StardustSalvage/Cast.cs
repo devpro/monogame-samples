@@ -31,6 +31,11 @@ public sealed class Cast : IDisposable
     private readonly Rig _barrel;
     private readonly Rig _blaster;
     private readonly Rig _repeater;
+    private readonly Creature _crab;
+    private readonly Creature _snail;
+    private readonly Creature _bear;
+    private readonly Creature _dragon;
+    private readonly Creature _owl;
     private readonly Animator _hero;
     private readonly Animator _friend;
     private readonly int[] _arm;
@@ -64,11 +69,17 @@ public sealed class Cast : IDisposable
             () => Load("polygonal/Colony_Mushroom_Art.glb", 1),
             () => Load("babylon/ExplodingBarrel.glb", 1.25f),
             () => Load("shooter/blaster.glb", 0.85f, false, isCentered: true),
-            () => Load("shooter/blaster-repeater.glb", 1, false, isCentered: true)
+            () => Load("shooter/blaster-repeater.glb", 1, false, isCentered: true),
+            () => Load("polygonal/030_Crabylon_Art.glb", 9.6f, false),
+            () => Load("polygonal/031_Snailus_Art.glb", 4.4f),
+            () => Load("polygonal/003_Hexabear_Art.glb", 4.8f),
+            () => Load("polygonal/021_Rhomgon_Art.glb", 9, false),
+            () => Load("polygonal/028_Hexowl_Art.glb", 8.6f, false)
         };
         var rigs = tasks.AsParallel().AsOrdered().Select(task => task()).ToArray();
         (_robot, _dot, _grunt, _beetle, _bee, _brute, _shark, _saucer) = (rigs[0], rigs[1], rigs[2], rigs[3], rigs[4], rigs[5], rigs[6], rigs[7]);
         (_titan, _grasp, _rocket, _mushroom, _barrel, _blaster, _repeater) = (rigs[8], rigs[9], rigs[10], rigs[11], rigs[12], rigs[13], rigs[14]);
+        (_crab, _snail, _bear, _dragon, _owl) = (new(rigs[15]), new(rigs[16]), new(rigs[17]), new(rigs[18]), new(rigs[19]));
         _hero = new Animator(_robot.Model, "Idle");
         _friend = new Animator(_dot.Model, "Idle");
         _shoulder = _robot.Model.FindNode("UpperArm.R");
@@ -103,7 +114,7 @@ public sealed class Cast : IDisposable
             animator.Update(elapsed);
         }
 
-        if (mission.Boss is { } boss)
+        if (mission.Boss is { } boss and not Guardian)
         {
             var animator = _animators.GetValue(boss, _ => boss switch
             {
@@ -214,8 +225,46 @@ public sealed class Cast : IDisposable
         }
     }
 
+    private void DrawGuardian(Guardian guardian, float time)
+    {
+        var (creature, middle) = guardian switch
+        {
+            ClawKing => (_crab, 1.2f),
+            ShellRoller => (_snail, 2.2f),
+            SnowBear => (_bear, 2.2f),
+            StormDragon => (_dragon, 1.6f),
+            _ => (_owl, 1.6f)
+        };
+        var hit = MathF.Max(0, 1 - (guardian.SinceHit * 7)) * 0.03f;
+        // sits down and becomes calm at the end, because the hero sets it free and does not destroy it
+        var calm = guardian.IsAlive ? 0 : MathHelper.Clamp(guardian.DownTime, 0, 1);
+        var dance = guardian.DanceLeft > 0 ? 0.12f * MathF.Sin(time * 8) : 0;
+        var world = Matrix.CreateScale(1 + hit, 1 - hit - (0.12f * calm), 1 + hit) * Matrix.CreateTranslation(0, -middle, 0) * Matrix.CreateRotationX(guardian.IsAlive ? guardian.Pitch : 0)
+            * Matrix.CreateRotationZ(((1 - calm) * guardian.Roll) + dance) * Matrix.CreateRotationY(guardian.Heading) * Matrix.CreateTranslation(guardian.Position + new Vector3(0, middle, 0));
+        if (guardian is NightOwl owl)
+        {
+            var sight = MathHelper.Lerp(0.16f, 1.15f, owl.IsAlive ? owl.Sight : 1);
+            _renderer.Paint = _ => new Vector3(sight);
+        }
+
+        if (guardian is ClawKing)
+        {
+            // makes the strong red of the shell softer
+            _renderer.Paint = _ => new Vector3(0.8f, 0.95f, 0.95f);
+        }
+
+        _renderer.Draw(creature.Rig.Model, creature.GetPose(guardian, guardian.IsAlive ? time : 0), creature.Rig.GetWorld(world));
+        _renderer.Paint = null;
+    }
+
     public void DrawBoss(Boss boss, float time)
     {
+        if (boss is Guardian guardian)
+        {
+            DrawGuardian(guardian, time);
+            return;
+        }
+
         var animator = _animators.GetValue(boss, _ => new Animator(_titan.Model, "Walking"));
         var hit = MathF.Max(0, 1 - (boss.SinceHit * 7)) * 0.03f;
         var gone = boss.IsAlive ? 1 : MathHelper.Clamp((3 - boss.DownTime) * 0.8f, 0.01f, 1);

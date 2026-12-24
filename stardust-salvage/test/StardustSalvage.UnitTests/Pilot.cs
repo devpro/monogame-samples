@@ -5,13 +5,21 @@ namespace StardustSalvage.UnitTests;
 /// <summary>
 /// One place on the way of the pilot. A mover is the platform to wait for, and to ride up to its other end.
 /// </summary>
-public sealed record Stop(float X, float Y, float Z, int Mover = -1);
+public sealed record Stop(float X, float Y, float Z, int Mover = -1)
+{
+    /// <summary>
+    /// Stands for the wind, which lifts the pilot up to the height of the stop.
+    /// </summary>
+    public const int Wind = -2;
+}
 
 /// <summary>
 /// Plays a chapter to its end, with the same orders as a player.
 /// </summary>
 public sealed class Pilot(Mission mission, float elapsed)
 {
+    private const float LampReach = 2.2f;
+
     private readonly Queue<Stop> _way = [];
     private Goal? _goal;
     private bool _isRiding;
@@ -60,6 +68,30 @@ public sealed class Pilot(Mission mission, float elapsed)
     }
 
     /// <summary>
+    /// Follows a way to the treasure of the world, and tells if it is taken in time.
+    /// </summary>
+    public bool TakeTreasure(float limit, params Stop[] way)
+    {
+        foreach (var stop in way)
+        {
+            _way.Enqueue(stop);
+        }
+
+        var treasure = mission.Zone.Treasure;
+        _way.Enqueue(new Stop(treasure.X, treasure.Y, treasure.Z));
+        while (!mission.HasTreasure && mission.Time < limit && _way.Count > 0)
+        {
+            var isNearLamp = mission.Lamps.Exists(lamp => lamp.IsAlive && Vector3.Distance(lamp.Position, mission.Hero.Position) < LampReach);
+            _sinceJump += elapsed;
+            mission.Update(Travel() with { IsStrikePressed = isNearLamp }, elapsed);
+            Falls += mission.Events.Count(happening => happening.Kind == EventKind.HeroFell);
+            mission.ClearEvents();
+        }
+
+        return mission.HasTreasure;
+    }
+
+    /// <summary>
     /// Fights the boss with only a few tricks: runs around it, jumps over the waves and dashes.
     /// </summary>
     private Orders Fight(Boss boss)
@@ -75,6 +107,15 @@ public sealed class Pilot(Mission mission, float elapsed)
         var distance = way.Length();
         var side = new Vector2(-way.Y, way.X) / MathF.Max(distance, 0.1f) * _strafe;
         var isHiding = boss is SandShark { IsOpen: false };
+        var lamp = (boss as NightOwl)?.Parts.Where(part => part.IsAlive).MinBy(part => Vector3.DistanceSquared(part.Position, hero.Position));
+        if (lamp is not null && !boss.IsOpen)
+        {
+            // runs from lamp to lamp, and strikes each one
+            var toLamp = Flat(lamp.Position - hero.Position);
+            return new Orders(Limit(toLamp), false, true, IsShotNear(), toLamp.Length() < LampReach, false, false, lamp.Center - hero.Center);
+        }
+
+        var isBallNear = mission.Shots.Any(shot => shot is { Kind: ShotKind.Snowball, IsFoe: true } && Vector3.Distance(shot.Place, hero.Center) < 5);
         var move = isHiding ? Flat(goal - hero.Position) : side + (Vector2.Normalize(way) * (distance > 15 ? 1 : distance < 10 ? -1 : 0));
         if (isHiding && move.Length() < 0.7f)
         {
@@ -99,8 +140,12 @@ public sealed class Pilot(Mission mission, float elapsed)
         }
 
         var isWaveNear = mission.Waves.Any(wave => MathF.Abs(Flat(hero.Position - wave.Center).Length() - wave.Radius - 1.8f) < 1.6f);
-        var isShotNear = mission.Shots.Any(shot => shot.IsFoe && Vector3.Distance(shot.Place, hero.Center) < 3.5f);
-        return new Orders(Limit(move), isWaveNear && hero.IsGrounded, true, isShotNear, false, mission.Aimed is not null, false, target.Center - hero.Center);
+        return new Orders(Limit(move), isWaveNear && hero.IsGrounded, true, IsShotNear() && !isBallNear, isBallNear, mission.Aimed is not null, false, target.Center - hero.Center);
+    }
+
+    private bool IsShotNear()
+    {
+        return mission.Shots.Any(shot => shot.IsFoe && Vector3.Distance(shot.Place, mission.Hero.Center) < 3.5f);
     }
 
     private Vector3 FindShelter(SandShark shark)
@@ -137,6 +182,7 @@ public sealed class Pilot(Mission mission, float elapsed)
     private Orders Decide()
     {
         var hero = mission.Hero;
+        LeaveSpring();
         // presses again soon, because a player who sees the edge again jumps again
         _sinceJump += elapsed;
         if (hero.Rail is { } rail)
@@ -177,9 +223,19 @@ public sealed class Pilot(Mission mission, float elapsed)
         return Travel();
     }
 
+    private void LeaveSpring()
+    {
+        // counts a flower as reached when it throws the hero, who never stands on it
+        if (mission.Hero.HasSprung && _way.Count > 1 && Flat(new Vector3(_way.Peek().X, 0, _way.Peek().Z) - mission.Hero.Position).Length() < 2.5f)
+        {
+            _way.Dequeue();
+        }
+    }
+
     private Orders Travel()
     {
         var hero = mission.Hero;
+        LeaveSpring();
         while (_way.Count > 0 && _way.Peek().Mover == -1 && IsAt(_way.Peek()))
         {
             _way.Dequeue();
@@ -190,10 +246,26 @@ public sealed class Pilot(Mission mission, float elapsed)
             // goes straight to the marker, which is an enemy that sleeps or a crate
             var crate = mission.Goal.Kind == GoalKind.Smash ? mission.Crates.Where(crate => crate.IsAlive).MinBy(crate => Vector3.DistanceSquared(crate.Position, hero.Position)) : null;
             var place = crate?.Position ?? mission.Marker;
-            return Go(place, crate is not null && Vector3.Distance(place, hero.Position) < 2.4f);
+            var isTarget = crate is not null || mission.Goal.Kind == GoalKind.Light;
+            return Go(place, isTarget && Vector3.Distance(place, hero.Position) < 2.4f, isTarget ? 1.2f : 0.2f);
         }
 
         var stop = _way.Peek();
+        if (stop.Mover == Stop.Wind)
+        {
+            if (hero.Position.Y > stop.Y)
+            {
+                _way.Dequeue();
+            }
+
+            // jumps again as soon as the first jump ends, because only a glide is lifted
+            var toWind = Flat(new Vector3(stop.X, 0, stop.Z) - hero.Position);
+            var isEdge = hero.IsGrounded && mission.Zone.GetFloor(hero.Position + (new Vector3(toWind.X, 0, toWind.Y) / MathF.Max(0.1f, toWind.Length()))) < hero.Position.Y - 1.5f;
+            var isSecond = !hero.IsGrounded && !hero.IsGliding && hero.Velocity.Y < 1 && _sinceJump > 0.25f;
+            _sinceJump = isEdge || isSecond ? 0 : _sinceJump;
+            return new Orders(Limit(toWind), isEdge || isSecond, true);
+        }
+
         if (stop.Mover == -1)
         {
             return Go(new Vector3(stop.X, stop.Y, stop.Z), false);
@@ -236,7 +308,7 @@ public sealed class Pilot(Mission mission, float elapsed)
         var direction = Vector2.Normalize(flat);
         var ahead = hero.Position + (new Vector3(direction.X, 0, direction.Y) * 0.9f);
         var floor = mission.Zone.GetFloor(ahead + new Vector3(0, 0.1f, 0));
-        var isGap = floor < hero.Position.Y - 1.5f && way.Y > floor - hero.Position.Y + 0.5f;
+        var isGap = (floor < hero.Position.Y - 1.5f || floor < mission.Zone.WaterLevel - 0.7f) && way.Y > floor - hero.Position.Y + 0.5f;
         var isWall = mission.Zone.IsInside(ahead + new Vector3(0, 0.6f, 0)) || mission.Zone.IsInside(ahead + new Vector3(0, 1.3f, 0));
         var isRailStart = mission.Zone.Rails.Any(rail => Vector3.Distance(rail.GetPoint(0), hero.Position) < 1.5f) && mission.Profile.HasBoots;
         var isJumping = hero.IsGrounded ? (isGap || isWall || isRailStart) && _sinceJump > 0.1f : hero.Velocity.Y < 0.5f && _sinceJump > 0.3f && (way.Y > -0.6f) && (flat.Length() > 1.5f || way.Y > 0.3f);
@@ -278,6 +350,35 @@ public static class Ways
             (3, 1) => [new(0, 1, -52), new(0, 1, -73), new(0, 9, -78, 2), new(0, 9, -88)],
             (3, 3) => [new(4.5f, 9, -102), new(0, 9, -108), new(0, 9, -113.6f), new(0, 21, -238)],
             (3, 5) => [new(0, 21, -254), new(0, 21, -276)],
+            (4, 0) => [new(0, 1.7f, -19), new(0, 0.9f, -23.5f), new(2, 1.1f, -30), new(0, 1.8f, -40)],
+            (4, 1) => [
+                .. cells.Contains(0) ? Array.Empty<Stop>() : [
+                    new(-12, 1.8f, -50), new(-22, 1, -50), new(-28, 1, -47), new(-34, 1, -44), new(-42, 1.8f, -40), new(-50, 1.8f, -38),
+                    new(-42, 1.8f, -40), new(-34, 1, -44), new(-28, 1, -47), new(-22, 1, -50), new(-12, 1.8f, -50)],
+                .. cells.Contains(1) ? Array.Empty<Stop>() : [
+                    new(12, 1.8f, -52), new(22, 1, -54), new(28, 1, -56), new(34, 1, -58), new(41, 1.8f, -60), new(49, 1.8f, -61),
+                    new(41, 1.8f, -60), new(34, 1, -58), new(28, 1, -56), new(22, 1, -54), new(12, 1.8f, -52)],
+                new(-4, 1.8f, -54), new(-3, 1.8f, -60), new(6, 9, -62)],
+            (4, 2) => [new(0, 1.8f, -64), new(0, 2, -76), new(0, 2, -100), new(0, 1.8f, -110)],
+            (5, 0) => [
+                .. cells.Contains(0) ? Array.Empty<Stop>() : [
+                    new(-14, 5, -11), new(-19.8f, 4, -15.3f), new(-25.3f, 5, -19.5f), new(-30.8f, 4.2f, -23.8f), new(-38, 5, -30), new(-46, 5, -36),
+                    new(-38, 5, -30), new(-30.8f, 4.2f, -23.8f), new(-25.3f, 5, -19.5f), new(-19.8f, 4, -15.3f), new(-13, 5, -10), new(0, 5, -4)],
+                .. cells.Contains(1) ? Array.Empty<Stop>() : [
+                    new(6, 5, -9), new(14, 5, -11), new(19.8f, 4, -15.3f), new(25.3f, 5, -19.5f), new(30.8f, 4.2f, -23.8f), new(38, 5, -30), new(46, 5, -38),
+                    new(38, 5, -30), new(30.8f, 4.2f, -23.8f), new(25.3f, 5, -19.5f), new(19.8f, 4, -15.3f), new(14, 5, -11), new(6, 5, -10)],
+                new(0, 5, -16), new(0, 4, -25), new(0, 5.2f, -32), new(0, 6.2f, -39), new(0, 5.2f, -46), new(0, 4, -52.5f), new(0, 5, -62), new(0, 5, -73)],
+            (5, 2) => [new(0, -2, -104), new(0, -2, -124)],
+            (6, 1) => [new(3, 0, -45), new(3, 0, -76), new(0, 0, -90)],
+            (6, 2) => [new(0, 0, -92), new(0, 0, -96), new(0, 10, -164)],
+            (6, 4) => [new(0, 10, -206), new(0, 10, -228)],
+            (7, 0) => [new(0, 0, -9), new(0, 1, -30)],
+            (7, 1) => [new(0, 1, -44), new(0, 15.5f, -53, Stop.Wind), new(0, 14, -66)],
+            (7, 2) => [new(0, 14, -77), new(0, 19.5f, -89, Stop.Wind), new(0, 21.5f, -107, Stop.Wind), new(0, 16, -122)],
+            (7, 4) => [new(0, 16, -139), new(0, 16, -151), new(0, 16, -156), new(0, 20, -243)],
+            (8, 1) => [new(0, 0, -20), new(0, 0.1f, -31), new(0, 0, -44)],
+            (8, 2) => [new(0, 0, -50)],
+            (8, 3) => [new(0, 0, -90), new(0, 0.1f, -107), new(0, 0, -126)],
             _ => []
         };
     }

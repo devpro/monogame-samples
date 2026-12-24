@@ -4,17 +4,17 @@ public sealed record WeaponData(WeaponKind Kind, int Level, float Experience, fl
 
 public sealed record ProfileData(
     int Cogs, int Glass, int Armor, int Chapter, int Step, bool IsFinished, bool HasBoots, WeaponKind Current,
-    IReadOnlyList<WeaponData> Weapons, IReadOnlyList<string> Found);
+    IReadOnlyList<WeaponData> Weapons, IReadOnlyList<string> Found, int TaleChapter = 0, int TaleStep = 0, IReadOnlyList<Treasure>? Treasures = null);
 
 /// <summary>
 /// What the hero owns and how far the tale is. It is kept from one game to the next.
 /// </summary>
 public sealed class Profile
 {
-    public const int LastArmor = 3;
+    public const int LastArmor = 5;
     public const int GlassPrice = 1;
 
-    private static readonly int[] s_armorPrices = [400, 900, 1700];
+    private static readonly int[] s_armorPrices = [400, 900, 1700, 2600, 3800];
 
     public Profile()
     {
@@ -22,7 +22,7 @@ public sealed class Profile
 
     public Profile(ProfileData data)
     {
-        (Cogs, Glass, Armor, Chapter, Step) = (Math.Max(0, data.Cogs), Math.Max(0, data.Glass), Math.Clamp(data.Armor, 0, LastArmor), Math.Clamp(data.Chapter, 0, Chapters.Last), Math.Max(0, data.Step));
+        (Cogs, Glass, Armor, Chapter, Step) = (Math.Max(0, data.Cogs), Math.Max(0, data.Glass), Math.Clamp(data.Armor, 0, LastArmor), Math.Clamp(data.Chapter, 0, Chapters.Count - 1), Math.Max(0, data.Step));
         (IsFinished, HasBoots) = (data.IsFinished, data.HasBoots);
         foreach (var weapon in (data.Weapons ?? []).Where(weapon => Enum.IsDefined(weapon.Kind)).DistinctBy(weapon => weapon.Kind))
         {
@@ -35,6 +35,11 @@ public sealed class Profile
             });
         }
 
+        // reads a game that was saved before the hero could travel back
+        (TaleChapter, TaleStep) = data.TaleChapter > 0 && data.TaleChapter < Chapters.Count && Chapters.GetRank(data.TaleChapter) > Chapters.GetRank(Chapter)
+            ? (data.TaleChapter, Math.Max(0, data.TaleStep))
+            : (Chapter, Step);
+        Treasures.UnionWith((data.Treasures ?? []).Where(Enum.IsDefined));
         Found.UnionWith(data.Found ?? []);
         Current = Get(data.Current) ?? Weapons.FirstOrDefault();
     }
@@ -48,12 +53,37 @@ public sealed class Profile
 
     public int Armor { get; private set; }
 
-    public int Chapter { get; set; }
+    /// <summary>
+    /// Gets or sets the world where the hero is. The tale follows him to a new world.
+    /// </summary>
+    public int Chapter
+    {
+        get;
+        set
+        {
+            field = value;
+            if (Chapters.GetRank(value) > Chapters.GetRank(TaleChapter))
+            {
+                TaleChapter = value;
+            }
+        }
+    }
 
     /// <summary>
     /// Gets or sets the number of goals that are reached in the chapter.
     /// </summary>
     public int Step { get; set; }
+
+    /// <summary>
+    /// Gets or sets the world that the tale has reached. The hero can visit an earlier one.
+    /// </summary>
+    public int TaleChapter { get; set; }
+
+    public int TaleStep { get; set; }
+
+    public bool IsVisiting => Chapter != TaleChapter;
+
+    public HashSet<Treasure> Treasures { get; } = [];
 
     public bool IsFinished { get; set; }
 
@@ -77,6 +107,42 @@ public sealed class Profile
     /// </summary>
     public int AmmoPrice => (int)MathF.Ceiling(Weapons.Sum(weapon => (1 - (weapon.Ammo / weapon.MaxAmmo)) * (20 + (weapon.Spec.Price * 0.05f))));
 
+    public bool CanVisit(int chapter)
+    {
+        return IsFinished || Chapters.GetRank(chapter) <= Chapters.GetRank(TaleChapter);
+    }
+
+    /// <summary>
+    /// Goes to a world, and remembers where the tale waits.
+    /// </summary>
+    public void Travel(int chapter)
+    {
+        if (!IsVisiting)
+        {
+            TaleStep = Step;
+        }
+
+        (Chapter, Step) = (chapter, chapter == TaleChapter ? TaleStep : 0);
+    }
+
+    /// <summary>
+    /// Leaves a world that is done, and tells if it was the end of the tale.
+    /// </summary>
+    public bool Advance()
+    {
+        if (IsVisiting && !IsFinished)
+        {
+            Travel(TaleChapter);
+            return false;
+        }
+
+        var isEnd = Chapter == Chapters.Final;
+        IsFinished |= isEnd;
+        (Chapter, Step) = (Chapters.GetNext(Chapter), 0);
+        (TaleChapter, TaleStep) = (Chapter, 0);
+        return isEnd;
+    }
+
     public Weapon? Get(WeaponKind kind)
     {
         return Weapons.Find(weapon => weapon.Kind == kind);
@@ -98,7 +164,7 @@ public sealed class Profile
 
     public bool IsOnSale(WeaponKind kind)
     {
-        return Get(kind) is null && (IsFinished || WeaponSpec.Get(kind).Chapter <= Chapter);
+        return Get(kind) is null && (IsFinished || WeaponSpec.Get(kind).Rank <= Math.Max(Chapters.GetRank(Chapter), Chapters.GetRank(TaleChapter)));
     }
 
     public bool BuyWeapon(WeaponKind kind)
@@ -157,7 +223,8 @@ public sealed class Profile
     {
         return new ProfileData(
             Cogs, Glass, Armor, Chapter, Step, IsFinished, HasBoots, Current?.Kind ?? WeaponKind.Sparker,
-            [.. Weapons.Select(weapon => new WeaponData(weapon.Kind, weapon.Level, weapon.Experience, weapon.Ammo, weapon.Tiers))], [.. Found.Order()]);
+            [.. Weapons.Select(weapon => new WeaponData(weapon.Kind, weapon.Level, weapon.Experience, weapon.Ammo, weapon.Tiers))], [.. Found.Order()],
+            TaleChapter, IsVisiting ? TaleStep : Step, [.. Treasures.Order()]);
     }
 
     private bool Pay(int price)
