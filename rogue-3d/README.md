@@ -37,6 +37,10 @@ Level | Place             | Danger
 A slash or a spin breaks an arrow and the bolts of the king, and a shield raised at the last moment sends them back.
 A charge of the Reaver that ends against a wall or a rock stuns him.
 
+Each blow of a monster starts with a rising sound, which comes from its side.
+The drums of the music tell that a monster hunts the hero.
+Each level has its own music, the bosses share another one, and the king has his.
+
 The way back leads to the last level, which stays as the hero left it.
 
 The small map shows the known rooms, the way out in blue, the way back in purple, the potions in green and the treasures in gold.
@@ -72,7 +76,9 @@ File             | Role
 `LevelLight.cs`  | Lights the tiles that the hero knows, without a flicker
 `LevelMesh.cs`   | Builds a level from the models, with the light in its vertices
 `Actor.cs`       | Animates a creature
-`RogueSounds.cs` | Plays the sounds
+`RogueSounds.cs` | Plays the noises of the place, the steps and the fights
+`RogueMusic.cs`  | Plays the music, which grows with a fight
+`Score.cs`       | Writes the music and the noises of the places
 `Rogue3DGame.cs` | Reads the keys and draws
 
 In the tests, `Fighter.cs` plays whole games at several frame rates.
@@ -88,6 +94,7 @@ The models are made by [Kay Lousberg](https://www.kaylousberg.com), and are free
 - [KayKit Medieval Hexagon Pack](https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0)
 - [KayKit Skeletons](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0)
 
-The sounds are made by [Kenney](https://kenney.nl), in [Starter Kit FPS](https://github.com/KenneyNL/Starter-Kit-FPS)
+The music, the wind, the drops, the fire and the chimes are made by the code.
+The other sounds are made by [Kenney](https://kenney.nl), in [Starter Kit FPS](https://github.com/KenneyNL/Starter-Kit-FPS)
 and [Starter Kit 3D Platformer](https://github.com/KenneyNL/Starter-Kit-3D-Platformer), and are free to use under CC0 1.0, as their README states.
 They are converted from OGG to WAV, which MonoGame reads without a content pipeline.

@@ -166,6 +166,13 @@ public sealed class RogueWorld
     public Creature? Boss => _monsters.Find(monster => monster.IsBoss);
 
     /// <summary>
+    /// Tells if a monster near the hero hunts him, or if a boss is awake.
+    /// </summary>
+    public bool IsFighting => Hero.IsAlive && _monsters.Exists(monster => monster.IsBoss
+        ? monster.IsAwake
+        : monster.AlertTime > 0 && Vector2.Distance(monster.Position, Hero.Position) < HuntDistance);
+
+    /// <summary>
     /// Gets the foot of the ladder to the level above, which the first level does not have.
     /// </summary>
     public Point? Ladder => Depth > 1 ? Dungeon.Start : null;

@@ -103,7 +103,6 @@ public sealed class Rogue3DGame : SampleGame
         _arrival += _menu.IsOpen ? 0 : elapsed;
         if (_menu.IsOpen)
         {
-            _sounds?.Update(false, elapsed);
             StepMenu();
         }
         else if (_world.Status == GameStatus.Playing && Input.IsPressed(Keys.Escape, Keys.Enter))
@@ -124,6 +123,10 @@ public sealed class Rogue3DGame : SampleGame
         if (_world.Dungeon != _shownDungeon)
         {
             ShowLevel();
+            if (_hasStarted)
+            {
+                _sounds?.PlayArrival();
+            }
         }
 
         foreach (var monster in _world.Monsters)
@@ -144,6 +147,7 @@ public sealed class Rogue3DGame : SampleGame
 
         _camera = Vector3.Lerp(_camera, GetActor(_world.Hero).Position, 1 - MathF.Exp(-6 * elapsed));
         _light.Update(_world, elapsed);
+        _sounds?.Update(_world, _torches.Tiles, _menu.IsOpen, elapsed);
     }
 
     protected override void DrawWorld()
@@ -300,7 +304,13 @@ public sealed class Rogue3DGame : SampleGame
 
     private void StepMenu()
     {
-        _menu.Move(ReadMenuMove());
+        var move = ReadMenuMove();
+        _menu.Move(move);
+        if (move != 0 && _menu.Items.Count > 1)
+        {
+            _sounds?.PlayMenuMove();
+        }
+
         if (Input.IsPressed(Keys.Escape, Keys.LeftShift))
         {
             // does not leave the page of a death by mistake
@@ -317,6 +327,7 @@ public sealed class Rogue3DGame : SampleGame
             return;
         }
 
+        _sounds?.PlayMenuChoice();
         switch (_menu.Choose())
         {
             case MenuChoice.GoOn when _hasStarted:
@@ -397,7 +408,6 @@ public sealed class Rogue3DGame : SampleGame
     {
         if (_world.Status != GameStatus.Playing)
         {
-            _sounds?.Update(false, elapsed);
             _end += elapsed;
             if (_end > EndTime)
             {
@@ -408,6 +418,11 @@ public sealed class Rogue3DGame : SampleGame
         }
 
         _world.Update(ReadOrders(), elapsed);
+        if (_world.Status == GameStatus.Won)
+        {
+            _sounds?.PlayVictory();
+        }
+
         if (_world.Status == GameStatus.Won || (_world.Status == GameStatus.Dead && _world.Arrival.IsFinal))
         {
             Save(null);
@@ -416,8 +431,6 @@ public sealed class Rogue3DGame : SampleGame
         {
             Save(_world.Arrival);
         }
-
-        _sounds?.Update(_world.Hero is { IsMoving: true, State: CreatureState.Ready }, elapsed);
     }
 
     private Orders ReadOrders()
@@ -437,7 +450,7 @@ public sealed class Rogue3DGame : SampleGame
 
     private void Show(WorldEvent item)
     {
-        _sounds?.Play(item);
+        _sounds?.Play(item, _world.Hero.Position);
         var actor = GetActor(item.Actor);
         switch (item.Kind)
         {

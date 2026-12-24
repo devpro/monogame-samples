@@ -532,6 +532,20 @@ public class RogueWorldTest(ITestOutputHelper output)
         _world.Status.Should().Be(GameStatus.Won);
     }
 
+    [Fact]
+    public void Fight_StartsWithAMonsterThatHunts_AndEndsWithIt()
+    {
+        EnterTheLargestRoom();
+        _world.IsFighting.Should().BeFalse();
+        var minion = Place(CreatureKind.Minion, 3);
+
+        Play(default, 0.1f);
+        _world.IsFighting.Should().BeTrue();
+
+        minion.Position = _world.Dungeon.End.ToVector2() + new Vector2(100, 0);
+        _world.IsFighting.Should().BeFalse("a monster far away does not call the drums");
+    }
+
     private static RogueWorld CreateEmptyWorld(int depth)
     {
         var world = new RogueWorld(new RunData { Seed = 1, Depth = depth });
