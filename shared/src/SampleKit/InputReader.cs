@@ -18,7 +18,7 @@ public enum InputDevice
 /// </summary>
 public sealed class InputReader(
     SampleOptions options, Func<KeyboardState> readKeyboard, Func<MouseState> readMouse, Func<GamePadState> readGamePad,
-    Action<Point>? moveMouse = null)
+    Action<Point>? moveMouse = null, Action<float, float>? vibrate = null)
 {
     private const float RepeatDelay = 0.25f;
     private const float RepeatInterval = 0.12f;
@@ -45,11 +45,13 @@ public sealed class InputReader(
     private MouseState _mouse;
     private MouseState _previousMouse;
     private InputDevice? _device;
+    private Vector2 _vibration;
+    private float _vibrationTime;
     private float _elapsed;
     private int _frame;
 
     public InputReader(SampleOptions options)
-        : this(options, KeyPositions.Read, Mouse.GetState, FindGamePad, position => Mouse.SetPosition(position.X, position.Y))
+        : this(options, KeyPositions.Read, Mouse.GetState, FindGamePad, position => Mouse.SetPosition(position.X, position.Y), VibrateGamePads)
     {
     }
 
@@ -95,6 +97,24 @@ public sealed class InputReader(
     public bool IsRightClicked => _mouse.RightButton == ButtonState.Pressed && _previousMouse.RightButton == ButtonState.Released;
 
     /// <summary>
+    /// Shakes the game pad, until the next call. Stays still while the keyboard is used.
+    /// </summary>
+    /// <param name="heavy">The strength of the slow motor, from 0 to 1.</param>
+    /// <param name="light">The strength of the fast motor, from 0 to 1.</param>
+    public void Vibrate(float heavy, float light)
+    {
+        var strength = !options.IsScripted && HasGamePad && Device != InputDevice.Keyboard ? new Vector2(heavy, light) : Vector2.Zero;
+        // speaks to the pad after a change only, because each call is slow, and once a second, because a pad stops by itself or comes back
+        if (strength == _vibration && (strength == Vector2.Zero || _vibrationTime < 1))
+        {
+            return;
+        }
+
+        (_vibration, _vibrationTime) = (strength, 0);
+        vibrate?.Invoke(strength.X, strength.Y);
+    }
+
+    /// <summary>
     /// Makes a button of the game pad act as a key.
     /// </summary>
     public void Map(Buttons button, Keys key)
@@ -134,6 +154,7 @@ public sealed class InputReader(
     public void Update(float elapsed)
     {
         _elapsed = elapsed;
+        _vibrationTime += elapsed;
         _previousKeyboard = _keyboard;
         _previousMouse = _mouse;
         if (options.IsScripted)
@@ -230,6 +251,18 @@ public sealed class InputReader(
         }
 
         return GamePadState.Default;
+    }
+
+    private static void VibrateGamePads(float heavy, float light)
+    {
+        for (var i = 0; i < GamePad.MaximumGamePadCount; i++)
+        {
+            if (GamePad.GetState(i).IsConnected)
+            {
+                GamePad.SetVibration(i, heavy, light);
+                return;
+            }
+        }
     }
 
     private KeyboardState AddButtons(KeyboardState keyboard)

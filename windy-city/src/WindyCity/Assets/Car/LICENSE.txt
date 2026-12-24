@@ -1,0 +1,6 @@
+All the cars are made by Daniel Zhabotinsky (https://sketchfab.com/DanielZhabotinsky), under CC-BY 4.0: https://creativecommons.org/licenses/by/4.0/
+
+exterminator_00_-_low_poly_model.glb: https://sketchfab.com/3d-models/exterminator-00-low-poly-model-857f048c4bbb40b4be4fb0b765a52116
+kiri_94_racemod_-_low_poly_model.glb: https://sketchfab.com/3d-models/kiri-94-racemod-low-poly-model-64d5d6f074a84717ac6d764f35c95285
+canyon_75_taxi_-_low_poly_model.glb: https://sketchfab.com/3d-models/canyon-75-taxi-low-poly-model-9e8f92a215784f3d8aaaaeab1bef54c4
+exterminator_00_interceptor_-_low_poly_model.glb: https://sketchfab.com/3d-models/none-c7f7365a7ef64c839ba55e802ff37319

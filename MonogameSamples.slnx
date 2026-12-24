@@ -59,4 +59,8 @@
     <Project Path="war-of-realms/src/WarOfRealms/WarOfRealms.csproj" />
     <Project Path="war-of-realms/test/WarOfRealms.UnitTests/WarOfRealms.UnitTests.csproj" />
   </Folder>
+  <Folder Name="/windy-city/">
+    <Project Path="windy-city/src/WindyCity/WindyCity.csproj" />
+    <Project Path="windy-city/test/WindyCity.UnitTests/WindyCity.UnitTests.csproj" />
+  </Folder>
 </Solution>

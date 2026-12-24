@@ -19,6 +19,7 @@ Sample                                           | Game                         
 [Stardust Salvage](stardust-salvage/README.md)   | Adventure of two robots in nine worlds       | Weapons that grow, bosses, weather, hidden treasures, layered music
 [Tiny civilization](tiny-civilization/README.md) | Cities, units and research against one rival | Generated map, mouse picking, computer player
 [War of Realms](war-of-realms/README.md)         | War of armies and heroes against a shadow    | Hexagons, turns with allies, computer players, saves
+[Windy City](windy-city/README.md)               | Race and visit the real streets of Chicago   | Real map, sun with shadows, reflections, glTF car
 [Dungeon Slime](dungeon-slime/README.md)         | The official 2D tutorial, in progress        | Project structure, content pipeline
 
 ## Run a sample
@@ -37,6 +38,7 @@ dotnet run --project space-shooter/src/SpaceShooter
 dotnet run --project stardust-salvage/src/StardustSalvage
 dotnet run --project tiny-civilization/src/TinyCivilization
 dotnet run --project war-of-realms/src/WarOfRealms
+dotnet run --project windy-city/src/WindyCity
 ```
 
 The letters and the digits are read by their position: WASD is ZQSD on an AZERTY keyboard.

@@ -1,0 +1,138 @@
+# Windy City
+
+![The race on Michigan Avenue](screenshot.png)
+
+Races on the real streets of the center of Chicago.
+
+## Circuits
+
+Circuit           | Lap    | Way
+------------------|--------|--------------------------------------------------------------------------------------------------
+The Loop          | 5.2 km | Michigan Avenue, the river, the Willis Tower, under the elevated train, and Grant Park
+Magnificent Mile  | 2.5 km | South over the DuSable Bridge, along the river, and back over the bridge of LaSalle Street
+Lakefront         | 4.0 km | Lake Shore Drive beside the lake, and the long straight of Michigan Avenue: wide and very fast
+Skyscraper Sprint | 2.1 km | State Street, Randolph Street and LaSalle Street: short, with tight corners between the towers
+
+The menu shows the map of each circuit.
+A checkered flag marks the start, and the dots after it go the way of the race.
+
+## Ways to play
+
+- **Race**: four cars, from one to five laps, and three levels for the rivals.
+- **Time trial**: alone against the clock.
+- **Free drive**: the walls of the race are away, and the whole center is open. Twelve sights wait there, and the panel always names the next one.
+  The map also shows the start of each race: L, or X on the pad, begins the race there.
+
+## Driving
+
+The menu offers three ways to drive, also during a pause:
+
+- **Sport**: real tyres, with help against locked wheels, wheelspin and a full spin.
+- **Real**: the same tyres without that help. Hard braking locks the wheels, and a locked wheel does not steer.
+- **Easy**: a stable car that drifts by itself after a press in a corner.
+
+In Sport and Real, a short pull of the hand brake in a corner starts a slide.
+Power holds it in the Exterminator, which drives its rear wheels, and steering against it ends it.
+The rivals always drive in Easy.
+
+## Life in the city
+
+Taxis, cars, vans, buses and the police drive on the real streets, in the real directions.
+They stop at red lights, keep their distance and brake for the player.
+A hit pushes them away, and then they drive back into their lane.
+People walk on the pavements and always jump out of the way of a car, so nobody is ever hit.
+In a race, the traffic stays behind the walls, and people watch and clap there.
+The line **City** of the menu makes the streets busy, calm or empty.
+
+## Weather
+
+The menu and the pause change the weather and the time at any moment: sun, clouds, rain or snow, by day or by night.
+Rain leaves three quarters of the grip and snow about half, for the player and for the rivals, who brake earlier too.
+At night, the street lamps, the windows and the cars give the light.
+
+## The city
+
+The buildings stand where they do in the city, with their real outlines.
+Their heights are real where the map knows them, and guessed for the small ones.
+Some houses beside the road are models, stretched a little to the shape of the real ones.
+The blocks around the center are invented.
+
+The pavement stands one kerb higher than the road: the car climbs it with a bump, and loses a little speed.
+
+In a race and in the time trial, the blue line on the road shows the fast way, and it turns orange where the car must brake.
+
+## Controls
+
+Key                 | Xbox game pad        | Action
+--------------------|----------------------|----------------------------
+Enter               | Start, or A in menus | Choose, then pause and continue
+Up, W or Left Shift | Right trigger        | Accelerate
+Down or S           | Left trigger         | Brake, then drive back after a short stand
+Left, right, A, D   | Left stick           | Steer
+Space               | A                    | Hand brake: a short press in a corner starts a slide
+Q, E, T             | Right stick          | Look left, right and up
+R                   | Y                    | Put the car back on the road
+C                   | Right shoulder       | Change the view
+L                   | X                    | Show or hide the line, or race from a start in the free drive
+F11                 | Right stick, pressed | Switch to full screen and back
+Escape              | Back                 | Pause and continue
+
+## Code
+
+File                              | Role
+----------------------------------|----------------------------------------------------------
+`Track.cs`                        | Lists the races, with the bends of each lap
+`Circuit.cs`                      | Holds the lap, its walls, and the fast line
+`Car.cs`, `CarSpec.cs`            | Move the car from the forces of its tyres
+`CarDynamics.cs`, `Tyre.cs`       | Follow each axle and its grip, for Sport and Real
+`Weather.cs`, `Precipitation.cs`  | Choose the light and the grip, and let rain and snow fall
+`TyreTraces.cs`                   | Remembers the marks and the smoke of the tyres
+`Contact.cs`, `Driver.cs`         | Keep the cars out of the walls and of each other, and drive the rivals
+`Race.cs`, `LapClock.cs`          | Run the race with its rivals, and measure the laps
+`Obstacles.cs`, `StreetFinder.cs` | Stop the car in the open city, and find its street
+`StreetGraph.cs`, `TrafficLights.cs` | Join the streets into a network with lanes, and switch the lights
+`Traffic.cs`, `Vehicle.cs`        | Keep cars around the player, and drive each of them
+`Crowd.cs`, `Pavements.cs`        | Let people walk, watch the race and jump aside
+`Boats.cs`, `CityLife.cs`         | Sail the boats, and step all the life together
+`Pavement.cs`                     | Knows the roads, and the kerbs beside them
+`Rumble.cs`                       | Makes the pad shake with the tyres, the brakes, the kerbs and the hits
+`Tour.cs`                         | Holds the sights of the free drive
+`EngineMix.cs`, `CarSounds.cs`    | Mix the recordings of the engine, and play the sounds
+`CityMap.cs`, `Polygon.cs`        | Read the map, and work on its outlines
+`CityBuilder.cs`, `Facades.cs`    | Raise the city, and choose the look of each building
+`SharedWalls.cs`                  | Leaves out the walls that two parts of a building have in common
+`BuildingKit.cs`, `PropBuilder.cs` | Put models on the houses of the map, and park cars
+`MeshBuilder.cs`, `Images.cs`     | Join the shapes into blocks, and load the images
+`CityRenderer.cs`, `CarView.cs`, `CarPose.cs` | Draw the city, the shadows and the cars
+`LifeView.cs`, `VehicleView.cs`, `PeopleView.cs` | Draw the traffic, the people, the birds and the steam
+`Coachwork.cs`                    | Builds the bus, the van and the boat
+`Menu.cs`                         | Holds the lines of a menu
+`WindyCityGame.cs`                | Reads the keys and connects the rest
+
+`Assets/Shaders/City.fx` gives the light. After a change, the compiler of the same version as MonoGame makes it again, on Windows:
+
+```bash
+dotnet tool install dotnet-mgfxc --version 3.8.4.1 --tool-path <folder>
+<folder>/mgfxc windy-city/src/WindyCity/Assets/Shaders/City.fx windy-city/src/WindyCity/Assets/Shaders/City.mgfxo /Profile:OpenGL
+```
+
+`node windy-city/scripts/build_city.mjs` downloads the map again.
+
+## Credits
+
+The city is made from [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+The cars and the [downtown buildings](https://sketchfab.com/3d-models/downtown-buildings-set-low-poly-model-7378e7fb9c914c39880d9913a6f4e1d6) are made by [Daniel Zhabotinsky](https://sketchfab.com/DanielZhabotinsky):
+[Exterminator '00](https://sketchfab.com/3d-models/exterminator-00-low-poly-model-857f048c4bbb40b4be4fb0b765a52116),
+[Kiri '94 Racemod](https://sketchfab.com/3d-models/kiri-94-racemod-low-poly-model-64d5d6f074a84717ac6d764f35c95285),
+[Canyon '75 Taxi](https://sketchfab.com/3d-models/canyon-75-taxi-low-poly-model-9e8f92a215784f3d8aaaaeab1bef54c4)
+and [Exterminator '00 Interceptor](https://sketchfab.com/3d-models/none-c7f7365a7ef64c839ba55e802ff37319).
+Two more sets of [Chicago](https://sketchfab.com/3d-models/chicago-buildings-950b3d8a998c41ecb06e6ba85da3e1f6)
+[buildings](https://sketchfab.com/3d-models/realistic-chicago-buildings-c4a3993ef1e84e6d9d5a15c78da88aae) are made by [99.Miles](https://sketchfab.com/Mazen220).
+All these models are under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/). The game gives the two cars of the player another paint.
+The people are made by [Quaternius](https://quaternius.com), under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/):
+[Man](https://poly.pizza/m/HMnuH5geEG), [Man in Suit](https://poly.pizza/m/mQnGoME1ez), [Woman Casual](https://poly.pizza/m/jpKRgGDxhk),
+[Woman in Dress](https://poly.pizza/m/zMyPlQXBzq), [Woman](https://poly.pizza/m/AQsd9ngvKU) and [Woman in Tank Top](https://poly.pizza/m/XqzeZGB7iU).
+The images of the ground and the walls come from [Poly Haven](https://polyhaven.com), under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+The engine and the hits come from [Stunt Rally](https://github.com/stuntrally/stuntrally3), by CryHam, the hits from recordings of [Halleck](https://freesound.org/people/Halleck/),
+under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The [tyres](https://opengameart.org/content/car-tire-squeal-skid-loop) are by qubodup, from a recording of [Tom Haigh](https://freesound.org/people/audible-edge/sounds/71739/), under [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/).

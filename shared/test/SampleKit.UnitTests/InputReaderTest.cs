@@ -151,6 +151,24 @@ public class InputReaderTest
         input.IsMouseDown.Should().BeFalse();
     }
 
+    [Fact]
+    public void Vibrate_ShakesTheGamePad_OnlyWhileItIsUsed()
+    {
+        var pad = GamePadState.Default;
+        var calls = new List<(float, float)>();
+        var input = new InputReader(new SampleOptions(), () => default, () => default, () => pad, null, (heavy, light) => calls.Add((heavy, light)));
+        input.Update(Elapsed);
+        input.Vibrate(0.5f, 0.2f);
+        calls.Should().BeEmpty("no pad is connected");
+
+        pad = CreateGamePad(Buttons.A);
+        input.Update(Elapsed);
+        input.Vibrate(0.5f, 0.2f);
+        input.Vibrate(0.5f, 0.2f);
+        input.Vibrate(0, 0);
+        calls.Should().Equal((0.5f, 0.2f), (0, 0));
+    }
+
     private static GamePadState CreateGamePad(params Buttons[] buttons)
     {
         return new GamePadState(Vector2.Zero, Vector2.Zero, 0, 0, buttons);

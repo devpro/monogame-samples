@@ -16,7 +16,30 @@ public sealed record ModelSkin(int[] Joints, Matrix[] InverseBinds);
 /// </summary>
 public sealed record ModelPart(
     string Name, int Node, ModelSkin? Skin, ModelVertex[] Vertices, ushort[] Indices, byte[]? Image, Vector3 Color, Vector3 Emissive,
-    string Material = "");
+    string Material = "")
+{
+    /// <summary>
+    /// Gets how much the surface is a metal, from 0 to 1. Only a renderer with reflections uses it, and the three next values.
+    /// </summary>
+    public float Metallic { get; init; } = 1;
+
+    public float Roughness { get; init; } = 1;
+
+    /// <summary>
+    /// Gets the image of the two values above, or null: green multiplies the roughness, and blue the metal.
+    /// </summary>
+    public byte[]? Shine { get; init; }
+
+    /// <summary>
+    /// Gets how much varnish covers the surface, as on the paint of a car.
+    /// </summary>
+    public float Coat { get; init; }
+
+    /// <summary>
+    /// Gets how much light goes through the surface, as through a window.
+    /// </summary>
+    public float Transmission { get; init; }
+}
 
 /// <summary>
 /// Reads a glTF 2.0 file, without a graphics device.
@@ -102,6 +125,15 @@ public sealed class GltfModel
     }
 
     /// <summary>
+    /// Finds the full name of an animation from its end, because some files put the name of the skeleton before it.
+    /// </summary>
+    public string FindClip(string name)
+    {
+        return _root.GetProperty("animations").EnumerateArray().Select(animation => animation.GetProperty("name").GetString()!)
+            .First(full => full == name || full.EndsWith($"|{name}", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// Places every node in the space of the model.
     /// </summary>
     public Matrix[] ComputeMatrices(NodeTransform[] pose)
@@ -126,6 +158,16 @@ public sealed class GltfModel
     private static float[] ReadNumbers(JsonElement element, string name, float[] fallback)
     {
         return element.TryGetProperty(name, out var value) ? [.. value.EnumerateArray().Select(number => number.GetSingle())] : fallback;
+    }
+
+    private static float ReadNumber(JsonElement element, string name, float fallback)
+    {
+        return element.TryGetProperty(name, out var value) ? value.GetSingle() : fallback;
+    }
+
+    private static float ReadLayer(JsonElement material, string extension, string name)
+    {
+        return material.TryGetProperty("extensions", out var extensions) && extensions.TryGetProperty(extension, out var layer) ? ReadNumber(layer, name, 0) : 0;
     }
 
     /// <summary>
@@ -206,10 +248,30 @@ public sealed class GltfModel
         [
             .. elements.Select((element, i) =>
             {
+                var nodeName = element.TryGetProperty("name", out var name) ? name.GetString()! : "";
+                // replaces the three other values, as glTF allows
+                if (element.TryGetProperty("matrix", out _))
+                {
+                    var m = ReadNumbers(element, "matrix", []);
+                    var matrix = new Matrix(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15]);
+                    var isMirrored = matrix.Determinant() < 0;
+                    if (isMirrored)
+                    {
+                        // turns the mirror back first, because a rotation cannot hold it
+                        (matrix.M11, matrix.M12, matrix.M13) = (-matrix.M11, -matrix.M12, -matrix.M13);
+                    }
+
+                    var size = new Vector3(matrix.Right.Length(), matrix.Up.Length(), matrix.Backward.Length());
+                    var place = matrix.Translation;
+                    var turn = Quaternion.CreateFromRotationMatrix(new Matrix(
+                        new Vector4(matrix.Right / size.X, 0), new Vector4(matrix.Up / size.Y, 0), new Vector4(matrix.Backward / size.Z, 0), Vector4.UnitW));
+                    return new ModelNode(nodeName, parents[i], new NodeTransform(place, turn, isMirrored ? size * new Vector3(-1, 1, 1) : size));
+                }
+
                 var translation = ReadNumbers(element, "translation", [0, 0, 0]);
                 var rotation = ReadNumbers(element, "rotation", [0, 0, 0, 1]);
                 var scale = ReadNumbers(element, "scale", [1, 1, 1]);
-                return new ModelNode(element.GetProperty("name").GetString()!, parents[i], new NodeTransform(
+                return new ModelNode(nodeName, parents[i], new NodeTransform(
                     new Vector3(translation[0], translation[1], translation[2]),
                     new Quaternion(rotation[0], rotation[1], rotation[2], rotation[3]),
                     new Vector3(scale[0], scale[1], scale[2])));
@@ -281,7 +343,14 @@ public sealed class GltfModel
         return new ModelPart(
             Nodes[node].Name, node, skin, vertices, indices, image,
             ReadColor(surface, isOld ? "diffuseFactor" : "baseColorFactor", Vector3.One), ReadColor(material, "emissiveFactor", Vector3.Zero),
-            material.TryGetProperty("name", out var name) ? name.GetString()! : "");
+            material.TryGetProperty("name", out var name) ? name.GetString()! : "")
+        {
+            Metallic = ReadNumber(surface, "metallicFactor", isOld ? 0 : 1),
+            Roughness = ReadNumber(surface, "roughnessFactor", 1),
+            Shine = surface.TryGetProperty("metallicRoughnessTexture", out var shine) ? ReadImage(shine.GetProperty("index").GetInt32()) : null,
+            Coat = ReadLayer(material, "KHR_materials_clearcoat", "clearcoatFactor"),
+            Transmission = ReadLayer(material, "KHR_materials_transmission", "transmissionFactor")
+        };
     }
 
     private ModelSkin ReadSkin(int index)

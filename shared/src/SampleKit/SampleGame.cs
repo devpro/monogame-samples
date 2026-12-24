@@ -27,7 +27,9 @@ public abstract class SampleGame : Game
             HardwareModeSwitch = false,
             SynchronizeWithVerticalRetrace = true,
             GraphicsProfile = GraphicsProfile.HiDef,
-            PreferMultiSampling = true
+            PreferMultiSampling = true,
+            // has a stencil too, with which a game cuts a shape out of another, such as a river out of the ground
+            PreferredDepthStencilFormat = DepthFormat.Depth24Stencil8
         };
         // asks for four samples, because the default number can be zero, which gives jagged edges
         _graphics.PreparingDeviceSettings += (_, args) =>
@@ -81,6 +83,8 @@ public abstract class SampleGame : Game
 
     protected override void UnloadContent()
     {
+        // stops the pad, which would shake on after the game
+        Input.Vibrate(0, 0);
         Shapes.Dispose();
         Hud.Dispose();
         base.UnloadContent();

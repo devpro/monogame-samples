@@ -1,0 +1,7 @@
+exh-1.wav to exh-8.wav: a V8 at 1000 to 8000 turns per minute, by CryHam, made with engine-sim. CC-BY 4.0.
+02.wav, 07.wav, 12.wav: hits, by CryHam, from recordings of Halleck (https://freesound.org/people/Halleck/). CC-BY 4.0.
+Both come from Stunt Rally: https://github.com/stuntrally/stuntrally3/tree/main/data/sounds
+tires_squal_loop.wav: "Car tire squeal skid loop", by qubodup, from a recording of Tom Haigh (https://freesound.org/people/audible-edge/sounds/71739/): https://opengameart.org/content/car-tire-squeal-skid-loop. CC-BY 3.0.
+
+CC-BY 4.0: https://creativecommons.org/licenses/by/4.0/
+CC-BY 3.0: https://creativecommons.org/licenses/by/3.0/

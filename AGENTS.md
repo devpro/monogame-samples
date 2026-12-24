@@ -16,6 +16,7 @@ Path                | Role
 `stardust-salvage`  | Third-person adventure with a tale: six weapons that grow, a stall, eight bosses, nine worlds with their weather, hidden treasures
 `tiny-civilization` | Turn-based strategy against one rival
 `war-of-realms`     | Turn-based war on hexagons, with allies and a group of heroes
+`windy-city`        | Race and free drive in the center of Chicago, made from a real map, with a realistic light
 `shared`            | `SampleKit`: window, input, 3D shapes, animated models, text and screenshots, for every sample except `dungeon-slime`
 
 ## Working rules

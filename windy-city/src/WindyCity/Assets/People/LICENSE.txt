@@ -1,0 +1,8 @@
+All the models are made by Quaternius, under CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+
+man.glb, "Man": https://poly.pizza/m/HMnuH5geEG
+man_suit.glb, "Man in Suit": https://poly.pizza/m/mQnGoME1ez
+woman_casual.glb, "Woman Casual": https://poly.pizza/m/jpKRgGDxhk
+woman_dress.glb, "Woman in Dress": https://poly.pizza/m/zMyPlQXBzq
+woman_jacket.glb, "Woman": https://poly.pizza/m/AQsd9ngvKU
+woman_top.glb, "Woman in Tank Top": https://poly.pizza/m/XqzeZGB7iU

@@ -120,6 +120,62 @@ public sealed class GltfModelTest : IDisposable
     }
 
     [Fact]
+    public void Load_PlacesANode_WithAMatrix()
+    {
+        // turns a quarter around Y, then moves
+        float[] matrix = [0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 5, 6, 7, 1];
+
+        var model = Load(new { POSITION = AddTriangle(), NORMAL = AddTriangle() }, matrix: matrix);
+
+        var moved = Vector3.Transform(Vector3.UnitX, model.RestMatrices[0]);
+        Vector3.Distance(moved, new Vector3(5, 6, 6)).Should().BeLessThan(0.0001f);
+    }
+
+    [Fact]
+    public void Load_KeepsTheMirror_OfAMatrix()
+    {
+        // is the left side of a car, made from the right one
+        float[] matrix = [-2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 5, 6, 7, 1];
+
+        var model = Load(new { POSITION = AddTriangle(), NORMAL = AddTriangle() }, matrix: matrix);
+
+        var moved = Vector3.Transform(new Vector3(1, 2, 3), model.RestMatrices[0]);
+        Vector3.Distance(moved, new Vector3(3, 10, 13)).Should().BeLessThan(0.0001f);
+    }
+
+    [Fact]
+    public void Load_ReadsTheImage_OfTheShine()
+    {
+        File.WriteAllBytes(Path.Combine(_folder, "paint.png"), [1, 2, 3]);
+
+        var part = Load(new { POSITION = AddTriangle(), NORMAL = AddTriangle() }, material: new
+        {
+            pbrMetallicRoughness = new { metallicRoughnessTexture = new { index = 0 } }
+        }).Parts.Single();
+
+        part.Image.Should().BeNull();
+        part.Shine.Should().Equal(1, 2, 3);
+    }
+
+    [Fact]
+    public void Load_AcceptsANode_WithoutAName()
+    {
+        Load(new { POSITION = AddTriangle(), NORMAL = AddTriangle() }, hasName: false).Nodes.Single().Name.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Load_ReadsHowASurfaceShines()
+    {
+        var part = Load(new { POSITION = AddTriangle(), NORMAL = AddTriangle() }, material: new
+        {
+            pbrMetallicRoughness = new { metallicFactor = 0.25f, roughnessFactor = 0.5f },
+            extensions = new { KHR_materials_clearcoat = new { clearcoatFactor = 0.75f }, KHR_materials_transmission = new { transmissionFactor = 1 } }
+        }).Parts.Single();
+
+        (part.Metallic, part.Roughness, part.Coat, part.Transmission).Should().Be((0.25f, 0.5f, 0.75f, 1f));
+    }
+
+    [Fact]
     public void GetClip_IgnoresTheShapes_WhichAreNotDrawn()
     {
         var times = Add(Float, "SCALAR", 2, writer => WriteAll(writer, 0f, 1f));
@@ -176,7 +232,8 @@ public sealed class GltfModelTest : IDisposable
         return _accessors.Count - 1;
     }
 
-    private GltfModel Load(object attributes, int? indices = null, object? skin = null, object? material = null, object[]? animations = null, bool hasMaterial = true)
+    private GltfModel Load(object attributes, int? indices = null, object? skin = null, object? material = null, object[]? animations = null, bool hasMaterial = true,
+        float[]? matrix = null, bool hasName = true)
     {
         var primitive = new Dictionary<string, object> { ["attributes"] = attributes, ["material"] = 0 };
         if (!hasMaterial)
@@ -193,6 +250,16 @@ public sealed class GltfModelTest : IDisposable
         if (skin is not null)
         {
             node["skin"] = 0;
+        }
+
+        if (matrix is not null)
+        {
+            node["matrix"] = matrix;
+        }
+
+        if (!hasName)
+        {
+            node.Remove("name");
         }
 
         File.WriteAllBytes(Path.Combine(_folder, "model.bin"), _binary.ToArray());
