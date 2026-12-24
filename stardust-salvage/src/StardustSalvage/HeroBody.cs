@@ -11,7 +11,7 @@ namespace StardustSalvage;
 /// </summary>
 public sealed class HeroBody : IDisposable
 {
-   
+
     private const float RunSpeed = 7.4f;
     private const float WalkSpeed = 2.6f;
 
