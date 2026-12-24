@@ -206,6 +206,27 @@ public sealed class Zone(string name, Look look, float wealth, float strength)
     /// </summary>
     public List<(Vector3 Foot, Vector3 Size, Color Color)> Roofs { get; } = [];
 
+    /// <summary>
+    /// Gets the things that dress the world, such as plants and machines.
+    /// </summary>
+    public List<Prop> Props { get; } = [];
+
+    /// <summary>
+    /// Gets the platforms that float beside the way, with the half of their width. They are only looked at.
+    /// </summary>
+    public List<(Vector3 Place, float Size)> Islands { get; } = [];
+
+    /// <summary>
+    /// Gets the line that the tale follows on the ground, where nothing stands in the way.
+    /// </summary>
+    public IReadOnlyList<Vector2> Way { get; set; } = [];
+
+    /// <summary>
+    /// Gets the places where something of the game stands.
+    /// </summary>
+    public List<Vector3> Busy => [.. Crates, .. Barrels, .. Stalls, .. Cells, .. Stars, .. Spawns.Select(spawn => spawn.Place), .. Springs.Select(spring => spring.Place),
+        .. Lamps.Select(lamp => lamp.Place), .. Goals.Select(goal => goal.Start), Treasure, Ship];
+
     public List<Goal> Goals { get; } = [];
 
     /// <summary>
@@ -393,8 +414,8 @@ public sealed class Zone(string name, Look look, float wealth, float strength)
     public void Plant(TreeKind kind, int seed, int count, float size, params Vector2[] way)
     {
         var random = new Random(seed);
-        var busy = Crates.Concat(Barrels).Concat(Stalls).Concat(Cells).Concat(Stars).Concat(Spawns.Select(spawn => spawn.Place)).Concat(Springs.Select(spring => spring.Place))
-            .Concat(Lamps.Select(lamp => lamp.Place)).Concat(Goals.Select(goal => goal.Start)).Append(Treasure).Append(Ship).ToList();
+        var busy = Busy;
+        Way = way;
         for (var i = 0; i < count * 12 && Trees.Count < count; i++)
         {
             var place = Drop(MathHelper.Lerp(Extent.Min.X, Extent.Max.X, random.NextSingle()), MathHelper.Lerp(Extent.Min.Y, Extent.Max.Y, random.NextSingle()));

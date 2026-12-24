@@ -1,6 +1,6 @@
 # Stardust Salvage
 
-![The fight for the hearth of Lantern Yard](screenshot.png)
+![The first beach of Palmira Isles](screenshot.png)
 
 An adventure of two robots, with a start, an end, nine worlds and eight bosses.
 Every world has a hearth, which keeps it warm.
@@ -86,9 +86,14 @@ File                                    | Role
 `SaveFile.cs`                           | Keeps the profile on the disk
 `ZoneView.cs`, `Cast.cs`, `Effects.cs`  | Draw the world, the characters, the shots and the sparks
 `WeatherView.cs`                        | Draws the water, the rain, the snow, the wind and the fireflies
+`Scenery.cs`                            | Fills a world with landmarks, plants and rocks, and leaves the way free
+`PropModel.cs`                          | Reads the small models of the scenery
+`Wildlife.cs`, `Traffic.cs`             | Move the animals, and the ships in the sky
+`HeroBody.cs`                           | Mixes the animations of Tock, and points the arm at the target
 `Creature.cs`                           | Bends the bones of the guardians, whose models have no animation
 `Rig.cs`                                | Gives a size to the models, whose packs use different units
 `ChaseCamera.cs`                        | Follows the hero, and looks up at a boss that flies
+`Canvas.cs`                             | Draws the texts and the panels at the true size of the window
 `SalvageHud.cs`                         | Draws the health, the talks, the weapons and the stall
 `Score.cs`, `SalvageSounds.cs`          | Write the music, and add the drums in a fight
 `StardustSalvageGame.cs`                | Reads the keys, the mouse and the game pad, and draws
@@ -105,13 +110,17 @@ The robots of GDQuest are not for commercial use, so this sample is not either.
 
 Model                                      | Author                                                                                                 | Licence
 -------------------------------------------|--------------------------------------------------------------------------------------------------------|----------------
-Tock, the body of the last boss            | Tomás Laulhé (Quaternius), [RobotExpressive](https://github.com/mrdoob/three.js/tree/dev/examples/models/gltf/RobotExpressive) | CC0 1.0
+The body of the last boss                  | Tomás Laulhé (Quaternius), [RobotExpressive](https://github.com/mrdoob/three.js/tree/dev/examples/models/gltf/RobotExpressive) | CC0 1.0
 Dot, the soldiers, the beetles, the bees   | [GDQuest](https://github.com/gdquest-demos/godot-4-3D-Characters)                                      | CC-BY-NC-SA 4.0
-The large robots                           | Juan Linietsky and Fernando Miguel Calabró, [Godot TPS demo](https://github.com/godotengine/tps-demo)  | CC-BY 3.0
+Tock, the large robots                     | Juan Linietsky and Fernando Miguel Calabró, [Godot TPS demo](https://github.com/godotengine/tps-demo)  | CC-BY 3.0
 The shark, the saucer, Grasp, the barrels  | [Babylon.js Assets](https://github.com/BabylonJS/Assets)                                               | CC-BY 4.0
-The rocket, the mushrooms, the guardians   | [Polygonal Mind](https://github.com/ToxSam/cc0-models-Polygonal-Mind)                                  | CC0 1.0
+The rocket, the mushrooms, the guardians, the animals | [Polygonal Mind](https://github.com/ToxSam/cc0-models-Polygonal-Mind)                                  | CC0 1.0
 The weapons, the sounds                    | [Kenney](https://kenney.nl), [Starter Kit FPS](https://github.com/KenneyNL/Starter-Kit-FPS) and [3D Platformer](https://github.com/KenneyNL/Starter-Kit-3D-Platformer) | CC0 1.0
+
+The scenery comes from the [Space Kit](https://kenney.nl/assets/space-kit) and the [Nature Kit](https://kenney.nl/assets/nature-kit) of Kenney, both CC0 1.0.
+The font is [Kanit](https://github.com/cadsondemak/kanit), of the Kanit Project Authors, under the SIL Open Font License 1.1.
+The texts are drawn with [FontStashSharp](https://github.com/FontStashSharp/FontStashSharp), under the Zlib licence.
 
 The colors of the soldiers, the large robots and the bosses are changed when they are drawn.
 The sounds are converted from OGG to WAV, which MonoGame reads without a content pipeline.
-The music, the landscapes and the other objects are made by the code of the sample.
+The music, the ground and the other objects are made by the code of the sample.

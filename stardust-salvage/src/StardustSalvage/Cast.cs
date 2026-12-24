@@ -31,18 +31,15 @@ public sealed class Cast : IDisposable
     private readonly Rig _barrel;
     private readonly Rig _blaster;
     private readonly Rig _repeater;
+    private readonly Rig[] _animals;
     private readonly Creature _crab;
     private readonly Creature _snail;
     private readonly Creature _bear;
     private readonly Creature _dragon;
     private readonly Creature _owl;
-    private readonly Animator _hero;
+    private readonly HeroBody _hero;
     private readonly Animator _friend;
-    private readonly int[] _arm;
-    private readonly int _shoulder;
-    private readonly int _hand;
     private readonly int _neck;
-    private float _aim;
 
     public Cast(GraphicsDevice device, string folder)
     {
@@ -55,7 +52,7 @@ public sealed class Cast : IDisposable
 
         var tasks = new Func<Rig>[]
         {
-            () => Load("robot/RobotExpressive.glb", 1.75f, pose: "Idle"),
+            () => Load("godot/player.glb", 1.8f, pose: "Idle-cycle"),
             () => Load("gdquest/gobot.glb", 1.35f, pose: "Idle"),
             () => Load("gdquest/gdbot.glb", 1.7f, pose: "Idle"),
             () => Load("gdquest/beetle_bot.glb", 1.15f, pose: "idle"),
@@ -74,23 +71,28 @@ public sealed class Cast : IDisposable
             () => Load("polygonal/031_Snailus_Art.glb", 4.4f),
             () => Load("polygonal/003_Hexabear_Art.glb", 4.8f),
             () => Load("polygonal/021_Rhomgon_Art.glb", 9, false),
-            () => Load("polygonal/028_Hexowl_Art.glb", 8.6f, false)
+            () => Load("polygonal/028_Hexowl_Art.glb", 8.6f, false),
+            () => Load("polygonal/005_Pentachick_Art.glb", 0.55f),
+            () => Load("polygonal/004_Xenguin_Art.glb", 0.85f),
+            () => Load("polygonal/013_Octogecko_Art.glb", 1.1f, false),
+            () => Load("polygonal/014_Penturtlen_Art.glb", 0.65f),
+            () => Load("polygonal/022_Triplicoon_Art.glb", 0.75f),
+            () => Load("polygonal/019_Boargram_Art.glb", 0.8f)
         };
         var rigs = tasks.AsParallel().AsOrdered().Select(task => task()).ToArray();
         (_robot, _dot, _grunt, _beetle, _bee, _brute, _shark, _saucer) = (rigs[0], rigs[1], rigs[2], rigs[3], rigs[4], rigs[5], rigs[6], rigs[7]);
         (_titan, _grasp, _rocket, _mushroom, _barrel, _blaster, _repeater) = (rigs[8], rigs[9], rigs[10], rigs[11], rigs[12], rigs[13], rigs[14]);
         (_crab, _snail, _bear, _dragon, _owl) = (new(rigs[15]), new(rigs[16]), new(rigs[17]), new(rigs[18]), new(rigs[19]));
-        _hero = new Animator(_robot.Model, "Idle");
+        _animals = rigs[20..];
+        _hero = new HeroBody(device, _robot, Path.Combine(folder, "godot", "textures"));
         _friend = new Animator(_dot.Model, "Idle");
-        _shoulder = _robot.Model.FindNode("UpperArm.R");
-        _hand = _robot.Model.FindNode("Palm2.R");
-        _neck = _robot.Model.FindNode("Neck");
-        _arm = [.. Enumerable.Range(0, _robot.Model.Nodes.Count).Where(IsInArm)];
+        _neck = _titan.Model.FindNode("Neck");
     }
 
     public void Dispose()
     {
         _renderer.Dispose();
+        _hero.Dispose();
     }
 
     public void Begin(Matrix view, Matrix projection, Look look)
@@ -99,14 +101,16 @@ public sealed class Cast : IDisposable
         _renderer.SetFog(look.Horizon, look.FogStart, look.FogEnd);
         _renderer.SetLight(look.Ambient * 0.95f, look.Sun * 1.35f, look.SunWay);
         _renderer.Paint = null;
+        _hero.Begin(view, projection);
+        _hero.SetFog(look.Horizon, look.FogStart, look.FogEnd);
+        _hero.SetLight(look.Ambient * 1.1f, look.Sun * 1.3f, look.SunWay);
     }
 
     public void Update(Mission mission, bool isFiring, float elapsed)
     {
-        UpdateHero(mission, elapsed);
         _friend.Update(elapsed);
-        var isRaised = isFiring || mission.Profile.Current is null ? isFiring : mission.Aimed is not null && mission.IsFighting;
-        _aim = MathHelper.Lerp(_aim, isRaised && mission.Hero.StrikeLeft <= 0 && !mission.IsDown ? 1 : 0, 1 - MathF.Exp(-16 * elapsed));
+        var isArmed = mission.Profile.Current is not null;
+        _hero.Update(mission.Hero, mission.IsDown, isArmed, isArmed && (isFiring || (mission.Aimed is not null && mission.IsFighting)), elapsed);
         foreach (var foe in mission.Foes.Where(foe => foe.Kind != FoeKind.Target))
         {
             var animator = _animators.GetValue(foe, _ => CreateAnimator(foe));
@@ -132,32 +136,22 @@ public sealed class Cast : IDisposable
     /// </summary>
     public void Pose(string hero, string friend, float elapsed)
     {
-        _hero.Play(hero, true);
+        _hero.Pose(hero, elapsed);
         _friend.Play(friend, true);
-        _hero.Update(elapsed);
         _friend.Update(elapsed);
-        _aim = 0;
     }
 
     public void DrawHero(Hero hero, Weapon? weapon, Vector3 look, float time)
     {
-        var world = _robot.GetWorld(Matrix.CreateRotationX(hero.Rail is null ? 0 : -0.12f) * Matrix.CreateRotationY(hero.Heading) * Matrix.CreateTranslation(hero.Position));
-        var matrices = _hero.Matrices;
-        if (_aim > 0.02f && weapon is not null)
-        {
-            matrices = RaiseArm(matrices, world, look);
-        }
-
-        _renderer.Draw(_robot.Model, matrices, world);
+        _hero.Draw(hero, look);
         if (weapon is null || hero.StrikeLeft > 0)
         {
             return;
         }
 
         // holds the weapon by the hand, and turns it to the target with the arm
-        var hand = Vector3.Transform(Vector3.Zero, matrices[_hand] * world);
-        var way = Vector3.Normalize(Vector3.Lerp(hero.Facing + new Vector3(0, -0.6f, 0), look, _aim));
-        var turn = Matrix.CreateWorld(hand + (way * 0.22f) + new Vector3(0, 0.05f, 0), way, Vector3.Up);
+        var way = Vector3.Normalize(Vector3.Lerp(_hero.HandWay, look, _hero.Aim));
+        var turn = Matrix.CreateWorld(_hero.Hand + (way * 0.24f) + new Vector3(0, 0.05f, 0), way, Vector3.Up);
         var isLarge = weapon.Kind is WeaponKind.Swarm or WeaponKind.Comet or WeaponKind.Popper;
         var rig = isLarge ? _repeater : _blaster;
         // mixes the color of the weapon with its picture, so that the six are told apart
@@ -165,6 +159,44 @@ public sealed class Cast : IDisposable
         _renderer.Paint = _ => tint;
         _renderer.Draw(rig.Model, rig.Model.RestMatrices, rig.GetWorld(Matrix.CreateScale(1 + (0.06f * weapon.Level) + (weapon.Kind == WeaponKind.Comet ? 0.3f : 0)) * turn));
         _renderer.Paint = null;
+    }
+
+    /// <summary>
+    /// Draws the wrench of a blow and the rotor of a glide. It follows the hero, whose hand moves with the body.
+    /// </summary>
+    public void DrawTools(Shapes shapes, Hero hero, float time)
+    {
+        if (hero.StrikeLeft > 0)
+        {
+            var (way, hand) = (_hero.HandWay, _hero.Hand);
+            var turn = Matrix.CreateWorld(Vector3.Zero, way, Vector3.Up);
+            var steel = new Color(150, 156, 176);
+            shapes.Box(turn * Matrix.CreateTranslation(hand + (way * 0.45f)), new Vector3(0.1f, 0.08f, 1), new Color(196, 142, 72));
+            shapes.Box(turn * Matrix.CreateTranslation(hand + (way * 1)), new Vector3(0.36f, 0.12f, 0.24f), steel);
+            foreach (var side in new[] { -0.14f, 0.14f })
+            {
+                shapes.Box(turn * Matrix.CreateTranslation(hand + (way * 1.2f) + (turn.Right * side)), new Vector3(0.1f, 0.12f, 0.3f), steel);
+            }
+        }
+
+        if (hero.IsGliding)
+        {
+            // turns at a calm speed, because fast blades flicker
+            var top = hero.Position + new Vector3(0, 2.15f, 0) - (hero.Facing * 0.1f);
+            shapes.Box(top - new Vector3(0, 0.3f, 0), new Vector3(0.08f, 0.62f, 0.08f), new Color(120, 124, 148));
+            for (var i = 0; i < 2; i++)
+            {
+                shapes.Box(top, new Vector3(1.9f, 0.04f, 0.2f), new Color(226, 182, 104), (time * 7) + (i * MathHelper.PiOver2));
+            }
+        }
+    }
+
+    public void DrawAnimal(Wildlife.Beast beast)
+    {
+        var rig = _animals[(int)beast.Kind];
+        // jumps a little at each step, because these models have no animation
+        var (lift, lean) = (0.16f * MathF.Abs(MathF.Sin(beast.Hop)), 0.12f * MathF.Sin(beast.Hop));
+        _renderer.Draw(rig.Model, rig.Model.RestMatrices, rig.GetWorld(Matrix.CreateScale(beast.Size) * Matrix.CreateRotationX(lean) * Matrix.CreateRotationY(beast.Heading) * Matrix.CreateTranslation(beast.Place + new Vector3(0, lift, 0))));
     }
 
     public void DrawFriend(Vector3 place, float heading, string clip = "Idle")
@@ -307,6 +339,9 @@ public sealed class Cast : IDisposable
         _renderer.Begin(view, Matrix.CreatePerspectiveFieldOfView(0.5f, 1, 0.1f, 20));
         _renderer.SetFog(Color.Black, 50, 60);
         _renderer.SetLight(new Vector3(0.62f), new Vector3(0.6f, 0.54f, 0.48f), new Vector3(-0.4f, -0.5f, -0.8f));
+        _hero.Begin(view, Matrix.CreatePerspectiveFieldOfView(0.5f, 1, 0.1f, 20));
+        _hero.SetFog(Color.Black, 50, 60);
+        _hero.SetLight(new Vector3(0.7f), new Vector3(0.7f, 0.64f, 0.58f), new Vector3(-0.4f, -0.5f, -0.8f));
         var turn = Matrix.CreateRotationX(0.05f * MathF.Sin(time * 3.1f)) * Matrix.CreateRotationY(MathHelper.Pi + 0.25f + (0.12f * MathF.Sin(time * 1.3f)));
         switch (speaker)
         {
@@ -319,7 +354,7 @@ public sealed class Cast : IDisposable
                 _renderer.Draw(_dot.Model, _friend.Matrices, _dot.GetWorld(Matrix.CreateScale(1.2f) * Matrix.CreateTranslation(0, -1.1f, 0) * turn));
                 break;
             default:
-                _renderer.Draw(_robot.Model, _hero.Matrices, _robot.GetWorld(Matrix.CreateScale(0.98f) * Matrix.CreateTranslation(0, -1.28f, 0) * turn));
+                _hero.Draw(Matrix.CreateScale(1.05f) * Matrix.CreateTranslation(0, -1.55f, 0) * turn);
                 break;
         }
     }
@@ -422,80 +457,5 @@ public sealed class Cast : IDisposable
     private Rig GetRig(FoeKind kind)
     {
         return kind switch { FoeKind.Grunt => _grunt, FoeKind.Beetle => _beetle, FoeKind.Brute => _brute, _ => _bee };
-    }
-
-    private void UpdateHero(Mission mission, float elapsed)
-    {
-        var hero = mission.Hero;
-        var speed = new Vector2(hero.Velocity.X, hero.Velocity.Z).Length();
-        if (mission.IsDown)
-        {
-            if (_hero.ClipName != "Death")
-            {
-                _hero.Play("Death", false);
-            }
-        }
-        else if (hero.HasStruck)
-        {
-            _hero.Play("Punch", false, 2.1f);
-        }
-        else if (hero.StrikeLeft <= 0)
-        {
-            if (hero.Rail is not null)
-            {
-                _hero.Play("Standing", true);
-            }
-            else if (!hero.IsGrounded)
-            {
-                if (hero.HasJumped || _hero.ClipName != "Jump")
-                {
-                    _hero.Play("Jump", false, 1.1f);
-                }
-            }
-            else
-            {
-                _hero.Play(speed > 5 ? "Running" : speed > 0.8f ? "Walking" : "Idle", true, speed > 5 ? speed / 6.2f : speed > 0.8f ? 1.5f : 1);
-            }
-        }
-
-        _hero.Update(elapsed);
-    }
-
-    /// <summary>
-    /// Turns the right arm around its shoulder, until the hand points at the target.
-    /// </summary>
-    private Matrix[] RaiseArm(Matrix[] matrices, Matrix world, Vector3 look)
-    {
-        var raised = (Matrix[])matrices.Clone();
-        var shoulder = Vector3.Transform(Vector3.Zero, matrices[_shoulder]);
-        var from = Vector3.Normalize(Vector3.Transform(Vector3.Zero, matrices[_hand]) - shoulder);
-        var to = Vector3.Normalize(Vector3.TransformNormal(look, Matrix.Invert(world)));
-        var axis = Vector3.Cross(from, to);
-        if (axis.LengthSquared() < 0.0001f)
-        {
-            return raised;
-        }
-
-        var angle = MathF.Acos(MathHelper.Clamp(Vector3.Dot(from, to), -1, 1)) * _aim;
-        var turn = Matrix.CreateTranslation(-shoulder) * Matrix.CreateFromAxisAngle(Vector3.Normalize(axis), angle) * Matrix.CreateTranslation(shoulder);
-        foreach (var node in _arm)
-        {
-            raised[node] = matrices[node] * turn;
-        }
-
-        return raised;
-    }
-
-    private bool IsInArm(int node)
-    {
-        for (var parent = node; parent >= 0; parent = _robot.Model.Nodes[parent].Parent)
-        {
-            if (parent == _shoulder)
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

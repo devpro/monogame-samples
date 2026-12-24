@@ -1,0 +1,2 @@
+# keeps the 3D models, which the root file ignores as build outputs
+!*.obj

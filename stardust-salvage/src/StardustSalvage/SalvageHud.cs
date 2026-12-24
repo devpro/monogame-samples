@@ -7,7 +7,7 @@ namespace StardustSalvage;
 /// <summary>
 /// Draws the health, the weapons, the goal, the talks and the shop.
 /// </summary>
-public sealed class SalvageHud(Hud hud, GraphicsDevice device) : IDisposable
+public sealed class SalvageHud(Canvas hud, GraphicsDevice device) : IDisposable
 {
     public static readonly Color Text = new(232, 224, 210);
     public static readonly Color Soft = new(168, 162, 172);
@@ -213,9 +213,9 @@ public sealed class SalvageHud(Hud hud, GraphicsDevice device) : IDisposable
 
         void Write(string text, float top, Color color)
         {
-            foreach (var part in Hud.Wrap(text, 320, 3))
+            foreach (var part in hud.Wrap(text, 320, 3))
             {
-                hud.Prose(part, x + 20, top, color);
+                hud.Text(part, x + 20, top, color);
                 top += 28;
             }
         }
@@ -236,15 +236,15 @@ public sealed class SalvageHud(Hud hud, GraphicsDevice device) : IDisposable
 
     public void DrawPrompt(string button, string text, float width, float height)
     {
-        var size = Hud.Measure($"{button}   {text}", 3) + 40;
+        var size = hud.Measure($"{button}   {text}", 3) + 40;
         hud.Rectangle((width - size) / 2, height - 170, size, 40, Panel * 0.86f);
         hud.Text(button, ((width - size) / 2) + 18, height - 160, Gold, 3);
-        hud.Text(text, ((width - size) / 2) + 18 + Hud.Measure($"{button}   ", 3), height - 160, Text, 3);
+        hud.Text(text, ((width - size) / 2) + 18 + hud.Measure($"{button}   ", 3), height - 160, Text, 3);
     }
 
     public void DrawNotice(string text, Color color, float width, float strength)
     {
-        var size = Hud.Measure(text, 3) + 40;
+        var size = hud.Measure(text, 3) + 40;
         hud.Rectangle((width - size) / 2, 118, size, 42, Panel * (0.86f * strength));
         hud.CenteredText(text, width / 2, 129, color * strength, 3);
     }
@@ -284,15 +284,15 @@ public sealed class SalvageHud(Hud hud, GraphicsDevice device) : IDisposable
 
         var y = height - (hasFace ? 172 : 190);
         var rest = letters;
-        foreach (var row in Hud.Wrap(line.Text, hasFace ? 710 : 880, 3))
+        foreach (var row in hud.Wrap(line.Text, hasFace ? 710 : 880, 3))
         {
-            hud.Prose(row[..Math.Clamp(rest, 0, row.Length)], left, y, Text);
+            hud.Text(row[..Math.Clamp(rest, 0, row.Length)], left, y, Text, 3);
             rest -= row.Length;
             y += 34;
         }
 
         var hint = $"{Name(input, "A", "Space")}: next    {Name(input, "Start", "Enter")}: skip";
-        hud.Text(hint, x + 940 - Hud.Measure(hint, 2), height - 42, Soft);
+        hud.Text(hint, x + 940 - hud.Measure(hint, 2), height - 42, Soft);
     }
 
     /// <summary>
@@ -371,7 +371,7 @@ public sealed class SalvageHud(Hud hud, GraphicsDevice device) : IDisposable
             }
 
             hud.Text(name, x + 106, spot + 16, index == row ? Text : Soft);
-            hud.Text(state, x + 428 - Hud.Measure(state, 2), spot + 16, canBuy ? Gold : Soft * 0.7f);
+            hud.Text(state, x + 428 - hud.Measure(state, 2), spot + 16, canBuy ? Gold : Soft * 0.7f);
             spot += 55;
         }
     }
@@ -399,7 +399,7 @@ public sealed class SalvageHud(Hud hud, GraphicsDevice device) : IDisposable
         if (weapon is null)
         {
             hud.Text($"At level {Weapon.LastLevel}:", x, y, Soft);
-            hud.Prose(spec.Gift, x, y + 22, Teal, 2);
+            hud.Text(spec.Gift, x, y + 22, Teal, 2);
             return;
         }
 
@@ -434,9 +434,9 @@ public sealed class SalvageHud(Hud hud, GraphicsDevice device) : IDisposable
         {
             hud.Text(title, x, y, Gold, 3);
             var line = y + 34;
-            foreach (var part in Hud.Wrap(text, 420, 3))
+            foreach (var part in hud.Wrap(text, 420, 3))
             {
-                hud.Prose(part, x, line, Text);
+                hud.Text(part, x, line, Text);
                 line += 30;
             }
         }
@@ -466,7 +466,7 @@ public sealed class SalvageHud(Hud hud, GraphicsDevice device) : IDisposable
         hud.Rectangle(x, y, 244, 92, Panel * 0.78f);
         DrawIcon(weapon.Kind, x + 14, y + 12, 5);
         hud.Text($"{(int)weapon.Ammo}", x + 98, y + 14, weapon.Ammo < weapon.MaxAmmo * 0.2f ? s_low : Text, 4);
-        hud.Text($"/{weapon.MaxAmmo}", x + 178, y + 28, Soft);
+        hud.Text($"/ {weapon.MaxAmmo}", x + 106 + hud.Measure($"{(int)weapon.Ammo}", 4), y + 27, Soft);
         hud.Text($"{weapon.Name} {weapon.Level}", x + 14, y + 58, Gold);
         hud.Bar(x + 16, y + 79, 212, 4, weapon.IsMaster ? 1 : weapon.Experience / weapon.NextLevel, Teal);
         if (profile.Weapons.Count > 1)
@@ -480,7 +480,7 @@ public sealed class SalvageHud(Hud hud, GraphicsDevice device) : IDisposable
         var goal = mission.Goal;
         var count = mission.Total > 0 ? $"  {mission.Count}/{mission.Total}" : "";
         var text = goal.Text + count;
-        var size = Hud.Measure(text, 2) + 44;
+        var size = hud.Measure(text, 2) + 44;
         hud.Rectangle((width - size) / 2, 20, size, 34, Panel * 0.78f);
         hud.Rectangle(((width - size) / 2) + 12, 32, 8, 8, Teal);
         hud.Text(text, ((width - size) / 2) + 30, 31, Text);

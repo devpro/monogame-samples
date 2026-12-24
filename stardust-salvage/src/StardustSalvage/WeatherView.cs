@@ -11,6 +11,8 @@ public sealed class WeatherView(Zone zone, Shapes shapes)
 {
     private const float GlowPause = 11;
 
+    private readonly (Vector3 Place, Color Color)[,] _water = new (Vector3, Color)[61, 61];
+
     /// <summary>
     /// Draws the water, which must come before the other soft lights.
     /// </summary>
@@ -21,17 +23,28 @@ public sealed class WeatherView(Zone zone, Shapes shapes)
             return;
         }
 
-        const int half = 30;
         const float cell = 9;
         var look = zone.Look;
+        // ends where the fog hides the water
+        var half = Math.Min(30, (int)(look.FogEnd / cell) + 2);
         var first = new Vector2(MathF.Floor(camera.X / cell), MathF.Floor(camera.Z / cell));
-        for (var x = -half; x < half; x++)
+        // computes each point once, because four squares share it
+        for (var x = -half; x <= half; x++)
         {
-            for (var z = -half; z < half; z++)
+            for (var z = -half; z <= half; z++)
             {
-                var (a, b, c, d) = (GetPoint(x, z), GetPoint(x + 1, z), GetPoint(x + 1, z + 1), GetPoint(x, z + 1));
-                shapes.Triangle(a, b, c, GetColor(a), GetColor(b), GetColor(c));
-                shapes.Triangle(a, c, d, GetColor(a), GetColor(c), GetColor(d));
+                var point = GetPoint(x, z);
+                _water[x + half, z + half] = (point, GetColor(point));
+            }
+        }
+
+        for (var x = 0; x < half * 2; x++)
+        {
+            for (var z = 0; z < half * 2; z++)
+            {
+                var (a, b, c, d) = (_water[x, z], _water[x + 1, z], _water[x + 1, z + 1], _water[x, z + 1]);
+                shapes.Triangle(a.Place, b.Place, c.Place, a.Color, b.Color, c.Color);
+                shapes.Triangle(a.Place, c.Place, d.Place, a.Color, c.Color, d.Color);
             }
         }
 

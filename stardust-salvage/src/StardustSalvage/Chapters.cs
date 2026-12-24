@@ -90,6 +90,7 @@ public static partial class Chapters
             8 => CreateWoods(),
             _ => CreateFoundry()
         };
+        Scenery.Fill(zone, chapter);
         zone.Update(0, []);
         return zone;
     }
@@ -132,6 +133,7 @@ public static partial class Chapters
         zone.Goals.Add(new(GoalKind.Clear, "Shoot the three targets", zone.Drop(-20, -4, 2), ship, "targets", Talk: "yard-shoot"));
         zone.Goals.Add(new(GoalKind.Clear, "Save the hearth from the thieves", hearth, zone.Drop(0, 0), "raid", Talk: "yard-raid"));
         zone.Goals.Add(new(GoalKind.Reach, "Go to the ship and leave", ship, zone.Drop(0, -14), Talk: "yard-leave"));
+        zone.Way = [new(0, 36), new(1, 13), new(16, 3), new(38, 8), new(44, 9), new(16, 3), new(1, 10), new(0, 0), new(-20, -4), new(0, 0), new(0, -40)];
         return zone;
     }
 
@@ -217,6 +219,11 @@ public static partial class Chapters
         zone.Goals.Add(new(GoalKind.Reach, "Go through the canyon", zone.Drop(0, -104), gate, Talk: "dunes-gate", Radius: 6));
         zone.Goals.Add(new(GoalKind.Boss, "Stop Old Sawtooth", zone.Drop(0, -140), zone.Drop(0, -106), Talk: "dunes-boss"));
         zone.Goals.Add(new(GoalKind.Reach, "Take the hearth of the dunes", zone.Drop(0, -140), zone.Drop(0, -116), Talk: "dunes-end", Radius: 3));
+        zone.Way =
+        [
+            new(0, 62), new(0, 30), new(-34, 6), new(-54, 6), new(-30, 5), new(0, 20), new(14, 20), new(38, 33), new(54, 32), new(54, 14), new(54, 32), new(38, 30), new(14, 16), new(4, -20), new(8, -30),
+            new(15, -36), new(9, -43), new(0, -47), new(6, -56), new(8, -30), new(44, -36), new(56, -48), new(43, -58), new(8, -28), new(-8, -34), new(-8, -62), new(0, -80), new(0, -140)
+        ];
         return zone;
     }
 

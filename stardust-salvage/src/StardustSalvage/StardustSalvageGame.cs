@@ -25,9 +25,12 @@ public sealed class StardustSalvageGame : SampleGame
     private Mission _mission = null!;
     private ZoneView _zone = null!;
     private WeatherView _weather = null!;
+    private Traffic _traffic = null!;
+    private Wildlife _wildlife = null!;
     private Cast _cast = null!;
     private Effects _effects = null!;
     private SalvageHud _hud = null!;
+    private Canvas _canvas = null!;
     private SalvageSounds? _sounds;
     private Screen _screen = Screen.Title;
     private bool _isLoaded;
@@ -61,6 +64,14 @@ public sealed class StardustSalvageGame : SampleGame
         _file = _isScripted ? new SaveFile(Path.Combine(Path.GetTempPath(), $"stardust-salvage-{Environment.ProcessId}.json")) : SaveFile.CreateDefault();
         _profile = _isScripted ? CreateScriptProfile(options.Seed) : _file.Load();
         LeavesOnEscape = false;
+        if (!_isScripted && Services.GetService<IGraphicsDeviceManager>() is GraphicsDeviceManager graphics)
+        {
+            // fills most of the screen, because a small window makes the texts small too
+            var display = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode;
+            var size = MathF.Max(1, MathF.Min(display.Width / 1280f, display.Height / 720f) * 0.86f);
+            (graphics.PreferredBackBufferWidth, graphics.PreferredBackBufferHeight) = ((int)(1280 * size), (int)(720 * size));
+        }
+
         Input.Map(Buttons.A, Keys.Space);
         Input.Map(Buttons.B, Keys.LeftShift);
         Input.Map(Buttons.X, Keys.E);
@@ -96,7 +107,8 @@ public sealed class StardustSalvageGame : SampleGame
         base.LoadContent();
         _cast = new Cast(GraphicsDevice, Path.Combine(AppContext.BaseDirectory, "Assets"));
         _effects = new Effects(Shapes);
-        _hud = new SalvageHud(Hud, GraphicsDevice);
+        _canvas = new Canvas(GraphicsDevice, Path.Combine(AppContext.BaseDirectory, "Assets", "fonts"));
+        _hud = new SalvageHud(_canvas, GraphicsDevice);
         if (!_isScripted)
         {
             _sounds = new SalvageSounds(Path.Combine(AppContext.BaseDirectory, "Assets", "sounds"));
@@ -110,8 +122,10 @@ public sealed class StardustSalvageGame : SampleGame
     protected override void UnloadContent()
     {
         _zone.Dispose();
+        _traffic.Dispose();
         _cast.Dispose();
         _hud.Dispose();
+        _canvas.Dispose();
         _sounds?.Dispose();
         base.UnloadContent();
     }
@@ -132,6 +146,7 @@ public sealed class StardustSalvageGame : SampleGame
         _sinceScreen += elapsed;
         _sinceGain += elapsed;
         _noticeLeft -= elapsed;
+        _wildlife.Update(_mission.Hero.Position, elapsed);
         _fade = MathF.Max(0, _fade - (elapsed / FadeTime));
         HoldsMouse = _screen == Screen.Play;
         switch (_screen)
@@ -158,7 +173,7 @@ public sealed class StardustSalvageGame : SampleGame
                 StepFlight(elapsed);
                 break;
             case Screen.Ending:
-                _cast.Pose("Dance", "VictorySign", elapsed);
+                _cast.Pose("Idle-cycle", "VictorySign", elapsed);
                 _camera.Orbit(GetShip() + new Vector3(0, 1.4f, 5.5f), 0.25f + (0.2f * MathF.Sin(_time * 0.2f)), 0.12f, 7.5f);
                 if (_sinceScreen > 1.5f && IsConfirmed())
                 {
@@ -182,6 +197,7 @@ public sealed class StardustSalvageGame : SampleGame
         var projection = CreateProjection(62, 0.15f, 700);
         _zone.DrawSky(view, projection, _camera.Position);
         _zone.DrawGround(view, projection);
+        _traffic.Draw(view, projection, _camera.Position, _time);
 
         Shapes.BlendState = BlendState.Opaque;
         Shapes.Begin(view, projection, look.Horizon, look.FogStart, look.FogEnd);
@@ -195,6 +211,12 @@ public sealed class StardustSalvageGame : SampleGame
 
         Shapes.End();
         DrawCast(view, projection, look);
+        if (_screen is not (Screen.Title or Screen.Ending or Screen.Flight))
+        {
+            Shapes.Begin(view, projection, look.Horizon, look.FogStart, look.FogEnd);
+            _cast.DrawTools(Shapes, _mission.Hero, _time);
+            Shapes.End();
+        }
 
         Shapes.BlendState = BlendState.AlphaBlend;
         Shapes.Begin(view, projection);
@@ -223,7 +245,8 @@ public sealed class StardustSalvageGame : SampleGame
 
     protected override void DrawHud()
     {
-        var (width, height) = (ScreenWidth, ScreenHeight);
+        var (width, height) = (_canvas.Width, _canvas.Height);
+        _canvas.Begin();
         switch (_screen)
         {
             case Screen.Title:
@@ -245,21 +268,23 @@ public sealed class StardustSalvageGame : SampleGame
                 _hud.DrawMap(_profile, _mapRow, Input, width, height);
                 break;
             case Screen.Flight:
-                Hud.Rectangle(0, height - 150, width, 90, SalvageHud.Panel * 0.8f);
-                Hud.CenteredText($"To {Chapters.GetName(_profile.Chapter)}", width / 2f, height - 122, SalvageHud.Gold, 5);
+                _canvas.Rectangle(0, height - 150, width, 90, SalvageHud.Panel * 0.8f);
+                _canvas.CenteredText($"To {Chapters.GetName(_profile.Chapter)}", width / 2f, height - 122, SalvageHud.Gold, 5);
                 break;
             case Screen.Ending:
-                Hud.Rectangle(0, 40, width, 110, SalvageHud.Panel * 0.8f);
-                Hud.CenteredText("The hearths are home", width / 2f, 62, SalvageHud.Gold, 5);
-                Hud.CenteredText($"Hidden stars: {_profile.Found.Count}/{Chapters.Count * 3}   Treasures: {_profile.Treasures.Count}/{Chapters.Count}", width / 2f, 116, SalvageHud.Text);
+                _canvas.Rectangle(0, 40, width, 110, SalvageHud.Panel * 0.8f);
+                _canvas.CenteredText("The hearths are home", width / 2f, 62, SalvageHud.Gold, 5);
+                _canvas.CenteredText($"Hidden stars: {_profile.Found.Count}/{Chapters.Count * 3}   Treasures: {_profile.Treasures.Count}/{Chapters.Count}", width / 2f, 116, SalvageHud.Text);
                 _hud.DrawPrompt(Name("A", "Space"), "Thank you for playing", width, height + 60);
                 break;
         }
 
         if (_fade > 0)
         {
-            Hud.Rectangle(0, 0, width, height, new Color(14, 12, 24) * MathHelper.SmoothStep(0, 1, _fade));
+            _canvas.Rectangle(0, 0, width + 1, height + 1, new Color(14, 12, 24) * MathHelper.SmoothStep(0, 1, _fade));
         }
+
+        _canvas.End();
     }
 
     protected override void Dispose(bool disposing)
@@ -325,7 +350,11 @@ public sealed class StardustSalvageGame : SampleGame
     {
         _mission = new Mission(_profile.Chapter, _profile, Random);
         _zone?.Dispose();
-        _zone = new ZoneView(GraphicsDevice, _mission.Zone, _profile.Chapter == 0);
+        var props = Path.Combine(AppContext.BaseDirectory, "Assets");
+        _zone = new ZoneView(GraphicsDevice, _mission.Zone, props);
+        _traffic?.Dispose();
+        _traffic = new Traffic(GraphicsDevice, _mission.Zone, props, _profile.Chapter);
+        _wildlife = new Wildlife(_mission.Zone, _profile.Chapter);
         _weather = new WeatherView(_mission.Zone, Shapes);
         _camera.Reset(_mission.Hero.Position, _mission.Zone.Heading);
         _fade = 1;
@@ -366,7 +395,7 @@ public sealed class StardustSalvageGame : SampleGame
 
     private void StepTitle(float elapsed)
     {
-        _cast.Pose("Idle", "Idle", elapsed);
+        _cast.Pose("Idle-cycle", "Idle", elapsed);
         var ship = GetShip();
         _camera.Orbit(ship + new Vector3(-2.2f, 2.6f, 2), 0.35f + (0.14f * MathF.Sin(_time * 0.13f)), 0.1f, 13);
         // waits a moment, because a key that is still down must not move to another line
@@ -423,8 +452,8 @@ public sealed class StardustSalvageGame : SampleGame
 
         if (Input.Device == InputDevice.Mouse)
         {
-            var place = SalvageHud.GetMapPlace(ScreenWidth, ScreenHeight);
-            var row = (int)MathF.Floor(((Input.MousePosition.Y / (float)Hud.Scale) - place.Y) / SalvageHud.MapRow);
+            var place = SalvageHud.GetMapPlace(_canvas.Width, _canvas.Height);
+            var row = (int)MathF.Floor(((Input.MousePosition.Y / (float)_canvas.Scale) - place.Y) / SalvageHud.MapRow);
             _mapRow = row >= 0 && row < Chapters.Count ? row : _mapRow;
         }
 
@@ -488,7 +517,7 @@ public sealed class StardustSalvageGame : SampleGame
 
     private int GetChoiceAt(Point mouse)
     {
-        var (x, y) = (mouse.X / (float)Hud.Scale, mouse.Y / (float)Hud.Scale);
+        var (x, y) = (mouse.X / (float)_canvas.Scale, mouse.Y / (float)_canvas.Scale);
         var (left, top) = GetMenuPlace();
         var row = (int)MathF.Floor((y - top) / 46);
         return x > left && x < left + 420 && row >= 0 && row < Choices.Length ? row : -1;
@@ -496,7 +525,7 @@ public sealed class StardustSalvageGame : SampleGame
 
     private (float Left, float Top) GetMenuPlace()
     {
-        return _screen == Screen.Pause ? ((ScreenWidth / 2f) - 210, (ScreenHeight / 2f) - 190) : (70, ScreenHeight - 250);
+        return _screen == Screen.Pause ? ((_canvas.Width / 2f) - 210, (_canvas.Height / 2f) - 190) : (70, _canvas.Height - 250);
     }
 
     private void StepPlay(float elapsed)
@@ -680,7 +709,7 @@ public sealed class StardustSalvageGame : SampleGame
 
     private void StepTalk(float elapsed)
     {
-        _cast.Pose(_isDancing && _afterTalk is not null && _profile.IsFinished ? "Dance" : "Idle", "Idle", elapsed);
+        _cast.Pose("Idle-cycle", _isDancing ? "VictorySign" : "Idle", elapsed);
         _letters += LettersPerSecond * elapsed;
         var text = _talk[_line].Text;
         if (Input.IsPressed(Keys.Escape) || (Input.IsPressed(Keys.Enter) && _sinceScreen > 0.2f))
@@ -789,7 +818,7 @@ public sealed class StardustSalvageGame : SampleGame
 
     private void StepFlight(float elapsed)
     {
-        _cast.Pose("Sitting", "Idle", elapsed);
+        _cast.Pose("Idle-cycle", "Idle", elapsed);
         // goes to the ship first, because the fight ended far from it
         _camera.Orbit(GetShip() + new Vector3(0, 3 + (GetLift() * 0.6f), 0), 0.5f + (_sinceScreen * 0.08f), 0.12f, 17);
         if (_sinceScreen > FlightTime)
@@ -809,6 +838,11 @@ public sealed class StardustSalvageGame : SampleGame
         _cast.Begin(view, projection, look);
         var ship = GetShip();
         _cast.DrawRocket(ship, 0.4f, GetLift());
+        foreach (var beast in _wildlife.Beasts)
+        {
+            _cast.DrawAnimal(beast);
+        }
+
         if (_mission.Chapter == 0)
         {
             foreach (var (x, z, size) in new[] { (-30f, -8f, 5f), (-33f, -5f, 3f), (27f, -8f, 6f), (30f, 12f, 4f), (8f, -36f, 5f), (-8f, 30f, 3.2f), (12f, 30f, 4.5f), (-28f, 26f, 5f), (36f, -4f, 3f) })
@@ -854,8 +888,10 @@ public sealed class StardustSalvageGame : SampleGame
     private void DrawPortrait(Speaker speaker)
     {
         var whole = GraphicsDevice.Viewport;
-        var place = SalvageHud.GetPortrait(ScreenWidth, ScreenHeight);
-        GraphicsDevice.Viewport = new Viewport(place.X * Hud.Scale, place.Y * Hud.Scale, place.Width * Hud.Scale, place.Height * Hud.Scale);
+        // is read before the view becomes the small place of the face
+        var scale = _canvas.Scale;
+        var place = SalvageHud.GetPortrait(_canvas.Width, _canvas.Height);
+        GraphicsDevice.Viewport = new Viewport(Round(place.X), Round(place.Y), Round(place.Right) - Round(place.X), Round(place.Bottom) - Round(place.Y));
         // covers the world behind the face, and lets the face draw over it
         GraphicsDevice.Clear(ClearOptions.DepthBuffer, Color.Black, 1, 0);
         Shapes.Begin(Matrix.Identity, Matrix.Identity);
@@ -865,20 +901,27 @@ public sealed class StardustSalvageGame : SampleGame
         Shapes.End();
         _cast.DrawPortrait(speaker, _time);
         GraphicsDevice.Viewport = whole;
+
+        int Round(int units)
+        {
+            return (int)MathF.Round(units * scale);
+        }
     }
 
     private void DrawTitle(int width, int height)
     {
-        Hud.Text("Stardust", 70, 70, SalvageHud.Gold, 10);
-        Hud.Text("Salvage", 70, 160, SalvageHud.Text, 10);
-        Hud.Text("Two robots, nine worlds, one very greedy man", 74, 256, SalvageHud.Soft);
+        // sets one flat color behind all the texts, because the worlds are too rich to read over them
+        _canvas.Rectangle(0, 0, 530, height + 1, SalvageHud.Panel * 0.9f);
+        _canvas.Text("Stardust", 66, 76, SalvageHud.Gold, 11);
+        _canvas.Text("Salvage", 66, 172, SalvageHud.Text, 11);
+        _canvas.Text("Two robots, nine worlds, one very greedy man", 70, 274, SalvageHud.Soft);
         DrawChoices();
         if (HasTale)
         {
-            Hud.Text($"World: {Chapters.GetName(_profile.Chapter)}", 74, height - 284, SalvageHud.Teal);
+            _canvas.Text($"World: {Chapters.GetName(_profile.Chapter)}", 74, height - 284, SalvageHud.Teal);
         }
 
-        Hud.Text($"{Name("A", "Space")}: choose", 74, height - 36, SalvageHud.Soft);
+        _canvas.Text($"{Name("A", "Space")}: choose", 74, height - 36, SalvageHud.Soft);
     }
 
     private void DrawChoices()
@@ -886,23 +929,23 @@ public sealed class StardustSalvageGame : SampleGame
         var (left, top) = GetMenuPlace();
         for (var i = 0; i < Choices.Length; i++)
         {
-            Hud.Rectangle(left, top + (i * 46), 420, 40, (i == _choice ? SalvageHud.Chosen : SalvageHud.Panel) * 0.92f);
+            _canvas.Rectangle(left, top + (i * 46), 420, 40, (i == _choice ? SalvageHud.Chosen : SalvageHud.Panel) * 0.92f);
             if (i == _choice)
             {
-                Hud.Rectangle(left, top + (i * 46), 5, 40, SalvageHud.Gold);
+                _canvas.Rectangle(left, top + (i * 46), 5, 40, SalvageHud.Gold);
             }
 
-            Hud.Text(Choices[i], left + 24, top + (i * 46) + 10, i == _choice ? SalvageHud.Text : SalvageHud.Soft, 3);
+            _canvas.Text(Choices[i], left + 24, top + (i * 46) + 10, i == _choice ? SalvageHud.Text : SalvageHud.Soft, 3);
         }
     }
 
     private void DrawPause(int width, int height)
     {
-        Hud.Rectangle(0, 0, width, height, Color.Black * 0.45f);
-        Hud.CenteredText("Pause", width / 2f, (height / 2f) - 250, SalvageHud.Gold, 5);
+        _canvas.Rectangle(0, 0, width, height, Color.Black * 0.45f);
+        _canvas.CenteredText("Pause", width / 2f, (height / 2f) - 250, SalvageHud.Gold, 5);
         DrawChoices();
         var top = (height / 2f) - 36;
-        Hud.Rectangle((width / 2f) - 330, top, 660, 330, SalvageHud.Panel);
+        _canvas.Rectangle((width / 2f) - 330, top, 660, 330, SalvageHud.Panel);
         (string Action, string Pad, string Keys)[] rows =
         [
             ("Run, look", "Left stick, right stick", "ZQSD or WASD, mouse"),
@@ -917,8 +960,8 @@ public sealed class StardustSalvageGame : SampleGame
         ];
         for (var i = 0; i < rows.Length; i++)
         {
-            Hud.Text(rows[i].Action, (width / 2f) - 306, top + 20 + (i * 34), SalvageHud.Text);
-            Hud.Text(Name(rows[i].Pad, rows[i].Keys), (width / 2f) + 40, top + 20 + (i * 34), SalvageHud.Gold);
+            _canvas.Text(rows[i].Action, (width / 2f) - 306, top + 20 + (i * 34), SalvageHud.Text);
+            _canvas.Text(Name(rows[i].Pad, rows[i].Keys), (width / 2f) + 40, top + 20 + (i * 34), SalvageHud.Gold);
         }
     }
 
@@ -929,7 +972,7 @@ public sealed class StardustSalvageGame : SampleGame
         {
             if (Project(number.Place, viewProjection) is { } place)
             {
-                Hud.CenteredText(number.Text, place.X, place.Y, number.Color * (1 - (number.Age / Sparks.Number.Life)));
+                _canvas.CenteredText(number.Text, place.X, place.Y, number.Color * (1 - (number.Age / Sparks.Number.Life)));
             }
         }
 
@@ -951,7 +994,7 @@ public sealed class StardustSalvageGame : SampleGame
         }
         else if (_mission.IsDown)
         {
-            Hud.Banner("Tock needs a repair", "Dot brings you back", SalvageHud.Gold);
+            _canvas.Banner("Tock needs a repair", "Dot brings you back", SalvageHud.Gold);
         }
         else if (_mission.IsNearStall && !_mission.IsFighting)
         {
@@ -1049,6 +1092,6 @@ public sealed class StardustSalvageGame : SampleGame
     private Vector2? Project(Vector3 place, Matrix viewProjection)
     {
         var point = Vector4.Transform(new Vector4(place, 1), viewProjection);
-        return point.W <= 0.1f ? null : new Vector2(((point.X / point.W) + 1) * ScreenWidth / 2, (1 - (point.Y / point.W)) * ScreenHeight / 2);
+        return point.W <= 0.1f ? null : new Vector2(((point.X / point.W) + 1) * _canvas.Width / 2, (1 - (point.Y / point.W)) * _canvas.Height / 2);
     }
 }
