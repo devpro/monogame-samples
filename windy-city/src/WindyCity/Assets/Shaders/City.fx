@@ -6,6 +6,9 @@
 float4x4 World;
 float4x4 ViewProjection;
 float3 Eye;
+
+// is taken away from every place before the picture is made, because a depth far from zero is too coarse for thin panels
+float3 Origin;
 float3 SunDirection;
 float3 SunColor;
 float Time;
@@ -115,11 +118,16 @@ struct DepthPixel
     float2 Uv : TEXCOORD1;
 };
 
+float4 Project(float4 place)
+{
+    return mul(float4(place.xyz - Origin, 1), ViewProjection);
+}
+
 CityPixel PlaceCity(CityInput input)
 {
     CityPixel output;
     float4 place = mul(input.Position, World);
-    output.Position = mul(place, ViewProjection);
+    output.Position = Project(place);
     output.Place = place.xyz;
     output.Normal = mul(input.Normal, (float3x3)World);
     output.Color = input.Color;
@@ -132,7 +140,7 @@ CityPixel PlaceCar(CarInput input)
 {
     CityPixel output;
     float4 place = mul(input.Position, World);
-    output.Position = mul(place, ViewProjection);
+    output.Position = Project(place);
     output.Place = place.xyz;
     output.Normal = mul(input.Normal, (float3x3)World);
     output.Color = 1;
@@ -144,7 +152,7 @@ CityPixel PlaceCar(CarInput input)
 DepthPixel PlaceDepth(CarInput input)
 {
     DepthPixel output;
-    output.Position = mul(mul(input.Position, World), ViewProjection);
+    output.Position = Project(mul(input.Position, World));
     output.Depth = output.Position.zw;
     output.Uv = input.Uv;
     return output;
@@ -160,7 +168,7 @@ CityPixel PlacePerson(PersonInput input)
     CityPixel output;
     float4x3 bones = GetBones(input);
     float4 place = mul(float4(mul(input.Position, bones), 1), World);
-    output.Position = mul(place, ViewProjection);
+    output.Position = Project(place);
     output.Place = place.xyz;
     output.Normal = mul(mul(input.Normal, (float3x3)bones), (float3x3)World);
     float dye = floor(input.Color.a * 5.1 + 0.5);
@@ -176,7 +184,7 @@ CityPixel PlacePerson(PersonInput input)
 DepthPixel PlacePersonDepth(PersonInput input)
 {
     DepthPixel output;
-    output.Position = mul(mul(float4(mul(input.Position, GetBones(input)), 1), World), ViewProjection);
+    output.Position = Project(mul(float4(mul(input.Position, GetBones(input)), 1), World));
     output.Depth = output.Position.zw;
     output.Uv = 0;
     return output;

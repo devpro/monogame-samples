@@ -27,8 +27,8 @@ public static class Coachwork
         Extrude(mesh, [new(-4.6f, 3.12f), new(-1.8f, 3.12f), new(-2.1f, 3.36f), new(-4.4f, 3.36f)], 0.9f, new Color(168, 170, 170), MeshBuilder.Plain(0.6f));
         foreach (var side in new[] { -1, 1 })
         {
-            Panel(mesh, side, half + 0.006f, -6, 5.98f, 0.62f, 0.9f, new Color(40, 78, 142));
-            Panel(mesh, side, half + 0.006f, -6, 5.98f, 0.94f, 1.02f, new Color(166, 48, 48));
+            Panel(mesh, side, half + 0.015f, -6, 5.98f, 0.62f, 0.9f, new Color(40, 78, 142));
+            Panel(mesh, side, half + 0.015f, -6, 5.98f, 0.94f, 1.02f, new Color(166, 48, 48));
             for (var i = 0; i < 8; i++)
             {
                 // leaves the room of the front door on the right side
@@ -37,7 +37,7 @@ public static class Coachwork
                     continue;
                 }
 
-                Panel(mesh, side, half + 0.008f, -5.5f + (i * 1.36f), -5.5f + (i * 1.36f) + 1.28f, 1.38f, 2.62f, s_glass, 0.08f);
+                Panel(mesh, side, half + 0.02f, -5.5f + (i * 1.36f), -5.5f + (i * 1.36f) + 1.28f, 1.38f, 2.62f, s_glass, 0.08f);
             }
 
             foreach (var x in new[] { 3.4f, -3.3f })
@@ -46,15 +46,15 @@ public static class Coachwork
             }
         }
 
-        Panel(mesh, 1, half + 0.012f, 4.35f, 5.55f, 0.48f, 2.66f, s_glass, 0.08f);
-        Panel(mesh, 1, half + 0.016f, 4.92f, 4.98f, 0.48f, 2.66f, white);
-        Panel(mesh, 1, half + 0.012f, -0.6f, 0.6f, 0.48f, 2.66f, s_glass, 0.08f);
-        Panel(mesh, 1, half + 0.016f, -0.03f, 0.03f, 0.48f, 2.66f, white);
-        Front(mesh, new(6.03f, 1.16f), new(5.935f, 2.55f), 1.14f, s_glass, MeshBuilder.Plain(0.08f));
-        Front(mesh, new(5.93f, 2.62f), new(5.91f, 2.92f), 1.0f, new Color(26, 26, 28), MeshBuilder.Plain(0.3f));
-        Front(mesh, new(5.945f, 2.7f), new(5.93f, 2.84f), 0.62f, new Color(222, 148, 62), MeshBuilder.Plain(0.4f, 0, 0.6f));
-        Front(mesh, new(-6.01f, 1.5f), new(-6.01f, 2.5f), 0.95f, s_glass, MeshBuilder.Plain(0.08f));
-        AddLamps(mesh, 6.0f, 0.74f, -6.012f, 0.9f, 0.95f);
+        Panel(mesh, 1, half + 0.035f, 4.35f, 5.55f, 0.48f, 2.66f, s_glass, 0.08f);
+        Panel(mesh, 1, half + 0.05f, 4.92f, 4.98f, 0.48f, 2.66f, white);
+        Panel(mesh, 1, half + 0.035f, -0.6f, 0.6f, 0.48f, 2.66f, s_glass, 0.08f);
+        Panel(mesh, 1, half + 0.05f, -0.03f, 0.03f, 0.48f, 2.66f, white);
+        Front(mesh, new(6.04f, 1.16f), new(5.95f, 2.55f), 1.14f, s_glass, MeshBuilder.Plain(0.08f));
+        Front(mesh, new(5.945f, 2.62f), new(5.925f, 2.92f), 1.0f, new Color(26, 26, 28), MeshBuilder.Plain(0.3f));
+        Front(mesh, new(5.965f, 2.7f), new(5.955f, 2.84f), 0.62f, new Color(222, 148, 62), MeshBuilder.Plain(0.4f, 0, 0.6f));
+        Front(mesh, new(-6.025f, 1.5f), new(-6.025f, 2.5f), 0.95f, s_glass, MeshBuilder.Plain(0.08f));
+        AddLamps(mesh, 6.0f, 0.74f, -6.025f, 0.9f, 0.95f);
         return mesh;
     }
 
@@ -67,20 +67,20 @@ public static class Coachwork
             MeshBuilder.Plain(0.35f, 0.15f));
         Front(mesh, new(2.485f, 1.37f), new(1.775f, 2.28f), 0.9f, s_glass, MeshBuilder.Plain(0.08f));
         Front(mesh, new(3.1f, 0.68f), new(3.065f, 0.98f), 0.55f, new Color(40, 41, 43), MeshBuilder.Plain(0.5f));
-        Front(mesh, new(-3.108f, 1.45f), new(-3.108f, 2.15f), 0.8f, s_glass, MeshBuilder.Plain(0.1f));
+        Front(mesh, new(-3.12f, 1.45f), new(-3.12f, 2.15f), 0.8f, s_glass, MeshBuilder.Plain(0.1f));
         foreach (var side in new[] { -1, 1 })
         {
             // follows the slope of the windscreen
-            var z = (half + 0.006f) * side;
+            var z = (half + 0.02f) * side;
             mesh.Quad(At(0.85f, 1.36f, z), At(2.2f, 1.36f, z), At(1.62f, 2.1f, z), At(0.85f, 2.1f, z), new Vector3(0, 0, side), s_glass, MeshBuilder.Plain(0.08f));
-            Panel(mesh, side, half + 0.005f, -3.08f, 3.05f, 0.42f, 0.62f, s_rubber);
+            Panel(mesh, side, half + 0.012f, -3.08f, 3.05f, 0.42f, 0.62f, s_rubber);
             foreach (var x in new[] { 2.15f, -2.05f })
             {
                 AddWheel(mesh, x, side, half, 0.36f);
             }
         }
 
-        AddLamps(mesh, 3.1f, 0.86f, -3.11f, 1.1f, 0.78f);
+        AddLamps(mesh, 3.1f, 0.86f, -3.12f, 1.1f, 0.78f);
         return mesh;
     }
 
@@ -159,9 +159,9 @@ public static class Coachwork
 
     private static void AddWheel(MeshBuilder mesh, float x, int side, float half, float radius)
     {
-        AddDisc(radius * 1.22f, half + 0.01f, new Color(16, 16, 17), 0.9f, 0);
-        AddDisc(radius, half + 0.02f, s_rubber, 0.9f, 0);
-        AddDisc(radius * 0.6f, half + 0.03f, new Color(142, 144, 146), 0.4f, 0.6f);
+        AddDisc(radius * 1.22f, half + 0.03f, new Color(16, 16, 17), 0.9f, 0);
+        AddDisc(radius, half + 0.045f, s_rubber, 0.9f, 0);
+        AddDisc(radius * 0.6f, half + 0.06f, new Color(142, 144, 146), 0.4f, 0.6f);
 
         void AddDisc(float size, float away, Color color, float roughness, float metal)
         {

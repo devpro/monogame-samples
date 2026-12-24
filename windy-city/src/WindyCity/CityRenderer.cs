@@ -154,7 +154,9 @@ public sealed class CityRenderer : IDisposable
         _device.SetRenderTarget(null);
         _device.Clear(ClearOptions.Target | ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Gray, 1, 0);
 
-        _effect.Parameters["ViewProjection"].SetValue(view * projection);
+        // turns around the eye only, and lets the shader move the city to it
+        _effect.Parameters["ViewProjection"].SetValue((view with { Translation = Vector3.Zero }) * projection);
+        _effect.Parameters["Origin"].SetValue(eye);
         _effect.Parameters["Eye"].SetValue(eye);
         _effect.Parameters["SunDirection"].SetValue(s_sun);
         _effect.Parameters["SunColor"].SetValue(Weather.SunColor);
@@ -363,6 +365,7 @@ public sealed class CityRenderer : IDisposable
         _device.DepthStencilState = DepthStencilState.Default;
         _device.RasterizerState = RasterizerState.CullNone;
         _effect.Parameters["ViewProjection"].SetValue(projection);
+        _effect.Parameters["Origin"].SetValue(Vector3.Zero);
         var frustum = new BoundingFrustum(projection);
         Draw("Depth", _walls.Values.SelectMany(meshes => meshes).Where(mesh => frustum.Intersects(mesh.Bounds)), Matrix.Identity);
         Draw("Depth", _props.SelectMany(prop => prop.Meshes).Where(mesh => frustum.Intersects(mesh.Bounds)), Matrix.Identity);
