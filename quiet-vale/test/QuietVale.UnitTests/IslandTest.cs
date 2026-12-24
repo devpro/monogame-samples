@@ -272,7 +272,12 @@ public class IslandTest(ITestOutputHelper output)
             Level = level,
             Stones = new()
             {
-                [StoneKind.Ember] = 220, [StoneKind.Frost] = 0, [StoneKind.Dawn] = 0, [StoneKind.Gale] = 0, [StoneKind.Chime] = 0, [StoneKind.Tide] = 0
+                [StoneKind.Ember] = 220,
+                [StoneKind.Frost] = 0,
+                [StoneKind.Dawn] = 0,
+                [StoneKind.Gale] = 0,
+                [StoneKind.Chime] = 0,
+                [StoneKind.Tide] = 0
             }
         });
         tale.Hero.Position = tale.GetGoal().Targets[0] + new Vector2(0, 1.5f);
