@@ -338,6 +338,26 @@ public sealed class ValeHud : IDisposable
     }
 
     /// <summary>
+    /// Shows the moves that the Listener is about to repeat, so that the player knows what comes.
+    /// </summary>
+    public void DrawHeard(Tale tale, int screenWidth)
+    {
+        if (tale.Heard.Count == 0)
+        {
+            return;
+        }
+
+        var names = tale.Heard.Select(move => move switch
+        {
+            FoeMove.Strike => "Strike",
+            FoeMove.Sweep => "Spin",
+            FoeMove.Charge => "Dash",
+            _ => "Spell"
+        });
+        _hud.CenteredText($"It repeats: {string.Join(" > ", names)}", screenWidth / 2f, tale.IsSplit ? 138 : 114, s_paper);
+    }
+
+    /// <summary>
     /// Draws the valley from above, with what the hero knows of it.
     /// </summary>
     public void DrawMap(Tale tale, float yaw, float left, float top)

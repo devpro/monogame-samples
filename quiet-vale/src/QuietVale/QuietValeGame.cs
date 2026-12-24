@@ -801,7 +801,9 @@ public sealed class QuietValeGame : SampleGame
                 _ => ("skeletons/Skeleton_Mage", (string?)"skeletons/Skeleton_Staff")
             };
             var shield = fighter.Kind == FighterKind.Bearer ? GetModel("skeletons/Skeleton_Shield_Large_A") : null;
-            actor = new Actor(GetModel(name), fighter, fighter.Style.Size, weapon is null ? null : GetModel(weapon), GetFrost(fighter, name), "Idle", shield);
+            actor = new Actor(GetModel(name), fighter, fighter.Style.Size, weapon is null ? null : GetModel(weapon), GetFrost(fighter, name),
+                fighter.Kind == FighterKind.Lampwarden ? "2H_Melee_Idle" : "Idle", shield,
+                fighter.Kind == FighterKind.Lampwarden ? GetModel("halloween/lantern_standing") : null);
             actor.Update(_tale.Land, 0, 1);
             _actors[fighter] = actor;
         }
@@ -1311,6 +1313,7 @@ public sealed class QuietValeGame : SampleGame
         if (_tale.Boss is { IsAngry: true } boss)
         {
             _vale.DrawBoss(boss, ScreenWidth);
+            _vale.DrawHeard(_tale, ScreenWidth);
         }
 
         if (_isChoosing)

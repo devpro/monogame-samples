@@ -168,6 +168,7 @@ public static partial class Story
             nameof(Place.WhistlingShaft) => [new(Neve, "Did you hear that?"), new(Rowan, "The air, in the shaft."), new(Neve, "...Yes. The air.")],
             nameof(Place.Heart) => [new(Rowan, "It stopped humming.")],
             "First deep fight" => [new(Neve, "They answered it, and never came back."), new(Neve, "Mind the violet ones: they step behind you.")],
+            "Listener" => [new(Neve, "It does what you do! Strike, then step away.")],
             "Lunch" => [new(Rowan, "A lunch box. It is still warm. How is it still warm?")],
             "Deep 1" => [new(Rowan, "Are you all right? You are counting."), new(Neve, "Lights. There are more of them than of us. I find that I like it.")],
             "Deep 2" => [new(Neve, "If you were a stone, what would you sing?"), new(Rowan, "I was one, nearly."), new(Neve, "That is not an answer. It is a good one.")],

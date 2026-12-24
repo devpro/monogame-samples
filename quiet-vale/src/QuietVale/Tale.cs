@@ -158,6 +158,9 @@ public sealed class Tale
     private float _subtitleTime;
     private int _calls;
     private int _nights;
+    private float _listenTime;
+    private readonly List<FoeMove> _heard = [];
+    private bool _isRepeating;
     private float _tuneTime;
     private Vector2 _glide;
     private Vector2 _dashWay;
@@ -290,6 +293,11 @@ public sealed class Tale
     /// Gets if reflections of the Listener are left, which protects it.
     /// </summary>
     public bool IsSplit => _foes.Exists(foe => foe.Kind == FighterKind.Reflection && foe.IsAlive);
+
+    /// <summary>
+    /// Gets the moves of the hero that the Listener heard, and did not repeat yet.
+    /// </summary>
+    public IReadOnlyList<FoeMove> Heard => _heard;
 
     /// <summary>
     /// Gets the number of great bells that ring.
@@ -614,6 +622,7 @@ public sealed class Tale
         _foes.Clear();
         _bolts.Clear();
         _calls = 0;
+        Forget();
         _nights = 0;
         _dark.Clear();
         if (IsCalm)
@@ -958,6 +967,7 @@ public sealed class Tale
     {
         if (Boss is { } boss)
         {
+            Forget();
             boss.IsAngry = true;
             boss.Enter(FighterState.Recover, 0.8f);
             Add(TaleEventKind.Awake, boss, boss.Position);
@@ -1220,6 +1230,7 @@ public sealed class Tale
     {
         Breath -= stone.Cost;
         Hero.Enter(FighterState.Cast, 0.42f);
+        Hear(stone.Kind switch { StoneKind.Ember => FoeMove.Bolt, StoneKind.Dawn => FoeMove.Mend, StoneKind.Chime => FoeMove.Fan, _ => FoeMove.Ring });
         switch (stone.Kind)
         {
             case StoneKind.Ember:
@@ -1341,6 +1352,7 @@ public sealed class Tale
             _dashWait = 0.62f;
             _flags.Add("Did dash");
             Hero.Enter(FighterState.Dash, 0.27f);
+            Hear(FoeMove.Charge);
             Add(TaleEventKind.Dash, Hero, Hero.Position);
         }
 
@@ -1403,6 +1415,7 @@ public sealed class Tale
         }
 
         Hero.Enter(FighterState.Slash, _combo == 2 ? 0.5f : 0.36f);
+        Hear(_combo == 2 ? FoeMove.Sweep : FoeMove.Strike);
         Add(TaleEventKind.Slash, Hero, Hero.Position, _combo);
     }
 
@@ -1734,6 +1747,7 @@ public sealed class Tale
             if (foe.IsBoss)
             {
                 _nights = 0;
+                Forget();
                 _dark.Clear();
                 _foes.RemoveAll(other => other.Kind == FighterKind.Reflection);
             }
@@ -1745,6 +1759,9 @@ public sealed class Tale
         {
             case FighterState.Prepare:
                 StepPrepare(foe, pace);
+                break;
+            case FighterState.Dash:
+                StepCharge(foe, pace);
                 break;
             case FighterState.Recover or FighterState.Stunned when foe.StateTime < foe.StateDuration:
                 break;
@@ -1844,7 +1861,11 @@ public sealed class Tale
         var isLate = boss.Health < boss.MaxHealth / 2;
         var haste = isLate ? 0.82f : 1;
         var calls = boss.Health < boss.MaxHealth * 0.35f ? 2 : boss.Health < boss.MaxHealth * 0.75f ? 1 : 0;
-        if (_calls < calls && boss.Kind != FighterKind.Listener)
+        if (boss.Kind == FighterKind.Listener && _isRepeating)
+        {
+            Repeat(boss, haste);
+        }
+        else if (_calls < calls && boss.Kind != FighterKind.Listener)
         {
             _calls = calls;
             Prepare(boss, FoeMove.Call, 1.1f);
@@ -1853,18 +1874,130 @@ public sealed class Tale
         {
             Prepare(boss, boss.Kind == FighterKind.Listener ? FoeMove.Split : FoeMove.Dark, 1.2f);
         }
+        else if (boss.Kind == FighterKind.Listener)
+        {
+            Listen(boss, distance, pace);
+        }
+        else if (boss.Kind == FighterKind.Lampwarden)
+        {
+            ChaseAsWarden(boss, distance, haste, pace);
+        }
         else if (distance < boss.Style.Reach)
         {
             Prepare(boss, _random.Next(3) == 0 ? FoeMove.Sweep : FoeMove.Strike, boss.Style.PrepareTime * haste);
         }
         else if (distance > 5 && _random.NextSingle() < 1.8f * pace)
         {
-            var isWarden = boss.Kind == FighterKind.Lampwarden;
-            Prepare(boss, isLate && _random.Next(2) == 0 ? isWarden ? FoeMove.Ring : FoeMove.Step : FoeMove.Fan, (isWarden ? 0.95f : 0.85f) * haste);
+            Prepare(boss, isLate && _random.Next(2) == 0 ? FoeMove.Step : FoeMove.Fan, 0.85f * haste);
         }
         else
         {
             Walk(boss, boss.Facing, isLate ? 1.25f : 1, pace);
+        }
+    }
+
+    /// <summary>
+    /// Fights with a heavy lamp post: each move is slow to come, and leaves time to strike back.
+    /// </summary>
+    private void ChaseAsWarden(Fighter boss, float distance, float haste, float pace)
+    {
+        Say("Warden");
+        if (distance < boss.Style.Reach)
+        {
+            Prepare(boss, _random.Next(3) == 0 ? FoeMove.Smash : FoeMove.Swing, boss.Style.PrepareTime * haste);
+        }
+        else if (distance > 6.5f && _random.NextSingle() < 1.3f * pace)
+        {
+            Prepare(boss, haste < 1 && _random.Next(3) == 0 ? FoeMove.Ring : FoeMove.Charge, 1);
+        }
+        else
+        {
+            Walk(boss, boss.Facing, 1, pace);
+        }
+    }
+
+    /// <summary>
+    /// Waits for the moves of the hero. When nothing comes for a while, it hums a move of its own.
+    /// </summary>
+    private void Listen(Fighter boss, float distance, float pace)
+    {
+        const float memory = 1.1f;
+        const float patience = 2.8f;
+        _listenTime += pace;
+        if (_heard.Count > 0 && _listenTime > memory)
+        {
+            Say("Listener");
+            _isRepeating = true;
+        }
+        else if (_heard.Count == 0 && _listenTime > patience)
+        {
+            _listenTime = 0;
+            Prepare(boss, distance > 5 ? FoeMove.Fan : FoeMove.Ring, 0.95f);
+        }
+        else if (distance > 2.6f)
+        {
+            Walk(boss, boss.Facing, 1, pace);
+        }
+    }
+
+    /// <summary>
+    /// Keeps a move of the hero for the Listener, which hears nothing while it moves itself.
+    /// </summary>
+    private void Hear(FoeMove move)
+    {
+        const int most = 3;
+        if (_isRepeating || _heard.Count == most || Boss is not { Kind: FighterKind.Listener, IsAngry: true, State: FighterState.Free })
+        {
+            return;
+        }
+
+        _listenTime = _heard.Count == 0 ? 0 : _listenTime;
+        _heard.Add(move);
+    }
+
+    private void Repeat(Fighter boss, float haste)
+    {
+        if (_heard.Count == 0)
+        {
+            Forget();
+            boss.Enter(FighterState.Recover, 1.7f * haste);
+            return;
+        }
+
+        var move = _heard[0];
+        _heard.RemoveAt(0);
+        var duration = (move is FoeMove.Strike ? 0.55f : 0.7f) * haste;
+        Prepare(boss, move, duration);
+        foreach (var reflection in _foes.Where(foe => foe is { Kind: FighterKind.Reflection, IsAlive: true, State: FighterState.Free } && move != FoeMove.Mend))
+        {
+            Prepare(reflection, move, duration);
+        }
+    }
+
+    private void Forget()
+    {
+        _heard.Clear();
+        _isRepeating = false;
+        _listenTime = 0;
+    }
+
+    /// <summary>
+    /// Runs straight ahead, so that a step to the side is always enough.
+    /// </summary>
+    private void StepCharge(Fighter foe, float pace)
+    {
+        var before = foe.Position;
+        foe.Position = Land.Move(foe.Position, foe.Facing * (foe.Kind == FighterKind.Lampwarden ? 14 : 11) * pace, foe.Radius, IsGateOpen);
+        foe.IsMoving = true;
+        if (!foe.HasStruck && Distance(foe, Hero) < foe.Radius + 1)
+        {
+            foe.HasStruck = true;
+            HurtHero(foe, before, foe.Style.Damage);
+        }
+
+        if (foe.HasStruck || foe.StateTime >= foe.StateDuration || Vector2.Distance(before, foe.Position) < 3 * pace)
+        {
+            foe.Enter(FighterState.Recover, _isRepeating ? 0.15f : foe.Style.RecoverTime);
         }
     }
 
@@ -1904,7 +2037,8 @@ public sealed class Tale
         Deliver(foe);
         if (foe.State == FighterState.Prepare)
         {
-            foe.Enter(FighterState.Recover, foe.Style.RecoverTime * (0.8f + (0.5f * _random.NextSingle())));
+            // goes from one repeated move to the next, and rests after the last one
+            foe.Enter(FighterState.Recover, foe.IsBoss && _isRepeating ? 0.12f : foe.Style.RecoverTime * (0.8f + (0.5f * _random.NextSingle())));
         }
     }
 
@@ -1918,7 +2052,22 @@ public sealed class Tale
         switch (foe.Attack)
         {
             case FoeMove.Strike when distance < foe.Style.Reach + 0.7f && front > 0.4f:
+                // shares the strength between the blows, because the Listener often gives two of them
+                HurtHero(foe, foe.Position, foe.Kind == FighterKind.Listener ? damage * 2 / 3 : damage);
+                break;
+            case FoeMove.Swing when distance < foe.Style.Reach + 0.8f && front > -0.1f:
                 HurtHero(foe, foe.Position, damage);
+                break;
+            case FoeMove.Smash when distance < foe.Style.Reach + 1 && front > 0.6f:
+                HurtHero(foe, foe.Position, damage * 4 / 3);
+                break;
+            case FoeMove.Charge:
+                foe.HasStruck = false;
+                foe.Enter(FighterState.Dash, foe.Kind == FighterKind.Lampwarden ? 0.85f : 0.45f);
+                break;
+            case FoeMove.Mend:
+                foe.Health = Math.Min(foe.MaxHealth, foe.Health + 60);
+                Add(TaleEventKind.Heal, foe, foe.Position, 60);
                 break;
             case FoeMove.Sweep when distance < foe.Style.Reach + 1.2f:
                 HurtHero(foe, foe.Position, damage);

@@ -46,7 +46,11 @@ public enum FoeMove
     Call,
     Ring,
     Dark,
-    Split
+    Split,
+    Swing,
+    Smash,
+    Charge,
+    Mend
 }
 
 /// <summary>
@@ -66,7 +70,7 @@ public sealed record FoeStyle(int Health, int Damage, float Speed, float Reach, 
             FighterKind.Drifter => new FoeStyle(74, 14, 3.8f, 1.9f, 0.62f, 0.9f, 0.95f, 14),
             FighterKind.Bearer => new FoeStyle(150, 24, 2.9f, 2.4f, 0.8f, 1.3f, 1.2f, 30),
             FighterKind.Whisperer => new FoeStyle(84, 13, 2.8f, 13, 0.85f, 1.7f, 1, 24),
-            FighterKind.Lampwarden => new FoeStyle(3500, 27, 4.2f, 3.4f, 0.68f, 0.7f, 1.7f, 0),
+            FighterKind.Lampwarden => new FoeStyle(3500, 34, 3, 4.6f, 1.05f, 1.45f, 1.8f, 0),
             FighterKind.Digger => new FoeStyle(150, 21, 3.2f, 2.2f, 0.72f, 1.1f, 1.08f, 28),
             FighterKind.Shade => new FoeStyle(100, 16, 5.2f, 2, 0.52f, 0.95f, 0.95f, 24),
             FighterKind.Hummer => new FoeStyle(120, 14, 2.7f, 11, 0.95f, 1.9f, 1, 32),
@@ -113,6 +117,11 @@ public sealed class Fighter(FighterKind kind, Vector2 position)
     /// Gets or sets if an enemy saw the hero.
     /// </summary>
     public bool IsAngry { get; set; }
+
+    /// <summary>
+    /// Gets or sets if this charge already struck the hero, so that it hurts only once.
+    /// </summary>
+    public bool HasStruck { get; set; }
 
     public float SlowTime { get; set; }
 

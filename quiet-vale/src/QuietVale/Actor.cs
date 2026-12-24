@@ -16,9 +16,13 @@ public sealed class Actor
         "1H_Axe_Offhand", "Barbarian_Round_Shield", "2H_Axe", "Mug", "Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Knife", "Throwable"
     ];
 
+    // gives the second blade to the one who strikes twice, in the place of the shield
+    private static readonly HashSet<string> s_hiddenOfTwins = [.. s_hidden.Where(name => name != "1H_Sword_Offhand"), "Round_Shield"];
+
     private readonly Animator _animator;
     private readonly GltfModel? _weapon;
     private readonly GltfModel? _shield;
+    private readonly GltfModel? _lamp;
     private readonly int _arm;
     private readonly Texture2D? _paint;
     private readonly int _hand;
@@ -28,12 +32,14 @@ public sealed class Actor
     private float _stateTime;
     private bool _isActing;
 
-    public Actor(GltfModel model, Fighter? fighter, float scale, GltfModel? weapon = null, Texture2D? paint = null, string rest = "Idle", GltfModel? shield = null)
+    public Actor(GltfModel model, Fighter? fighter, float scale, GltfModel? weapon = null, Texture2D? paint = null, string rest = "Idle", GltfModel? shield = null,
+        GltfModel? lamp = null)
     {
         Fighter = fighter;
         _scale = scale;
         _weapon = weapon;
         _shield = shield;
+        _lamp = lamp;
         _arm = shield is null ? -1 : model.FindNode("handslot.l");
         _paint = paint;
         _rest = rest;
@@ -95,11 +101,18 @@ public sealed class Actor
         var world = Matrix.CreateScale(_scale) * Matrix.CreateRotationY(Yaw) * Matrix.CreateTranslation(Position);
         renderer.Alpha = Presence * strength;
         renderer.Replacement = _paint;
-        renderer.Draw(_animator.Model, _animator.Matrices, world, s_hidden);
+        renderer.Draw(_animator.Model, _animator.Matrices, world, Fighter?.Kind is FighterKind.Listener or FighterKind.Reflection ? s_hiddenOfTwins : s_hidden);
         renderer.Replacement = null;
         if (_weapon is not null)
         {
-            renderer.Draw(_weapon, _weapon.RestMatrices, _animator.Matrices[_hand] * world);
+            // makes a long pole of the staff that carries a lamp
+            var length = Matrix.CreateScale(1, _lamp is null ? 1 : 1.25f, 1);
+            renderer.Draw(_weapon, _weapon.RestMatrices, length * _animator.Matrices[_hand] * world);
+        }
+
+        if (_lamp is not null)
+        {
+            renderer.Draw(_lamp, _lamp.RestMatrices, Matrix.CreateScale(0.85f) * Matrix.CreateTranslation(0, 1.3f, 0) * _animator.Matrices[_hand] * world);
         }
 
         if (_shield is not null)
@@ -123,6 +136,10 @@ public sealed class Actor
         else if (fighter.State == FighterState.Block || (fighter.IsGuarded && !fighter.IsMoving))
         {
             _animator.Play("Blocking", true);
+        }
+        else if (fighter.State == FighterState.Dash && fighter.IsFoe)
+        {
+            _animator.Play("Running_B", true, 1.5f);
         }
         else if (fighter.IsMoving)
         {
@@ -153,6 +170,9 @@ public sealed class Actor
             case FighterState.Dead:
                 Act("Death_A", 0.9f);
                 break;
+            case FighterState.Dash when fighter.IsFoe:
+                _isActing = false;
+                break;
             case FighterState.Dash:
                 Act("Dodge_Forward", 0.36f);
                 break;
@@ -168,13 +188,17 @@ public sealed class Actor
             case FighterState.Prepare:
                 var (clip, blow) = fighter.Attack switch
                 {
-                    FoeMove.Ring or FoeMove.Dark or FoeMove.Split => ("Spellcast_Raise", 0.7f),
+                    FoeMove.Ring or FoeMove.Dark or FoeMove.Split or FoeMove.Mend => ("Spellcast_Raise", 0.7f),
+                    FoeMove.Swing => ("2H_Melee_Attack_Slice", 0.45f),
+                    FoeMove.Smash => ("2H_Melee_Attack_Chop", 0.5f),
+                    FoeMove.Charge => ("Dodge_Backward", 0.9f),
                     FoeMove.Bolt or FoeMove.Fan => ("Spellcast_Shoot", 0.45f),
                     FoeMove.Sweep => ("2H_Melee_Attack_Spin", 0.45f),
                     FoeMove.Call => ("Spellcast_Raise", 0.7f),
                     FoeMove.Step => ("Spellcast_Raise", 0.9f),
                     _ when fighter.LiesDown => ("Unarmed_Melee_Attack_Punch_A", 0.5f),
                     _ when fighter.Kind == FighterKind.Rogue => ("1H_Melee_Attack_Slice_Diagonal", 0.4f),
+                    _ when fighter.Kind is FighterKind.Listener or FighterKind.Reflection => ("Dualwield_Melee_Attack_Slice", 0.45f),
                     _ => ("1H_Melee_Attack_Chop", 0.45f)
                 };
                 // makes the blow of the picture land when the rules say so

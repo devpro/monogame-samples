@@ -27,7 +27,8 @@ When the Vale sings again, the first snow falls, and Maud sends Rowan and Neve u
   With each of them the snow gets thinner, and the music gets another voice.
 - A shield stops the blows from the front, until a third blow or a spell shakes its bearer.
 - The frozen lake glides, and skates make it fast.
-- In the last fight, the dark protects the enemy until the three lamps burn again.
+- The Lamp Warden swings a lamp post, slow and heavy, and runs straight ahead.
+  The dark protects it until the three lamps burn again.
 
 ## The Old Galleries
 
@@ -40,7 +41,8 @@ Wend, at the inn, sends Rowan and Neve down.
   A bell plays its tune, and the crystals around it play the same notes back.
 - After a mistake, the bell plays again and the colors of the tune are shown.
 - Each bell adds something to the music, and wakes the light of the crystals.
-- In the last fight, the reflections protect the enemy until they break.
+- The Listener has two blades, and repeats the last moves of Rowan in the same order.
+  Its reflections protect it until they break.
 
 ## Fights
 

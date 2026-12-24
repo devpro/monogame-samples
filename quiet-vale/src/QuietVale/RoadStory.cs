@@ -179,6 +179,7 @@ public static partial class Story
             "Road 3" => [new(Neve, "Pim asked me to bring back some snow."), new(Rowan, "There will be plenty at home."), new(Neve, "Pim wants the good one.")],
             "Road 4" => [new(Rowan, "I left footprints. Look. All the way back to the inn."), new(Neve, "Two rows of them.")],
             "Road 5" => [new(Neve, "I said that it would not snow before the new moon."), new(Rowan, "You did say that you are wrong about the weather.")],
+            "Warden" => [new(Neve, "That lamp is heavy. Strike after it swings!"), new(Neve, "It only runs straight. Step aside!")],
             _ => GetDeepBanter(key)
         };
     }
