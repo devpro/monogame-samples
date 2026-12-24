@@ -26,7 +26,8 @@ public sealed class Tour(IReadOnlyList<Sight> sights)
         new("Tribune Tower", "Stones from famous places of the whole world are set in its walls.", new(282, -1279), 95),
         new("Marina City", "The two corn cobs. Cars park on their 19 lowest floors.", new(-150, -1010), 85),
         new("Merchandise Mart", "It was the largest building in the world when it opened in 1930.", new(-684, -1059), 110),
-        new("Union Station", "Its great stairs are in the film The Untouchables.", new(-1050, 36), 100)
+        new("Union Station", "Its great stairs are in the film The Untouchables.", new(-1050, 36), 100),
+        new("Navy Pier", "It opened in 1916, and goes a kilometer into the lake. Its wheel is 60 meters high.", new(1618, -1396), 85)
     ];
 
     private readonly HashSet<Sight> _found = [];

@@ -9,7 +9,7 @@ namespace WindyCity;
 /// <summary>
 /// Reads the keys, runs the race, the lap or the free drive, and connects the rest.
 /// </summary>
-public sealed class WindyCityGame : SampleGame
+public sealed partial class WindyCityGame : SampleGame
 {
     // starts a little before the line, so that the first lap begins at speed
     private const int StartPlace = -22;
@@ -21,7 +21,7 @@ public sealed class WindyCityGame : SampleGame
     private const float StartReach = 40;
 
     // is the width of a pixel of the map of the city, in meters
-    private const float CityScale = 12;
+    private const float CityScale = 14;
 
     private static readonly Color s_calm = new(86, 158, 214);
     private static readonly Color s_hot = new(236, 150, 90);
@@ -116,7 +116,7 @@ public sealed class WindyCityGame : SampleGame
             new MenuItem("Free drive", () => Start(Mode.Free)),
             new MenuItem("Circuit", GetValue: () => Track.All[_track].Name, Change: step => _track = (_track + step + Track.All.Count) % Track.All.Count),
             new MenuItem("Car", GetValue: () => _car.Setup.Name, Change: ChangeCar),
-            new MenuItem("Paint", GetValue: () => s_paints[_paint].Name, Change: step => _paint = (_paint + step + s_paints.Length) % s_paints.Length),
+            new MenuItem("Paint", GetValue: () => _car.Setup.HasPaint ? s_paints[_paint].Name : "Its own", Change: step => _paint = (_paint + step + s_paints.Length) % s_paints.Length),
             weather,
             time,
             new MenuItem("City", GetValue: () => CityLife.GetAmountName(_amount), Change: ChangeAmount),
@@ -144,7 +144,7 @@ public sealed class WindyCityGame : SampleGame
         Input.Map(Buttons.X, Keys.L);
         Input.Map(Buttons.RightShoulder, Keys.C);
         Input.Map(Buttons.Start, Keys.Enter);
-        Input.Map(Buttons.Back, Keys.Escape);
+        Input.Map(Buttons.Back, Keys.M);
         Input.Map(Buttons.RightStick, Keys.F11);
         Restart();
     }
@@ -161,6 +161,7 @@ public sealed class WindyCityGame : SampleGame
         _sounds = new CarSounds(Path.Combine(assets, "Sounds"));
         _citySounds = new CitySounds(Path.Combine(assets, "Sounds"));
         (_trackPictures, _cityPicture) = ([.. Track.All.Select(PaintTrack)], PaintCity());
+        PaintMaps();
     }
 
     protected override void UnloadContent()
@@ -175,6 +176,11 @@ public sealed class WindyCityGame : SampleGame
         _sounds.Dispose();
         _citySounds.Dispose();
         _cityPicture.Image.Dispose();
+        foreach (var map in _maps)
+        {
+            map.Image.Dispose();
+        }
+
         foreach (var picture in _trackPictures)
         {
             picture.Image.Dispose();
@@ -185,11 +191,12 @@ public sealed class WindyCityGame : SampleGame
     }
 
     /// <summary>
-    /// Finds the fast line of each car once, so that the menu changes the car at once.
+    /// Finds the fast line once, and the speed of each car on it, so that the menu changes the car at once.
     /// </summary>
     private static Circuit[] CreateCircuits(int track)
     {
-        return [.. CarSpec.All.AsParallel().AsOrdered().Select(spec => new Circuit(Track.All[track].Bends, spec))];
+        var first = new Circuit(Track.All[track].Bends, CarSpec.All[0]);
+        return [first, .. CarSpec.All.Skip(1).Select(spec => new Circuit(first, spec))];
     }
 
     private CityBuilder CreateCity(Circuit circuit)
@@ -205,7 +212,14 @@ public sealed class WindyCityGame : SampleGame
         _city?.Dispose();
         _city = new CityRenderer(GraphicsDevice, Path.Combine(AppContext.BaseDirectory, "Assets"), city);
         _life = new CityLife(city, new Random(5));
+        _guide = new Guide(new RoutePlanner(_map.Streets.Where(street => street.Points.All(IsInside)), place => city.Obstacles.FindWayBack(place, 1.1f) is null));
         StartLife();
+
+        static bool IsInside(Vector2 place)
+        {
+            var (low, high) = CityBuilder.Border;
+            return place.X > low.X && place.X < high.X && place.Y > low.Y && place.Y < high.Y;
+        }
     }
 
     /// <summary>
@@ -237,14 +251,25 @@ public sealed class WindyCityGame : SampleGame
             return;
         }
 
-        if (!_isPaused)
+        if (!_isPaused && !_isMapOpen)
         {
             _time += elapsed;
             _city.MoveTrain(_time);
             _life?.Update(_car, elapsed);
         }
 
-        if (ReadMenu())
+        // reads the map first, because its keys mean something else on the road
+        var wasMapOpen = _isMapOpen;
+        if (_isMapOpen)
+        {
+            StepMap(elapsed);
+        }
+        else if (_isDriving && !_isPaused && !_isOver && Input.IsPressed(Keys.M))
+        {
+            OpenMap();
+        }
+
+        if (wasMapOpen || _isMapOpen || ReadMenu())
         {
             UpdatePoses(0);
             Shake(null, elapsed);
@@ -359,6 +384,8 @@ public sealed class WindyCityGame : SampleGame
         {
             (_sight, _message) = (sight, 9);
         }
+
+        StepGuide(elapsed);
     }
 
     /// <summary>
@@ -579,6 +606,14 @@ public sealed class WindyCityGame : SampleGame
             Shapes.End();
         }
 
+        if (_isDriving && _mode == Mode.Free)
+        {
+            Shapes.BlendState = BlendState.AlphaBlend;
+            Shapes.Begin(view, projection);
+            DrawWay();
+            Shapes.End();
+        }
+
         DrawFall(view, projection, eye);
     }
 
@@ -666,6 +701,12 @@ public sealed class WindyCityGame : SampleGame
             return;
         }
 
+        if (_isMapOpen)
+        {
+            DrawLargeMap(width, height);
+            return;
+        }
+
         DrawMap(24, height);
         DrawSpeed(width - 210, height - 130);
         if (_street.Length > 0)
@@ -684,6 +725,7 @@ public sealed class WindyCityGame : SampleGame
                 break;
             case Mode.Free:
                 DrawTour(width, height);
+                DrawGuide(width);
                 break;
             default:
                 DrawClock();
@@ -708,8 +750,8 @@ public sealed class WindyCityGame : SampleGame
             DrawNote(
                 width / 2f, height - 58,
                 Input.Device == InputDevice.GamePad
-                    ? $"Triggers: drive and brake   A: hand brake   Y: back on the road   RB: view   {(_mode == Mode.Free ? "Right stick" : "X")}: {view}"
-                    : $"Arrows: drive   Space: hand brake   R: back on the road   C: view   {(_mode == Mode.Free ? "Q, E, T" : "L")}: {view}",
+                    ? $"Triggers: drive and brake   A: hand brake   Y: back on the road   RB: view   Back: map   {(_mode == Mode.Free ? "Right stick" : "X")}: {view}"
+                    : $"Arrows: drive   Space: hand brake   R: back on the road   C: view   M: map   {(_mode == Mode.Free ? "Q, E, T" : "L")}: {view}",
                 1);
         }
     }
@@ -729,9 +771,9 @@ public sealed class WindyCityGame : SampleGame
             "Race" => $"Four cars on {Track.All[_track].Name}",
             "Circuit" => Track.All[_track].Hint,
             "Time trial" => "Alone against the clock",
-            "Free drive" => "Visit the city, find 12 sights",
+            "Free drive" => $"Visit the city, find {Tour.Chicago.Length} sights",
             "City" => "How full the streets are",
-            "Car" => _model == 0 ? "Strong and heavy" : "Light and easy",
+            "Car" => CarSpec.All[_model].Hint,
             "Weather" => _weather.Sky switch
             {
                 Sky.Rain => "Wet road: brake earlier",
@@ -873,7 +915,7 @@ public sealed class WindyCityGame : SampleGame
         [
             ("Accelerate", "Right trigger", "Up"), ("Brake, drive back", "Left trigger", "Down"), ("Steer", "Left stick", "Left, right"),
             ("Hand brake: a short press", "A", "Space"), ("in a corner starts a slide", "", ""), ("Back on the road", "Y", "R"), ("Change the view", "RB", "C"),
-            ("Look around", "Right stick", "Q, E, T"),
+            ("Look around", "Right stick", "Q, E, T"), ("Open the map, set a target", "Back", "M"),
             ("Show or hide the line", "X", "L"), ("Pause", "Start", "Enter")
         ];
         var isPad = Input.Device == InputDevice.GamePad;
@@ -893,6 +935,9 @@ public sealed class WindyCityGame : SampleGame
         (_progress, _isOver, _message, _wrongWay, _sight) = (StartPlace, false, 0, 0, null);
         _clock = new LapClock(_circuit.Count, StartPlace);
         _tour = new Tour(Tour.Chicago);
+        _guide?.Clear();
+        _arrival = 0;
+        CloseMap();
         _traces.Clear();
         _race = null;
         PlaceOnCircuit();
@@ -901,8 +946,13 @@ public sealed class WindyCityGame : SampleGame
             _race = new Race(
             [
                 new Racer("You", _car, _circuit, 0),
-                .. s_rivals.Select((name, i) => new Racer(
-                    name, new Car(CarSpec.All[(_model + i + 1) % CarSpec.All.Length], Vector2.Zero, 0), _circuits[(_model + i + 1) % CarSpec.All.Length], s_levels[_level].Pace - (i * 0.015f)))
+                .. s_rivals.Select((name, i) =>
+                {
+                    // leaves the slow cars out, because nobody would race against them
+                    var fast = Enumerable.Range(0, CarSpec.All.Length).Where(model => CarSpec.All[model].IsFast).ToArray();
+                    var model = fast[(_model + i + 1) % fast.Length];
+                    return new Racer(name, new Car(CarSpec.All[model], Vector2.Zero, 0), _circuits[model], s_levels[_level].Pace - (i * 0.015f));
+                })
             ], _laps);
             _progress = _race.Player.Progress;
             _cameraYaw = _car.Heading;
@@ -1066,19 +1116,23 @@ public sealed class WindyCityGame : SampleGame
     /// </summary>
     private void DrawStart(MapPicture picture, float x, float y, Track track, bool hasWay)
     {
-        const int square = 4;
         var place = picture.GetPlace(track.Start);
-        var (left, top) = (x + place.X - square, y + place.Y - square);
-        Hud.Rectangle(left - 2, top - 2, (square * 2) + 4, (square * 2) + 4, new Color(236, 200, 120));
-        for (var i = 0; i < 4; i++)
-        {
-            Hud.Rectangle(left + (i % 2 * square), top + (i / 2 * square), square, square, i is 0 or 3 ? Color.White : new Color(20, 22, 26));
-        }
-
+        DrawFlag(new Vector2(x, y) + place);
         for (var i = 0; i < 3 && hasWay; i++)
         {
             var (dot, size) = (place + (track.Forward * (12 + (i * 7))), 5 - i);
             Hud.Rectangle(x + dot.X - (size / 2f), y + dot.Y - (size / 2f), size, size, new Color(236, 200, 120));
+        }
+    }
+
+    private void DrawFlag(Vector2 place)
+    {
+        const int square = 4;
+        var (left, top) = (place.X - square, place.Y - square);
+        Hud.Rectangle(left - 2, top - 2, (square * 2) + 4, (square * 2) + 4, new Color(236, 200, 120));
+        for (var i = 0; i < 4; i++)
+        {
+            Hud.Rectangle(left + (i % 2 * square), top + (i / 2 * square), square, square, i is 0 or 3 ? Color.White : new Color(20, 22, 26));
         }
     }
 
@@ -1095,8 +1149,22 @@ public sealed class WindyCityGame : SampleGame
             DrawStart(picture, x, y, track, !isCity);
         }
 
+        if (isCity && _guide.Route is { } route)
+        {
+            for (var along = _guide.Along; along < route.Length; along += picture.Scale)
+            {
+                var spot = picture.GetPlace(route.GetPlace(along));
+                Hud.Rectangle(x + (int)spot.X - 1, y + (int)spot.Y - 1, 2, 2, s_way);
+            }
+        }
+
         if (isCity)
         {
+            if (_guide.Target is { } target)
+            {
+                Mark(target, s_way, 7);
+            }
+
             var next = _tour.FindNext(_car.Position);
             foreach (var sight in _tour.Sights)
             {

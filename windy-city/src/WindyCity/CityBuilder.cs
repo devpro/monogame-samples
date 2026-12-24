@@ -43,7 +43,7 @@ public sealed class CityBuilder
     /// <summary>
     /// Is the part of the city with real houses, where the free drive stays.
     /// </summary>
-    public static readonly (Vector2 Low, Vector2 High) Border = (new(-1270, -1520), new(1590, 1420));
+    public static readonly (Vector2 Low, Vector2 High) Border = (new(-1270, -1520), new(2400, 1420));
 
     // is the road that goes on behind the walls of the race, in meters
     private const float TrackMargin = 0.6f;
@@ -99,10 +99,12 @@ public sealed class CityBuilder
 
         AddFountain();
         AddBean();
+        NavyPier.Build(this);
         AddBanks();
         AddBorder();
         AddStreetLamps();
         AddTrees();
+        AddFurniture();
         foreach (var park in map.Parks)
         {
             Grass.Flat(park, 0, Color.White, Vector4.Zero);
@@ -380,6 +382,12 @@ public sealed class CityBuilder
         {
             var size = MathF.Min(14, MathF.Sqrt(MathF.Abs(area)) * 0.3f);
             Solids.Beam(At(center - new Vector2(size / 2, 0), height + 4), At(center + new Vector2(size / 2, 0), height + 4), size * 0.7f, 5, new Color(112, 108, 104), Plain());
+            // sets a water tank beside the machines of an old house
+            var tank = center + new Vector2((size / 2) + 3.5f, 0);
+            if (facade.Material is WallMaterial.Brick or WallMaterial.Stone && height < 75 && number < 0.55f && Polygon.Contains(outline, tank + new Vector2(2, 0)))
+            {
+                StreetFurniture.AddWaterTank(Solids, tank, height);
+            }
         }
 
         List<WallPiece> GetPieces(Vector2 from, Vector2 to, float low, float high)
@@ -1212,6 +1220,17 @@ public sealed class CityBuilder
     /// <summary>
     /// Adds the plain shape of each road under its lines, with round ends and bends, and the kerbs along what no other road covers.
     /// </summary>
+    private void AddFurniture()
+    {
+        // takes numbers of its own, so that the rest of the city stays as it is
+        var random = new Random(17);
+        foreach (var street in _map.Streets.Where(street => street.Width > 7 && street.Name is not null && !street.IsBridge && !street.Name.Contains("Lake Shore", StringComparison.Ordinal)))
+        {
+            StreetFurniture.AddAlong(
+                street, Solids, Obstacles, (place, room) => IsInside(place, 0) && !IsOnRoad(place, 0.7f) && IsFree(place, 2) && Obstacles.FindWayBack(place, MathF.Min(room, 2)) is null, random);
+        }
+    }
+
     private void AddRoadShapes()
     {
         const int sides = 32;

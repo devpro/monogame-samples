@@ -24,13 +24,14 @@ public sealed record CityMap(
         using var document = JsonDocument.Parse(File.ReadAllBytes(path));
         var root = document.RootElement;
         return new CityMap(
-            [.. root.GetProperty("buildings").EnumerateArray().Select(ReadBuilding).Where(building => building.Outline.Length > 2 && building.Height > building.Base)],
+            [.. root.GetProperty("buildings").EnumerateArray().Select(ReadBuilding).Where(building => building.Outline.Length > 2 && building.Height > building.Base), .. NavyPier.Buildings],
             [
                 .. root.GetProperty("streets").EnumerateArray().Select(street => new Street(
                     ReadText(street, "name"), street.GetProperty("width").GetSingle(), street.TryGetProperty("bridge", out _), ReadPoints(street.GetProperty("points")),
-                    street.TryGetProperty("oneWay", out _)))
+                    street.TryGetProperty("oneWay", out _))),
+                .. NavyPier.Streets
             ],
-            ReadLines(root, "rails"), ReadLines(root, "water"), ReadLines(root, "parks"));
+            ReadLines(root, "rails"), ReadLines(root, "water"), [.. ReadLines(root, "parks"), .. NavyPier.Parks]);
     }
 
     private static Building ReadBuilding(JsonElement element)

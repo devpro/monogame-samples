@@ -99,6 +99,14 @@ public sealed class Hud : IDisposable
         _spriteBatch.Draw(picture, new Vector2(x, y), null, Color.White, 0, Vector2.Zero, scale, SpriteEffects.None, 0);
     }
 
+    /// <summary>
+    /// Draws a part of a picture, such as the place on a map where the player is.
+    /// </summary>
+    public void Picture(Texture2D picture, Rectangle part, float x, float y, float scale)
+    {
+        _spriteBatch.Draw(picture, new Vector2(x, y), part, Color.White, 0, Vector2.Zero, scale, SpriteEffects.None, 0);
+    }
+
     public void Bar(float x, float y, float width, float height, float ratio, Color color)
     {
         Rectangle(x - 2, y - 2, width + 4, height + 4, Color.Black * 0.6f);

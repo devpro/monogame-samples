@@ -21,8 +21,11 @@ public enum Drive
 /// <param name="BrakeForce">The strongest braking, as a part of the weight.</param>
 /// <param name="Redline">The highest speed of the engine, in turns per minute.</param>
 /// <param name="Gears">The number of gears.</param>
+/// <param name="Hint">What a player must know before the choice.</param>
+/// <param name="HasPaint">Tells if the player chooses the color. A taxi and a police car keep their own.</param>
 public sealed record CarSpec(
-    string Name, string File, Drive Drive, float Power, float Mass, float FrontShare, float Grip, float Downforce, float BrakeForce, float Redline, int Gears)
+    string Name, string File, Drive Drive, float Power, float Mass, float FrontShare, float Grip, float Downforce, float BrakeForce, float Redline, int Gears,
+    string Hint = "", bool HasPaint = true)
 {
     public const float Gravity = 9.81f;
     public const float WheelRadius = 0.35f;
@@ -39,9 +42,16 @@ public sealed record CarSpec(
     /// </summary>
     public static readonly CarSpec[] All =
     [
-        new("Exterminator '00", "exterminator_00", Drive.Rear, 330_000, 1420, 0.5f, 1.3f, 0.00007f, 1.3f, 8000, 6),
-        new("Kiri '94 Racemod", "kiri_94_racemod", Drive.All, 270_000, 1230, 0.54f, 1.33f, 0.00008f, 1.32f, 8000, 6)
+        new("Exterminator '00", "exterminator_00", Drive.Rear, 330_000, 1420, 0.5f, 1.3f, 0.00007f, 1.3f, 8000, 6, "Strong and heavy"),
+        new("Kiri '94 Racemod", "kiri_94_racemod", Drive.All, 270_000, 1230, 0.54f, 1.33f, 0.00008f, 1.32f, 8000, 6, "Light and easy"),
+        new("Interceptor '00", "exterminator_00_interceptor", Drive.Rear, 300_000, 1560, 0.53f, 1.28f, 0.00006f, 1.3f, 7600, 6, "Police: strong, calm at the back", false),
+        new("Canyon '75 Taxi", "canyon_75_taxi", Drive.Rear, 125_000, 1820, 0.54f, 1.06f, 0.00001f, 1.08f, 5400, 4, "Slow and soft: better for a visit", false)
     ];
+
+    /// <summary>
+    /// Gets if the car is quick enough for the rivals of a race.
+    /// </summary>
+    public bool IsFast => Power / Mass > 150;
 
     public float TopSpeed { get; } = MathF.Cbrt(Power * Efficiency / Drag);
 

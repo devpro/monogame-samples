@@ -46,6 +46,8 @@ public class ReverseTest
     [InlineData(1, Handling.Sport)]
     [InlineData(1, Handling.Real)]
     [InlineData(1, Handling.Easy)]
+    [InlineData(2, Handling.Sport)]
+    [InlineData(3, Handling.Sport)]
     public void Brake_DrivesBackQuickly_FromTheStart(int model, Handling handling)
     {
         var car = new Car(CarSpec.All[model], Vector2.Zero, 0) { Handling = handling };
@@ -54,7 +56,8 @@ public class ReverseTest
             car.Update(new Pedals(0, 1, 0), 1 / 60f);
         }
 
-        (car.Speed * 3.6f).Should().BeInRange(-25, -13, "a car that stands before a wall must get away");
+        // lets the heavy taxi start more slowly, because its tyres hold less
+        (car.Speed * 3.6f).Should().BeInRange(-25, CarSpec.All[model].IsFast ? -13 : -10, "a car that stands before a wall must get away");
         for (var i = 0; i < 240; i++)
         {
             car.Update(new Pedals(0, 1, 0.5f), 1 / 60f);

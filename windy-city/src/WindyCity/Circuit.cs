@@ -57,6 +57,15 @@ public sealed class Circuit
     }
 
     /// <summary>
+    /// Takes the same track for another car. Only the speeds are new, because the line takes long to find.
+    /// </summary>
+    public Circuit(Circuit other, CarSpec spec)
+    {
+        (_center, _halfWidths, _streets, _line, _spec) = (other._center, other._halfWidths, other._streets, other._line, spec);
+        _speeds = FindSpeeds();
+    }
+
+    /// <summary>
     /// Gets or sets the part of the grip that the weather leaves. It changes the speed of the fast line, where the drivers brake.
     /// </summary>
     public float RoadGrip

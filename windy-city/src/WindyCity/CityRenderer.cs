@@ -58,6 +58,8 @@ public sealed class CityRenderer : IDisposable
     private readonly List<Mesh> _kerbs;
     private readonly List<Mesh> _kerbTops;
     private readonly List<Mesh> _trainCar;
+    private readonly List<Mesh> _wheel;
+    private readonly List<Mesh> _cabin;
     private readonly List<Mesh> _plane;
     private readonly List<Mesh> _water;
     private readonly List<Mesh> _holes;
@@ -98,6 +100,7 @@ public sealed class CityRenderer : IDisposable
         })];
         _walls = city.Walls.ToDictionary(wall => wall.Key, wall => wall.Value.Build(device));
         _trainCar = CityBuilder.CreateTrainCar().Build(device);
+        (_wheel, _cabin) = (NavyPier.CreateWheel().Build(device), NavyPier.CreateCabin().Build(device));
         Vector2[] land = [new(-3200, -3600), new(4200, -3600), new(4200, 3600), new(-3200, 3600)];
         _plane = Flat(land, 0, Color.White);
         _water = Flat(land, CityBuilder.WaterLevel, new Color(44, 66, 62));
@@ -250,6 +253,15 @@ public sealed class CityRenderer : IDisposable
             Draw("City", _trainCar, world);
         }
 
+        if (frustum.Intersects(new BoundingSphere(NavyPier.Axle, 32)))
+        {
+            Draw("City", _wheel, NavyPier.GetWheel(time));
+            foreach (var cabin in NavyPier.GetCabins(time))
+            {
+                Draw("City", _cabin, cabin);
+            }
+        }
+
         var ground = new Vector2(eye.X, eye.Z);
         if (life is not null)
         {
@@ -287,7 +299,7 @@ public sealed class CityRenderer : IDisposable
 
     public void Dispose()
     {
-        foreach (var mesh in new[] { _solids, _leaves, _fences, _barriers, _barrierParts, _grass, _roads, _track, _decks, _kerbs, _kerbTops, _trainCar, _plane, _water, _holes, _sky }.Concat(_walls.Values).Concat(_props.Select(prop => prop.Meshes)).SelectMany(list => list))
+        foreach (var mesh in new[] { _solids, _leaves, _fences, _barriers, _barrierParts, _grass, _roads, _track, _decks, _kerbs, _kerbTops, _trainCar, _wheel, _cabin, _plane, _water, _holes, _sky }.Concat(_walls.Values).Concat(_props.Select(prop => prop.Meshes)).SelectMany(list => list))
         {
             mesh.Dispose();
         }

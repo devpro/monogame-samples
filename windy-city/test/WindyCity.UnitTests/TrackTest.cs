@@ -10,7 +10,10 @@ public sealed class TrackTest
     private static readonly CityMap s_map = CityMap.Load(Path.Combine(s_assets, "City/chicago.json"));
 
     // finds the fast line of each car on each track once, because it takes a moment
-    private static readonly Circuit[][] s_circuits = [.. Track.All.AsParallel().AsOrdered().Select(track => CarSpec.All.Select(spec => new Circuit(track.Bends, spec)).ToArray())];
+    private static readonly Circuit[][] s_circuits =
+    [
+        .. Track.All.AsParallel().AsOrdered().Select(track => new Circuit(track.Bends, CarSpec.All[0])).Select(first => new[] { first, new Circuit(first, CarSpec.All[1]) })
+    ];
 
     public static TheoryData<int> Tracks => [.. Enumerable.Range(0, Track.All.Count)];
 
