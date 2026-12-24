@@ -1,8 +1,0 @@
-Hammer of the Apollo astronauts (EVA_hammer), from NASA 3D Resources: https://github.com/nasa/NASA-3D-Resources
-
-"These assets are free and without copyright."
-
-Usage guidelines of NASA: https://www.nasa.gov/nasa-brand-center/images-and-media/
-NASA does not endorse this sample.
-
-The file is unpacked from its Draco compression, and its shape is unchanged.

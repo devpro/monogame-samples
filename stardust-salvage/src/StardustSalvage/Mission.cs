@@ -454,13 +454,15 @@ public sealed class Mission
 
         if (Hero.HasStruck)
         {
-            Tell(EventKind.Strike, Hero.Center);
-            _strikeDelay = 0.13f;
+            Tell(EventKind.Strike, Hero.Center, Hero.Blow.Damage);
+            _strikeDelay = Hero.Blow.Impact;
+            FaceNearest();
         }
 
         if (_strikeDelay > 0)
         {
             _strikeDelay -= elapsed;
+            ReturnSnowballs(Hero.Center + (Hero.Facing * 1.1f));
             if (_strikeDelay <= 0)
             {
                 Strike();
@@ -499,14 +501,36 @@ public sealed class Mission
         }
     }
 
+    /// <summary>
+    /// Turns the hero to what a blow can reach, because it is hard to face something near with a stick.
+    /// </summary>
+    private void FaceNearest()
+    {
+        var nearest = Targets.Where(target => IsAhead(target.Center - Hero.Center, target.Radius)).MinBy(target => Vector3.Distance(target.Center, Hero.Center) - target.Radius);
+        if (nearest is not null)
+        {
+            var way = nearest.Center - Hero.Center;
+            Hero.Heading = MathF.Atan2(-way.X, -way.Z);
+        }
+
+        bool IsAhead(Vector3 way, float radius)
+        {
+            var flat = new Vector2(way.X, way.Z);
+            return way.Length() < StrikeReach + 0.8f + radius && flat.LengthSquared() > 0.01f && Vector2.Dot(Vector2.Normalize(flat), new Vector2(Hero.Facing.X, Hero.Facing.Z)) > 0.1f;
+        }
+    }
+
     private void Strike()
     {
-        var place = Hero.Center + (Hero.Facing * 1.1f);
-        foreach (var target in Targets.Where(target => Vector3.Distance(target.Center, place) < StrikeReach - 0.6f + target.Radius).ToList())
+        // hits before the hero, and all around with the last move of a combo
+        var place = Hero.Center + (Hero.Facing * (Hero.Blow.IsRound ? 0.3f : 1.1f));
+        var reach = StrikeReach + (Hero.Blow.IsRound ? 0.4f : -0.6f);
+        foreach (var target in Targets.Where(target => Vector3.Distance(target.Center, place) < reach + target.Radius).ToList())
         {
-            Tell(EventKind.StrikeHit, target.Center);
-            Hit(target, 22 * MathF.Pow(Zone.Strength, 0.8f), null);
-            (target as Foe)?.Push(Hero.Facing * 9);
+            Tell(EventKind.StrikeHit, target.Center, Hero.Blow.Damage);
+            Hit(target, 22 * Hero.Blow.Damage * MathF.Pow(Zone.Strength, 0.8f), null);
+            var away = new Vector3(target.Center.X - Hero.Center.X, 0, target.Center.Z - Hero.Center.Z);
+            (target as Foe)?.Push((Hero.Blow.IsRound && away.LengthSquared() > 0.01f ? Vector3.Normalize(away) : Hero.Facing) * 9 * Hero.Blow.Damage);
         }
 
         ReturnSnowballs(place);
@@ -557,7 +581,8 @@ public sealed class Mission
             }
         }
 
-        if (!orders.IsFiring || Profile.Current is not { } weapon)
+        // waits for the end of a blow, because both hands hold the hammer
+        if (!orders.IsFiring || Hero.StrikeLeft > 0 || Profile.Current is not { } weapon)
         {
             return;
         }

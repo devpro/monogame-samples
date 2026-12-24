@@ -19,7 +19,6 @@ public sealed class Hero(Vector3 position)
     public const float Height = 1.6f;
     public const float Speed = 8.6f;
     public const float RailSpeed = 17;
-    public const float StrikeTime = 0.42f;
     public const float DashTime = 0.2f;
 
     private const float RiseGravity = 30;
@@ -31,6 +30,10 @@ public sealed class Hero(Vector3 position)
     private const float DashSpeed = 24;
     private const float DashPause = 0.55f;
     private const float RailReach = 1.8f;
+
+    // leaves a short time to go on with a combo, and remembers a press that comes in the middle of a blow
+    private const float ComboPause = 0.32f;
+    private const float EarlyStrikeTime = 0.3f;
 
     // accepts a jump a little after an edge and a little before the ground, which feels fair to the player
     private const float LateJumpTime = 0.11f;
@@ -46,6 +49,9 @@ public sealed class Hero(Vector3 position)
     private float _dashPause;
     private float _railPause;
     private float _pushTime;
+    private float _sinceBlow = float.MaxValue;
+    private float _strikeWish = float.MaxValue;
+    private int _nextBlow;
     private int _airJumps = 1;
     private bool _isRising;
 
@@ -72,6 +78,18 @@ public sealed class Hero(Vector3 position)
     public float DashLeft { get; private set; }
 
     public float StrikeLeft { get; private set; }
+
+    /// <summary>
+    /// Gets the move of the hammer that plays now, or the last one.
+    /// </summary>
+    public Blow Blow { get; private set; } = Blow.All[0];
+
+    public float StrikeAge => Blow.Length - StrikeLeft;
+
+    /// <summary>
+    /// Gets if another blow follows the one that plays now.
+    /// </summary>
+    public bool HasNextBlow => StrikeLeft > 0 && _strikeWish < EarlyStrikeTime;
 
     /// <summary>
     /// Gets or sets how fast a glide goes down.
@@ -140,9 +158,11 @@ public sealed class Hero(Vector3 position)
         _railPause -= elapsed;
         _pushTime -= elapsed;
         StrikeLeft = MathF.Max(0, StrikeLeft - elapsed);
-        if (orders.IsStrikePressed && StrikeLeft <= 0)
+        _strikeWish = orders.IsStrikePressed ? 0 : MathF.Min(_strikeWish + elapsed, 1);
+        _sinceBlow = StrikeLeft > 0 ? 0 : MathF.Min(_sinceBlow + elapsed, 1);
+        if (_strikeWish < EarlyStrikeTime && StrikeLeft <= 0)
         {
-            (StrikeLeft, HasStruck) = (StrikeTime, true);
+            StartBlow();
         }
 
         if (Rail is not null)
@@ -202,6 +222,14 @@ public sealed class Hero(Vector3 position)
         return a.Min.X < b.Max.X && a.Max.X > b.Min.X && a.Min.Z < b.Max.Z && a.Max.Z > b.Min.Z;
     }
 
+    private void StartBlow()
+    {
+        var next = _sinceBlow < ComboPause ? _nextBlow : 0;
+        // strikes from above in the air, where a turn on the feet makes no sense
+        Blow = Blow.All[IsGrounded ? next : 1];
+        (_nextBlow, StrikeLeft, HasStruck, _strikeWish) = ((next + 1) % Blow.All.Count, Blow.Length, true, float.MaxValue);
+    }
+
     private void StartDash(Orders orders)
     {
         if (!orders.IsDashPressed || _dashPause > 0)
@@ -240,6 +268,18 @@ public sealed class Hero(Vector3 position)
         {
             var isIcy = IsGrounded && zone.Ice?.Invoke(Position.X, Position.Z) == true && Position.Y < zone.GetGround(Position.X, Position.Z) + 0.1f;
             var speed = Speed * (orders.IsAiming ? 0.72f : 1) * (isIcy ? 1.2f : 1);
+            if (StrikeLeft > 0 && IsGrounded)
+            {
+                // steps forward with the start of a blow, and then stands on both feet
+                speed *= StrikeAge < Blow.Impact ? 0.8f : 0.22f;
+                // stops at an edge, because nobody looks at the feet in a blow
+                if (zone.GetFloor(Position + new Vector3(move.X * 0.8f, 0, move.Y * 0.8f)) < Position.Y - 1.2f)
+                {
+                    speed = 0;
+                    (_velocity.X, _velocity.Z) = (0, 0);
+                }
+            }
+
             var answer = 1 - MathF.Exp(-(isIcy ? 2.4f : IsGliding || IsGrounded ? 14 : 7) * elapsed);
             _velocity.X = MathHelper.Lerp(_velocity.X, move.X * speed, answer);
             _velocity.Z = MathHelper.Lerp(_velocity.Z, move.Y * speed, answer);
@@ -248,7 +288,8 @@ public sealed class Hero(Vector3 position)
         // looks where the shots go, so that the hero can run aside while it fires
         var isFacingLook = (orders.IsFiring || orders.IsAiming) && orders.Look != Vector3.Zero;
         var way = isFacingLook ? new Vector2(orders.Look.X, orders.Look.Z) : move;
-        if (way.LengthSquared() > 0.01f)
+        // keeps the side of a blow until it ends
+        if (way.LengthSquared() > 0.01f && StrikeLeft <= 0)
         {
             Turn(way, isFacingLook ? 26 : 14, elapsed);
         }

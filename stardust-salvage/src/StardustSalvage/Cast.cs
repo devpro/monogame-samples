@@ -31,7 +31,7 @@ public sealed class Cast : IDisposable
     private readonly Rig _barrel;
     private readonly Rig _blaster;
     private readonly Rig _repeater;
-    private readonly Rig _hammer;
+    private readonly Hammer _hammer = new();
     private readonly Rig[] _animals;
     private readonly Creature _crab;
     private readonly Creature _snail;
@@ -41,6 +41,7 @@ public sealed class Cast : IDisposable
     private readonly HeroBody _hero;
     private readonly Animator _friend;
     private readonly int _neck;
+    private bool _isStriking;
 
     public Cast(GraphicsDevice device, string folder)
     {
@@ -79,15 +80,14 @@ public sealed class Cast : IDisposable
             () => Load("polygonal/014_Penturtlen_Art.glb", 0.65f),
             () => Load("polygonal/022_Triplicoon_Art.glb", 0.75f),
             () => Load("polygonal/019_Boargram_Art.glb", 0.8f),
-            () => Load("nasa/Hammer.glb", 1.15f, false, 0, true)
+            () => Load("kaykit/Mage.glb", 2)
         };
         var rigs = tasks.AsParallel().AsOrdered().Select(task => task()).ToArray();
         (_robot, _dot, _grunt, _beetle, _bee, _brute, _shark, _saucer) = (rigs[0], rigs[1], rigs[2], rigs[3], rigs[4], rigs[5], rigs[6], rigs[7]);
         (_titan, _grasp, _rocket, _mushroom, _barrel, _blaster, _repeater) = (rigs[8], rigs[9], rigs[10], rigs[11], rigs[12], rigs[13], rigs[14]);
         (_crab, _snail, _bear, _dragon, _owl) = (new(rigs[15]), new(rigs[16]), new(rigs[17]), new(rigs[18]), new(rigs[19]));
         _animals = rigs[20..26];
-        _hammer = rigs[26];
-        _hero = new HeroBody(device, _robot, Path.Combine(folder, "godot", "textures"));
+        _hero = new HeroBody(device, _robot, rigs[26].Model, Path.Combine(folder, "godot", "textures"));
         _friend = new Animator(_dot.Model, "Idle");
         _neck = _titan.Model.FindNode("Neck");
     }
@@ -105,6 +105,7 @@ public sealed class Cast : IDisposable
         _renderer.SetLight(look.Ambient * 0.95f, look.Sun * 1.35f, look.SunWay);
         _renderer.Paint = null;
         _hero.Begin(view, projection);
+        _hammer.SetLight(look.Ambient * 1.1f, look.Sun, look.SunWay, Matrix.Invert(view).Translation);
         _hero.SetFog(look.Horizon, look.FogStart, look.FogEnd);
         _hero.SetLight(look.Ambient * 1.1f, look.Sun * 1.3f, look.SunWay);
     }
@@ -147,8 +148,8 @@ public sealed class Cast : IDisposable
     public void DrawHero(Hero hero, Weapon? weapon, Vector3 look, float time)
     {
         _hero.Draw(hero, look);
-        DrawHammer(hero, weapon is not null);
-        if (weapon is null || hero.StrikeLeft > 0)
+        _isStriking = hero.StrikeLeft > 0;
+        if (weapon is null)
         {
             return;
         }
@@ -156,6 +157,13 @@ public sealed class Cast : IDisposable
         // holds the weapon by the hand, and turns it to the target with the arm
         var way = Vector3.Normalize(Vector3.Lerp(_hero.HandWay, look, _hero.Aim));
         var turn = Matrix.CreateWorld(_hero.Hand + (way * 0.24f) + new Vector3(0, 0.05f, 0), way, Vector3.Up);
+        if (_isStriking)
+        {
+            // puts the weapon on the back while both hands hold the hammer
+            var pack = _hero.Pack;
+            turn = Matrix.CreateWorld(pack.Translation + (pack.Backward * 0.2f) + (pack.Down * 0.14f), Vector3.Normalize((pack.Down * 0.75f) + (pack.Left * 0.6f)), pack.Backward);
+        }
+
         var isLarge = weapon.Kind is WeaponKind.Swarm or WeaponKind.Comet or WeaponKind.Popper;
         var rig = isLarge ? _repeater : _blaster;
         // mixes the color of the weapon with its picture, so that the six are told apart
@@ -166,43 +174,48 @@ public sealed class Cast : IDisposable
     }
 
     /// <summary>
-    /// Draws the hammer: in the hand for a blow and without a weapon, and else on the back.
+    /// Draws the soft trail behind the head of the hammer, only where it moves fast.
     /// </summary>
-    private void DrawHammer(Hero hero, bool isArmed)
+    public void DrawTrail(Shapes shapes)
     {
-        const float length = 1.15f;
-        var (handle, face, middle) = (Vector3.Up, Vector3.Right, Vector3.Zero);
-        if (hero.StrikeLeft > 0)
+        const float fast = 0.05f;
+        if (!_isStriking)
         {
-            // turns the hammer farther than the arm, as a wrist does, and strikes with the flat end
-            var tilt = MathHelper.Lerp(2.1f, -0.15f, _hero.Swing);
-            handle = (hero.Facing * MathF.Cos(tilt)) + (Vector3.Up * MathF.Sin(tilt));
-            face = (hero.Facing * MathF.Sin(tilt)) - (Vector3.Up * MathF.Cos(tilt));
-            middle = _hero.Hand + (handle * length * 0.3f);
-        }
-        else if (!isArmed)
-        {
-            // holds it across the hand, as a fist does
-            handle = Vector3.Normalize(Vector3.Cross(Vector3.Cross(hero.Facing, Vector3.Up), _hero.HandWay));
-            face = _hero.HandWay;
-            middle = _hero.Hand + (handle * length * 0.22f);
-        }
-        else
-        {
-            var pack = _hero.Pack;
-            handle = Vector3.Normalize((pack.Up * 0.8f) - (pack.Right * 0.6f));
-            face = Vector3.Normalize((pack.Up * 0.6f) + (pack.Right * 0.8f));
-            middle = pack.Translation + (pack.Backward * 0.2f);
+            return;
         }
 
-        _renderer.Paint = part => part.Material switch
+        var trail = _hero.Trail;
+        for (var i = 0; i + 1 < trail.Count; i++)
         {
-            "grip" => new Vector3(0.86f, 0.5f, 0.2f),
-            "HAMMER" => new Vector3(0.44f, 0.46f, 0.54f),
-            _ => new Vector3(0.62f, 0.66f, 0.76f)
-        };
-        _renderer.Draw(_hammer.Model, _hammer.Model.RestMatrices, _hammer.GetWorld(Matrix.CreateWorld(middle, handle, Vector3.Cross(face, handle))));
-        _renderer.Paint = null;
+            var (from, to) = (trail[i], trail[i + 1]);
+            var (outer, nextOuter) = (Hammer.GetHead(from.Hand, from.Handle, 1.2f), Hammer.GetHead(to.Hand, to.Handle, 1.2f));
+            var speed = MathHelper.Clamp((Vector3.Distance(outer, nextOuter) - fast) / fast, 0, 1);
+            var (color, next) = (GetColor(i) * speed, GetColor(i + 1) * speed);
+            var (inner, nextInner) = (Hammer.GetHead(from.Hand, from.Handle, 0.66f), Hammer.GetHead(to.Hand, to.Handle, 0.66f));
+            shapes.Triangle(outer, nextOuter, nextInner, color, next, Color.Transparent);
+            shapes.Triangle(outer, nextInner, inner, color, Color.Transparent, Color.Transparent);
+        }
+
+        Color GetColor(int index)
+        {
+            return new Color(240, 214, 170) * (0.5f * (1 - (index / (float)trail.Count)));
+        }
+    }
+
+    /// <summary>
+    /// Draws the hammer: in both hands for a blow, and else on the back.
+    /// </summary>
+    private void DrawHammer(Shapes shapes)
+    {
+        if (_isStriking)
+        {
+            _hammer.Draw(shapes, _hero.Hand + (_hero.Handle * BlowPose.Grip), _hero.Handle, _hero.Face);
+            return;
+        }
+
+        var pack = _hero.Pack;
+        var handle = Vector3.Normalize((pack.Up * 0.8f) - (pack.Right * 0.6f));
+        _hammer.Draw(shapes, pack.Translation + (pack.Backward * 0.27f) - (handle * 0.12f), handle, Vector3.Normalize((pack.Up * 0.6f) + (pack.Right * 0.8f)));
     }
 
     /// <summary>
@@ -210,6 +223,7 @@ public sealed class Cast : IDisposable
     /// </summary>
     public void DrawTools(Shapes shapes)
     {
+        DrawHammer(shapes);
         var open = _hero.Wings;
         if (open < 0.04f)
         {

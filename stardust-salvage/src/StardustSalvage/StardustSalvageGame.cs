@@ -52,6 +52,7 @@ public sealed class StardustSalvageGame : SampleGame
     private Screen _beforeMap;
     private WeaponKind _wheel;
     private bool _isAiming;
+    private float _hitStop;
     private bool _isFiring;
     private bool _wasTrigger;
     private bool _isDancing;
@@ -211,7 +212,7 @@ public sealed class StardustSalvageGame : SampleGame
 
         Shapes.End();
         DrawCast(view, projection, look);
-        if (_screen is not (Screen.Title or Screen.Ending or Screen.Flight))
+        if (_screen != Screen.Flight)
         {
             Shapes.Begin(view, projection, look.Horizon, look.FogStart, look.FogEnd);
             _cast.DrawTools(Shapes);
@@ -223,6 +224,11 @@ public sealed class StardustSalvageGame : SampleGame
         _zone.DrawClouds(Shapes, _camera.Position, _time);
         _weather.DrawWater(_camera.Position, _time);
         _zone.DrawGates(Shapes, _time);
+        if (_screen == Screen.Play)
+        {
+            _cast.DrawTrail(Shapes);
+        }
+
         if (_screen == Screen.Play && _mission.Boss is null)
         {
             _effects.DrawMarker(_mission.Marker, SalvageHud.Teal, _time);
@@ -555,6 +561,13 @@ public sealed class StardustSalvageGame : SampleGame
 
         // almost stops the time while a weapon is chosen
         var step = isWheel ? elapsed * 0.08f : elapsed;
+        if (_hitStop > 0)
+        {
+            // slows the game for a moment when the hammer hits, which gives it its weight
+            _hitStop -= elapsed;
+            step *= 0.12f;
+        }
+
         _isAiming = !isWheel && (Input.LeftTrigger > TriggerLevel || Input.IsRightMouseDown || Input.IsDown(Keys.C));
         _isFiring = !isWheel && (Input.RightTrigger > TriggerLevel || Input.IsMouseDown || Input.IsDown(Keys.F));
         var turn = isWheel ? Vector2.Zero : GetTurn(elapsed);
@@ -662,6 +675,10 @@ public sealed class StardustSalvageGame : SampleGame
                 break;
             case EventKind.Burst or EventKind.Slam or EventKind.Crash or EventKind.BossDown:
                 _camera.Shake(0.5f / (1 + (Vector3.Distance(happening.Place, _mission.Hero.Position) * 0.15f)));
+                break;
+            case EventKind.StrikeHit:
+                _hitStop = 0.045f * happening.Value;
+                _camera.Shake(0.05f * happening.Value);
                 break;
             case EventKind.LevelUp:
                 Notify($"{_profile.Get(happening.Weapon)!.Name}: level {happening.Value:0}", SalvageHud.Gold);
@@ -952,7 +969,7 @@ public sealed class StardustSalvageGame : SampleGame
             ("Run, look", "Left stick, right stick", "ZQSD or WASD, mouse"),
             ("Jump, again, hold to glide", "A", "Space"),
             ("Dash through the shots", "B", "Shift"),
-            ("Hammer, stall", "X", "E"),
+            ("Hammer, three times for a combo; stall", "X", "E"),
             ("Fire", "Right trigger", "Left button or F"),
             ("Aim freely", "Hold left trigger", "Hold right button or C"),
             ("Weapons, time almost stops", "Hold Y", "Hold Tab"),
@@ -1025,7 +1042,7 @@ public sealed class StardustSalvageGame : SampleGame
         return (_mission.Chapter, _profile.Step) switch
         {
             (0, 0) when _mission.Time < 14 => (Name("Left stick", "ZQSD or WASD"), "Run to the light"),
-            (0, 1) => (Name("X", "E"), "Strike with the hammer"),
+            (0, 1) => (Name("X", "E"), "Strike with the hammer, three times for a combo"),
             (0, 2) => _isAiming
                 ? (Name("Right trigger", "Left button"), "Fire at the cross")
                 : (Name("Left trigger", "Right button"), "Hold it to aim, then fire"),

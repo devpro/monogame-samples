@@ -29,6 +29,7 @@ public sealed class HeroBody : IDisposable
     private readonly int _elbow;
     private readonly int _hand;
     private readonly int _pack;
+    private readonly BlowPose _blows;
     private readonly Matrix _packRest;
     private readonly HashSet<int> _arm;
     private readonly HashSet<int> _forearm;
@@ -36,10 +37,14 @@ public sealed class HeroBody : IDisposable
     private float _airTime;
     private float _landing;
     private float _wings;
+    private Matrix[]? _lastBlow;
+    private (Vector3 Handle, Vector3 Face) _lastHold;
+    private (Matrix[] Nodes, Vector3 Handle, Vector3 Face)? _before;
+    private float _lastAge;
     private Vector3 _light = new(0.6f);
     private Vector3 _sun = Vector3.One;
 
-    public HeroBody(GraphicsDevice device, Rig rig, string folder)
+    public HeroBody(GraphicsDevice device, Rig rig, GltfModel blows, string folder)
     {
         _device = device;
         _rig = rig;
@@ -60,6 +65,7 @@ public sealed class HeroBody : IDisposable
         _hand = rig.Model.FindNode("hand.R");
         _pack = rig.Model.FindNode("boosterpack");
         _packRest = _animator.Matrices[_pack];
+        _blows = new BlowPose(blows, rig.Model, _animator.Matrices);
         _root = rig.Model.FindNode("root");
         // is the same in the idle clip, with which the model is measured
         _rest = GetPlace(_animator.Matrices[_root]);
@@ -98,9 +104,19 @@ public sealed class HeroBody : IDisposable
     public float Aim => _aim;
 
     /// <summary>
-    /// Gets how far a blow is, from 0 when the hammer is raised to 1 when it is down.
+    /// Gets the direction of the handle of the hammer in a blow.
     /// </summary>
-    public float Swing { get; private set; }
+    public Vector3 Handle { get; private set; }
+
+    /// <summary>
+    /// Gets the direction of the faces of the hammer in a blow.
+    /// </summary>
+    public Vector3 Face { get; private set; }
+
+    /// <summary>
+    /// Gets the last places of the hand and of the handle in a blow, from the newest to the oldest.
+    /// </summary>
+    public List<(Vector3 Hand, Vector3 Handle)> Trail { get; } = [];
 
     public void Begin(Matrix view, Matrix projection)
     {
@@ -176,11 +192,15 @@ public sealed class HeroBody : IDisposable
         var matrices = _animator.Matrices;
         if (hero.StrikeLeft > 0)
         {
-            matrices = SwingArm(matrices, world, hero);
+            matrices = PlayBlow(matrices, world, hero);
         }
-        else if (_aim > 0.02f)
+        else
         {
-            matrices = PointArm(matrices, world, look, _aim);
+            (_lastBlow, _before) = (null, null);
+            if (_aim > 0.02f)
+            {
+                matrices = PointArm(matrices, world, look, _aim);
+            }
         }
 
         Draw(matrices, world);
@@ -310,19 +330,58 @@ public sealed class HeroBody : IDisposable
     }
 
     /// <summary>
-    /// Raises the right arm, and strikes down in front of the body.
+    /// Plays a blow with the whole body, and mixes its start and its end with the other animations.
     /// </summary>
-    private Matrix[] SwingArm(Matrix[] matrices, Matrix world, Hero hero)
+    private Matrix[] PlayBlow(Matrix[] matrices, Matrix world, Hero hero)
     {
-        var done = 1 - (hero.StrikeLeft / Hero.StrikeTime);
-        // takes a short time to raise the hammer, strikes fast, and comes back calmly
-        var swing = done < 0.2f ? 0 : MathHelper.SmoothStep(0, 1, MathHelper.Clamp((done - 0.2f) / 0.3f, 0, 1));
-        Swing = swing;
-        var amount = done < 0.2f ? done / 0.2f : done > 0.75f ? (1 - done) / 0.25f : 1;
-        var side = MathHelper.Lerp(-0.6f, 0.25f, swing);
-        var rise = MathHelper.Lerp(0.95f, -0.45f, swing);
-        var way = (Vector3.Transform(hero.Facing, Matrix.CreateRotationY(side)) * MathF.Cos(rise)) + new Vector3(0, MathF.Sin(rise), 0);
-        return PointArm(matrices, world, way, amount);
+        const float trailStep = 0.007f;
+        var age = hero.StrikeAge;
+        // is measured in the units of the model, which is not as large as the hero
+        var reach = 0.3f / _rig.Scale;
+        var (nodes, handle, face) = _blows.Get(hero.Blow, age, reach);
+        if (age < _lastAge && _lastBlow is not null)
+        {
+            // starts from the end of the blow before, so that a combo is one long move
+            _before = (_lastBlow, _lastHold.Handle, _lastHold.Face);
+        }
+
+        _lastAge = age;
+        if (_before is { } before && age < 0.1f)
+        {
+            var part = MathHelper.SmoothStep(0, 1, age / 0.1f);
+            nodes = Mix(before.Nodes, nodes, part);
+            (handle, face) = (Vector3.Normalize(Vector3.Lerp(before.Handle, handle, part)), Vector3.Normalize(Vector3.Lerp(before.Face, face, part)));
+        }
+
+        (_lastBlow, _lastHold) = (nodes, (handle, face));
+        (Handle, Face) = (Vector3.Normalize(Vector3.TransformNormal(handle, world)), Vector3.Normalize(Vector3.TransformNormal(face, world)));
+        Trail.Clear();
+        for (var i = 0; i < 14 && age - (i * trailStep) > 0; i++)
+        {
+            var (old, oldHandle, _) = _blows.Get(hero.Blow, age - (i * trailStep), reach);
+            Trail.Add((GetPlace(old[_hand] * world), Vector3.Normalize(Vector3.TransformNormal(oldHandle, world))));
+        }
+
+        var (start, end) = (_before is null ? age / 0.07f : 1, hero.HasNextBlow ? 1 : hero.StrikeLeft / 0.1f);
+        var amount = MathHelper.SmoothStep(0, 1, MathHelper.Clamp(MathF.Min(start, end), 0, 1));
+        return amount < 1 ? Mix(matrices, nodes, amount) : nodes;
+    }
+
+    /// <summary>
+    /// Mixes two poses. Turns each joint by itself, because a plain mix of matrices makes the limbs thin.
+    /// </summary>
+    private static Matrix[] Mix(Matrix[] from, Matrix[] to, float amount)
+    {
+        var result = new Matrix[to.Length];
+        for (var i = 0; i < result.Length; i++)
+        {
+            result[i] = from[i].Decompose(out var scale, out var turn, out var place) && to[i].Decompose(out var nextScale, out var nextTurn, out var nextPlace)
+                ? Matrix.CreateScale(Vector3.Lerp(scale, nextScale, amount)) * Matrix.CreateFromQuaternion(Quaternion.Slerp(turn, nextTurn, amount))
+                    * Matrix.CreateTranslation(Vector3.Lerp(place, nextPlace, amount))
+                : Matrix.Lerp(from[i], to[i], amount);
+        }
+
+        return result;
     }
 
     private void Draw(Matrix[] nodes, Matrix world)

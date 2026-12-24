@@ -32,7 +32,8 @@ public sealed class Effects(Shapes shapes)
 
                 break;
             case EventKind.StrikeHit:
-                Sparks.Burst(place, 9, 7, new Color(240, 214, 160), 0.13f, 0.4f);
+                Sparks.Burst(place, 14, 8, new Color(240, 214, 160), 0.15f, 0.4f);
+                Sparks.Burst(place, 6, 2.5f, new Color(190, 178, 176), 0.32f, 0.5f, -1);
                 break;
             case EventKind.FoeDown:
                 Sparks.Burst(place, 18, 7, new Color(236, 160, 90), 0.2f, 0.7f);

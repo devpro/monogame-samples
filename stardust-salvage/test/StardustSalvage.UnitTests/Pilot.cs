@@ -205,7 +205,8 @@ public sealed class Pilot(Mission mission, float elapsed)
         if (foe is not null && !_isRiding && hero.IsGrounded && mission.Profile.Current is not null)
         {
             var way = Flat(foe.Position - hero.Position);
-            var isNear = way.Length() < 3;
+            // shoots at an enemy on a rock, because the hammer cannot reach it
+            var isNear = Vector3.Distance(foe.Center, hero.Center) < 3;
             var isShotNear = mission.Shots.Any(shot => shot.IsFoe && Vector3.Distance(shot.Place, hero.Center) < 3);
             _sinceTurn += elapsed;
             if (_sinceTurn > 1.2f)
@@ -239,6 +240,12 @@ public sealed class Pilot(Mission mission, float elapsed)
         while (_way.Count > 0 && _way.Peek().Mover == -1 && IsAt(_way.Peek()))
         {
             _way.Dequeue();
+        }
+
+        if (_way.Count > 0 && _way.Peek() is { Mover: -1 } next && hero.IsGrounded && next.Y > hero.Position.Y + 5 && Flat(new Vector3(next.X, 0, next.Z) - hero.Position).Length() < 7)
+        {
+            // walks the way again after a fall from a climb, because no jump reaches its end from the ground
+            Plan();
         }
 
         if (_way.Count == 0)
