@@ -23,6 +23,10 @@
     <Project Path="dungeon-slime/src/DesktopApp/DesktopApp.csproj" />
     <Project Path="dungeon-slime/src/GameEngine/GameEngine.csproj" />
   </Folder>
+  <Folder Name="/night-shift/">
+    <Project Path="night-shift/src/NightShift/NightShift.csproj" />
+    <Project Path="night-shift/test/NightShift.UnitTests/NightShift.UnitTests.csproj" />
+  </Folder>
   <Folder Name="/planet-hopper/">
     <Project Path="planet-hopper/src/PlanetHopper/PlanetHopper.csproj" />
     <Project Path="planet-hopper/test/PlanetHopper.UnitTests/PlanetHopper.UnitTests.csproj" />

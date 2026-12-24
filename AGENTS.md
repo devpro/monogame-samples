@@ -9,6 +9,7 @@ Path                | Role
 `car-race`          | Arcade race against three cars
 `comet-karts`       | Kart race with items, in three worlds
 `dungeon-shooter`   | First-person shooter against skeletons, on three generated floors
+`night-shift`       | Driving game in an open city, with licences, races, a garage and tyres that lose their grip
 `planet-hopper`     | Third-person platform game over floating islands
 `quiet-vale`        | Role-playing game: a valley, a snowy road, old galleries, a harbour in the rain, a sunny island, a companion, stones that give spells
 `space-shooter`     | Shooter with waves of enemies

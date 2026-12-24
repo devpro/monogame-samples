@@ -12,6 +12,7 @@ Sample                                           | Game                         
 [Car race](car-race/README.md)                   | Three laps against three cars                | Car physics, racing line, sound, tyre smoke
 [Comet Karts](comet-karts/README.md)             | Kart race with items, in three worlds        | Hills, drift, computer drivers, baked landscape
 [Dungeon shooter](dungeon-shooter/README.md)     | First-person shooter on three floors         | Mouse look, shots, monsters with states, gun view
+[Night Shift](night-shift/README.md)             | Races and licences in an open city           | Tyre physics, racing line, garage, city in large blocks
 [Planet hopper](planet-hopper/README.md)         | Platform game over floating islands          | Third-person camera, jumps, glide, falling platforms
 [Quiet Vale](quiet-vale/README.md)               | Role-playing tale in five lands              | Open world, talks, slowed time, music made by the code
 [Space shooter](space-shooter/README.md)         | Waves of enemies                             | Collisions, particles, difficulty that rises
@@ -28,6 +29,7 @@ dotnet run --project rogue-3d/src/Rogue3D
 dotnet run --project car-race/src/CarRace
 dotnet run --project comet-karts/src/CometKarts
 dotnet run --project dungeon-shooter/src/DungeonShooter
+dotnet run --project night-shift/src/NightShift
 dotnet run --project planet-hopper/src/PlanetHopper
 dotnet run --project quiet-vale/src/QuietVale
 dotnet run --project space-shooter/src/SpaceShooter
