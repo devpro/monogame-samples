@@ -68,9 +68,11 @@ internal sealed class Player(Tale tale, Random random, float skill)
             }
 
             if (tale.Chapter is Chapter.TheQuiet || (tale.Chapter == Chapter.TheLamps && !tale.Has(Tale.KnowsHild))
-                || (tale.Chapter == Chapter.TheDeep && !tale.Has(Tale.KnowsTolla)) || wishes.Count == 0)
+                || (tale.Chapter == Chapter.TheDeep && !tale.Has(Tale.KnowsTolla))
+                || (tale.Chapter == Chapter.TheRain && (!tale.Has(Tale.KnowsMorwen) || tale.Carried is not null)) || wishes.Count == 0)
             {
-                Go(tale.GetGoal().Targets[0], true);
+                // knows the owner of a voice by its color
+                Go(tale.Carried is { } voice ? Landmarks.Get(voice.Owner).Position : tale.GetGoal().Targets[0], true);
                 continue;
             }
 

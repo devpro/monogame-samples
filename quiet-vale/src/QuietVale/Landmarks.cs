@@ -15,7 +15,9 @@ public enum LandmarkKind
     Lamp,
     Brazier,
     Bell,
-    Crystal
+    Crystal,
+    Voice,
+    Wheel
 }
 
 /// <summary>
@@ -68,6 +70,15 @@ public static class Landmarks
     public const string WaterBell = "Bell of the water";
     public const string ShaftBell = "Bell of the shaft";
     public const string Heart = "The heart";
+    public const string Morwen = "Morwen";
+    public const string Gorse = "Gorse";
+    public const string Ysolt = "Ysolt";
+    public const string Perrin = "Perrin";
+    public const string Marrec = "Marrec";
+    public const string MarketChest = "Market chest";
+    public const string WreckChest = "Wreck chest";
+    public const string RopeChest = "Rope chest";
+    public const string TideStone = "Tide";
 
     public static IReadOnlyList<Landmark> OfValley { get; } =
     [
@@ -143,6 +154,26 @@ public static class Landmarks
         new(LandmarkKind.Gate, "Door", new Vector2(4, Land.RidgeY + 2.4f), 3.2f)
     ];
 
+    public static IReadOnlyList<Landmark> OfHarbour { get; } =
+    [
+        new(LandmarkKind.Person, Morwen, new Vector2(4.4f, 49)),
+        new(LandmarkKind.Person, Gorse, new Vector2(-9.6f, 49.5f)),
+        new(LandmarkKind.Person, Ysolt, new Vector2(11, 57)),
+        new(LandmarkKind.Person, Perrin, new Vector2(-12, 58)),
+        new(LandmarkKind.Person, Marrec, Harbour.Mole + new Vector2(-6, -5.6f)),
+        new(LandmarkKind.Shrine, "Shrine of the quay", new Vector2(-6.4f, 53.4f)),
+        new(LandmarkKind.Shrine, "Shrine of the sea gate", new Vector2(-5.4f, -66)),
+        new(LandmarkKind.Voice, "Voice of the market", new Vector2(-48, 14.5f)),
+        new(LandmarkKind.Voice, "Voice of the beach", new Vector2(50, 9.5f)),
+        new(LandmarkKind.Voice, "Voice of the rope walk", new Vector2(-39, -44)),
+        new(LandmarkKind.Stone, TideStone, new Vector2(53, 1)),
+        new(LandmarkKind.Chest, MarketChest, new Vector2(-41, 24)),
+        new(LandmarkKind.Chest, WreckChest, new Vector2(44, 14)),
+        new(LandmarkKind.Chest, RopeChest, new Vector2(-34, -51)),
+        new(LandmarkKind.Gate, "Sea gate", new Vector2(0, Land.RidgeY + 2.4f), 3.2f),
+        new(LandmarkKind.Wheel, "Wheel", Harbour.Mole + new Vector2(5.4f, -8), 3.3f)
+    ];
+
     private static IEnumerable<Landmark> PlaceCrystals(string bell, Vector2 place)
     {
         const float side = 3.9f;
@@ -152,6 +183,6 @@ public static class Landmarks
 
     public static Landmark Get(string name)
     {
-        return OfValley.Concat(OfWhiteRoad).Concat(OfGalleries).First(mark => mark.Name == name);
+        return OfValley.Concat(OfWhiteRoad).Concat(OfGalleries).Concat(OfHarbour).First(mark => mark.Name == name);
     }
 }

@@ -18,14 +18,20 @@ public enum Place
     OldWorkings,
     StillWater,
     WhistlingShaft,
-    Heart
+    Heart,
+    Saltwick,
+    FishMarket,
+    WreckBeach,
+    RopeWalk,
+    Breakwater
 }
 
 public enum LandKind
 {
     Vale,
     Road,
-    Deep
+    Deep,
+    Harbour
 }
 
 public sealed record Area(Place Place, string Name, Vector2 Center, float Radius);
@@ -93,6 +99,11 @@ public abstract class Land
     public virtual bool IsSnowy => false;
 
     /// <summary>
+    /// Gets if the rain falls, and the sea lies around the ground.
+    /// </summary>
+    public virtual bool IsRainy => false;
+
+    /// <summary>
     /// Gets if high walls stand around the paths, so that the camera must stay between them.
     /// </summary>
     public virtual bool HasWalls => false;
@@ -103,7 +114,7 @@ public abstract class Land
 
     public static Land Create(Chapter chapter)
     {
-        return chapter >= Chapter.TheDeep ? new Galleries() : chapter >= Chapter.TheLamps ? new WhiteRoad() : new Valley();
+        return chapter >= Chapter.TheRain ? new Harbour() : chapter >= Chapter.TheDeep ? new Galleries() : chapter >= Chapter.TheLamps ? new WhiteRoad() : new Valley();
     }
 
     public abstract float GetHeight(Vector2 point);

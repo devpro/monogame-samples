@@ -3,7 +3,7 @@
 ![A shrine in the village of Hearthmere](screenshot.png)
 
 In the Vale, the stones sing, and one night they stop.
-A role-playing tale in three lands, in a world made for this sample.
+A role-playing tale in four lands, in a world made for this sample.
 
 ## Goal
 
@@ -44,6 +44,20 @@ Wend, at the inn, sends Rowan and Neve down.
 - The Listener has two blades, and repeats the last moves of Rowan in the same order.
   Its reflections protect it until they break.
 
+## Saltwick
+
+![The rose voice comes home to the harbour](rain.png)
+
+The voices that found no way home followed the river to a harbour, where the rain never stops.
+Tolla, in the galleries, sends Rowan and Neve after them.
+
+- Three lost voices shine with the color of the one who waits: rose, blue or white.
+  Each of them follows Rowan to the lantern of its color, and a wrong lantern changes nothing.
+- With each voice that is home, the rain gets thinner, and the music gets another instrument.
+- The boarders run with two blades, the harpooners aim from far away, and the haulers strike slowly and hard.
+- Captain Marrec pulls Rowan near with a harpoon, unless the shield is up, and turns with a great axe until it is too heavy.
+  The waves always leave a gap.
+
 ## Fights
 
 The fights go on in real time, and almost stop while the orders are open.
@@ -56,6 +70,7 @@ Frost | Slows and hurts all around    | Slows
 Dawn  | Heals                         | Heals at each blow
 Gale  | Throws everybody back         | Reaches further
 Chime | Makes each blow ring twice    | Third blow rings twice
+Tide  | Pulls everybody near          | Gives more breath
 
 - The blows give the breath that the spells need, and the wounds fill the Crescendo.
 - The stone in the sword learns from each fight, up to level 3.
@@ -76,7 +91,7 @@ E                  |              | X                     | Cast the spell that 
 C and V            | Wheel        | D-pad, left and right | Change the spell that is ready
 Tab or Q           |              | LT                    | Open or close the orders, which almost stop the time
 W and S, in orders | Wheel        | Left stick            | Choose an order, which Space, click or A gives
-1 to 8             |              |                       | Give an order at once
+1 to 9             |              |                       | Give an order at once
 R                  |              | RB                    | Crescendo
 F                  |              | Y                     | Drink a potion
 Escape             |              | Start                 | Pause, map, sword stone and help
@@ -90,10 +105,13 @@ File               | Role
 `Valley.cs`        | Shapes the Vale and places its scenery
 `WhiteRoad.cs`     | Shapes the White Road and places its scenery
 `Galleries.cs`     | Shapes the Old Galleries, their rock and their crystals
+`Harbour.cs`       | Shapes Saltwick, its quays and its lanterns
+`Craft.cs`         | Builds the boats and the wheel from simple shapes
 `Landmarks.cs`     | Lists the people, the shrines, the stones and the chests
 `Story.cs`         | Holds every word of the Vale
 `RoadStory.cs`     | Holds every word of the White Road
 `DeepStory.cs`     | Holds every word of the Old Galleries
+`HarbourStory.cs`  | Holds every word of Saltwick
 `Tunes.cs`         | Lists the tunes of the bells, with the color of each note
 `Tale.cs`          | Holds the rules: walk, fights, spells, chapters
 `Fighter.cs`       | Describes who fights, and how
@@ -102,10 +120,12 @@ File               | Role
 `Song.cs`          | Writes the music, one voice at a time
 `RoadSong.cs`      | Holds the music of the White Road
 `DeepSong.cs`      | Holds the music of the Old Galleries
+`HarbourSong.cs`   | Holds the music of Saltwick
 `ValeSounds.cs`    | Mixes the voices, and plays the sounds
 `Look.cs`          | Gives each place its light
 `Scenery.cs`       | Draws the land, and fades what hides the hero
 `Snow.cs`          | Draws the falling snow and the footprints
+`Rain.cs`          | Draws the falling rain and the sea
 `Paint.cs`         | Gives other colors to a texture
 `Actor.cs`         | Shows somebody, with the right animation
 `ValeCamera.cs`    | Follows the hero, and finds a clear view for a talk

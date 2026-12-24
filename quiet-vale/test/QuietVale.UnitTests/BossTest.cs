@@ -15,6 +15,85 @@ public class BossTest
         choirmaster.Should().Contain([FoeMove.Fan, FoeMove.Strike]);
         warden.Should().Contain([FoeMove.Charge, FoeMove.Swing, FoeMove.Smash]);
         warden.Should().NotIntersectWith(choirmaster);
+        Watch(Chapter.TheCaptain).Should().Contain([FoeMove.Harpoon, FoeMove.Whirl]).And.NotContain([FoeMove.Charge, FoeMove.Fan, FoeMove.Split]);
+    }
+
+    [Fact]
+    public void Harpoon_PullsTheHeroNear_UnlessTheShieldIsUp()
+    {
+        Throw(new Orders()).Should().BeLessThan(3.5f);
+        Throw(new Orders(IsBlocking: true)).Should().BeGreaterThan(8);
+
+        static float Throw(Orders orders)
+        {
+            var tale = Load(Chapter.TheCaptain, 11);
+            var boss = tale.Boss!;
+            boss.Attack = FoeMove.Harpoon;
+            boss.Enter(FighterState.Prepare, 0.6f);
+            for (var i = 0; i < 95; i++)
+            {
+                Step(tale, orders);
+            }
+
+            return Vector2.Distance(boss.Position, tale.Hero.Position);
+        }
+    }
+
+    [Fact]
+    public void Harpoon_LeavesTheTimeToGetAwayAfterThePull()
+    {
+        var tale = Load(Chapter.TheCaptain, 11);
+        var boss = tale.Boss!;
+        boss.Attack = FoeMove.Harpoon;
+        boss.Enter(FighterState.Prepare, 0.6f);
+        for (var i = 0; i < 200 && tale.Hero.State != FighterState.Stunned; i++)
+        {
+            tale.Step(new Orders(), Player.Elapsed);
+        }
+
+        var health = tale.Hero.Health;
+        while (boss.State == FighterState.Prepare)
+        {
+            tale.Step(new Orders(new Vector2(0, 1)), Player.Elapsed);
+        }
+
+        tale.Hero.Health.Should().Be(health);
+    }
+
+    [Fact]
+    public void Wave_HasAGapNearTheHero()
+    {
+        for (var seed = 0; seed < 20; seed++)
+        {
+            var tale = Load(Chapter.TheCaptain, 10, seed);
+            var boss = tale.Boss!;
+            boss.Attack = FoeMove.Wave;
+            boss.Enter(FighterState.Prepare, 0.1f);
+            for (var i = 0; i < 30 && tale.Bolts.All(bolt => bolt.Kind != BoltKind.Wave); i++)
+            {
+                Step(tale, new Orders());
+            }
+
+            var line = tale.Bolts.Where(bolt => bolt.Kind == BoltKind.Wave).Select(bolt => bolt.Position.X).Order().ToList();
+            line.Zip(line.Skip(1), (one, next) => (Middle: (one + next) / 2, Width: next - one))
+                .Should().ContainSingle(gap => gap.Width > 4 && MathF.Abs(gap.Middle - tale.Hero.Position.X) < 6, $"the hero can walk to it, seed {seed}");
+        }
+    }
+
+    [Fact]
+    public void Whirl_TiresTheCaptain()
+    {
+        var tale = Load(Chapter.TheCaptain, 8);
+        var boss = tale.Boss!;
+        boss.Attack = FoeMove.Whirl;
+        boss.Enter(FighterState.Prepare, 0.5f);
+        for (var i = 0; i < 400 && !(boss.State == FighterState.Recover && boss.StateDuration > 2); i++)
+        {
+            Step(tale, new Orders());
+        }
+
+        boss.State.Should().Be(FighterState.Recover);
+        boss.StateDuration.Should().BeGreaterThan(2, "it is the best time to strike");
     }
 
     [Fact]
@@ -128,9 +207,9 @@ public class BossTest
         tale.Step(orders, Player.Elapsed);
     }
 
-    private static Tale Load(Chapter chapter, float distance)
+    private static Tale Load(Chapter chapter, float distance, int seed = 1)
     {
-        var tale = new Tale(new Random(1), new TaleData
+        var tale = new Tale(new Random(seed), new TaleData
         {
             Chapter = chapter,
             Flags = ["Met", Tale.KnowsTolla],

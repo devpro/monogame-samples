@@ -68,7 +68,50 @@ public sealed class ValeSounds : IDisposable
             (LandKind.Vale, Piece.Vale or Piece.Choirmaster) => GetValeVolume(voice, tale, isMenu),
             (LandKind.Road, Piece.Road or Piece.Warden) => GetRoadVolume(voice, tale, isMenu),
             (LandKind.Deep, Piece.Deep or Piece.Mirror or Piece.Vale) => GetDeepVolume(voice, tale, isMenu),
+            (LandKind.Harbour, Piece.Harbour or Piece.Storm) => GetHarbourVolume(voice, tale, isMenu),
             _ => 0
+        };
+    }
+
+    private static float GetHarbourVolume(Voice voice, Tale tale, bool isMenu)
+    {
+        if (isMenu)
+        {
+            return voice switch { Voice.Rain => 0.12f, Voice.Squeeze => 0.2f, _ => 0 };
+        }
+
+        // stops the rain with the words that say so
+        var isDry = tale.Chapter == Chapter.TheSail || (tale.Talk?.End == TalkEnd.FinishRain && tale.LineIndex >= Story.RainStops);
+        var rain = isDry ? 0 : 0.14f;
+        var isTalk = tale.Talk is not null;
+        if (tale.Boss is { IsAngry: true })
+        {
+            return voice switch
+            {
+                Voice.Rain => rain,
+                Voice.StormBass => isTalk ? 0.08f : 0.28f,
+                Voice.StormReed => isTalk ? 0 : 0.24f,
+                Voice.StormPipe => isTalk || !tale.Has("Truth") ? 0 : 0.16f,
+                Voice.StormDrums => isTalk ? 0 : 0.34f,
+                _ => 0
+            };
+        }
+
+        if (Song.IsBoss(voice))
+        {
+            return 0;
+        }
+
+        var isFight = tale.IsFighting && !isTalk;
+        return voice switch
+        {
+            Voice.Rain => rain,
+            Voice.Squeeze => isFight ? 0.1f : 0.17f,
+            Voice.Fiddle => tale.Voices >= 1 && !isFight ? 0.17f : 0,
+            Voice.Whistle => tale.Voices >= 2 && !isFight ? 0.13f : 0,
+            // hums a little while a lost voice follows the hero
+            Voice.Hands => isFight ? 0 : tale.Voices >= 3 ? 0.2f : tale.Carried is not null ? 0.08f : 0,
+            _ => isFight ? 0.32f : 0
         };
     }
 
@@ -256,7 +299,7 @@ public sealed class ValeSounds : IDisposable
         {
             var target = GetVolume(voice, tale, isMenu);
             // brings a voice in slowly, like somebody who starts to sing
-            var isFast = isBossFight || _isTune || voice is Voice.Drums or Voice.SnowDrums or Voice.DeepDrums;
+            var isFast = isBossFight || _isTune || voice is Voice.Drums or Voice.SnowDrums or Voice.DeepDrums or Voice.QuayDrums;
             instance.Volume = MathHelper.Lerp(instance.Volume, target, 1 - MathF.Exp((isFast ? -2.5f : -0.8f) * elapsed));
         }
 
@@ -287,6 +330,11 @@ public sealed class ValeSounds : IDisposable
             TaleEventKind.Note => ($"note{item.Amount}", 0.6f, 0),
             TaleEventKind.WrongNote => ("low", 0.3f, 0.2f),
             TaleEventKind.BellRung => ("rest", 0.6f, 0),
+            TaleEventKind.VoiceTaken => ("echo", 0.5f, 0),
+            TaleEventKind.VoiceHome => ("rest", 0.6f, 0),
+            TaleEventKind.Tide => ("jump", 0.5f, -0.9f),
+            TaleEventKind.Hooked => ("land", 0.5f, -0.2f),
+            TaleEventKind.Wave => ("low", 0.4f, -0.4f),
             TaleEventKind.Split => ("low", 0.6f, 0.3f),
             TaleEventKind.Chime => ("chime", 0.4f, 0.4f),
             TaleEventKind.LampsOut => ("low", 0.6f, -0.2f),

@@ -56,6 +56,7 @@ public sealed class ValeHud : IDisposable
             StoneKind.Frost => new Color(122, 180, 214),
             StoneKind.Gale => new Color(186, 190, 226),
             StoneKind.Chime => new Color(196, 140, 214),
+            StoneKind.Tide => new Color(74, 134, 196),
             _ => new Color(150, 200, 140)
         };
     }
@@ -216,14 +217,14 @@ public sealed class ValeHud : IDisposable
     /// </summary>
     public void DrawCommands(Tale tale, int choice, string confirm, int screenHeight)
     {
-        var top = screenHeight - 484f;
-        Panel(24, top, 404, 320);
+        var top = screenHeight - 518f;
+        Panel(24, top, 404, 354);
         foreach (var command in Enum.GetValues<Command>())
         {
             var index = (int)command;
             var y = top + 14 + (index * 34);
             var obstacle = tale.GetObstacle(command);
-            var stone = command <= Command.Chime ? tale.FindStone((StoneKind)command) : null;
+            var stone = command <= Command.Tide ? tale.FindStone((StoneKind)command) : null;
             if (index == choice)
             {
                 _hud.Rectangle(30, y - 6, 392, 30, new Color(92, 112, 170));
@@ -248,9 +249,9 @@ public sealed class ValeHud : IDisposable
             Command.Shield => "Stops the next blows",
             var command => new Stone((StoneKind)command).Spell
         };
-        _hud.Text(help, 36, top + 290, Gold);
-        _hud.Rectangle(24, top + 330, Hud.Measure(confirm, 2) + 20, 24, new Color(12, 14, 28) * 0.7f);
-        _hud.Text(confirm, 34, top + 335, s_paper);
+        _hud.Text(help, 36, top + 324, Gold);
+        _hud.Rectangle(24, top + 364, Hud.Measure(confirm, 2) + 20, 24, new Color(12, 14, 28) * 0.7f);
+        _hud.Text(confirm, 34, top + 369, s_paper);
     }
 
     public void DrawTalk(Line line, float letters, string next, int screenWidth, int screenHeight)
@@ -333,7 +334,14 @@ public sealed class ValeHud : IDisposable
     public void DrawBoss(Fighter boss, int screenWidth)
     {
         var left = (screenWidth - 560) / 2f;
-        _hud.CenteredText(boss.Kind switch { FighterKind.Lampwarden => Story.Warden, FighterKind.Listener => Story.Listener, _ => Story.Aldous }, screenWidth / 2f, 72, s_paper);
+        var name = boss.Kind switch
+        {
+            FighterKind.Lampwarden => Story.Warden,
+            FighterKind.Listener => Story.Listener,
+            FighterKind.Captain => Story.Captain,
+            _ => Story.Aldous
+        };
+        _hud.CenteredText(name, screenWidth / 2f, 72, s_paper);
         _hud.Bar(left, 94, 560, 10, boss.Health / (float)boss.MaxHealth, new Color(136, 100, 160));
     }
 

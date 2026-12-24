@@ -124,7 +124,7 @@ public static partial class Story
                 (Rowan, "Aldous knew what he was missing."),
                 (Neve, "And Wend put out the lights, not to lose anybody again. Do you notice something about the people we fight?"),
                 (Rowan, "They all wait for somebody to come."))),
-            _ => null
+            _ => GetRainRest(shrine, chapter)
         };
     }
 
@@ -132,9 +132,7 @@ public static partial class Story
     {
         return name switch
         {
-            Landmarks.Tolla when chapter == Chapter.TheChorus => Tell(TalkEnd.Nothing,
-                (Tolla, "We say good morning to it now. It says good morning back, in forty voices."),
-                (Tolla, "Not all the voices found their way, though. Some of them followed the river down there. It comes out in a harbour, where it always rains.")),
+            Landmarks.Tolla when chapter == Chapter.TheChorus => FollowTheRiver,
             Landmarks.Tolla when has(Tale.KnowsTolla) => Tell(TalkEnd.Nothing,
                 (Tolla, "One bell in the old workings, one by the still water, one in the shaft that whistles."),
                 (Tolla, "Take your time. A bell never gets angry. If you are wrong, it plays again, and it shows you the colors.")),
@@ -175,7 +173,7 @@ public static partial class Story
             "Deep 3" => [new(Rowan, "There it is again. It stopped."), new(Neve, "And you took a breath, to go on. Did you notice?")],
             "Deep 4" => [new(Neve, "Pim would lick the crystals."), new(Rowan, "..."), new(Neve, "You licked one."), new(Rowan, "Salt.")],
             "Deep 5" => [new(Rowan, "Hild gave me soup for the road. I gave it to Wend."), new(Neve, "And?"), new(Rowan, "There was no salt in it.")],
-            _ => []
+            _ => GetRainBanter(key)
         };
     }
 }

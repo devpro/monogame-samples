@@ -27,7 +27,17 @@ public enum Voice
     MirrorBass,
     MirrorLead,
     MirrorAnswer,
-    MirrorDrums
+    MirrorDrums,
+    Rain,
+    Squeeze,
+    Fiddle,
+    Whistle,
+    Hands,
+    QuayDrums,
+    StormBass,
+    StormReed,
+    StormPipe,
+    StormDrums
 }
 
 /// <summary>
@@ -40,7 +50,9 @@ public enum Piece
     Road,
     Warden,
     Deep,
-    Mirror
+    Mirror,
+    Harbour,
+    Storm
 }
 
 /// <summary>
@@ -100,12 +112,12 @@ public static partial class Song
     /// </summary>
     public static bool IsBoss(Voice voice)
     {
-        return GetPiece(voice) is Piece.Choirmaster or Piece.Warden or Piece.Mirror;
+        return GetPiece(voice) is Piece.Choirmaster or Piece.Warden or Piece.Mirror or Piece.Storm;
     }
 
     public static Piece GetPiece(Voice voice)
     {
-        return voice >= Voice.MirrorBass ? Piece.Mirror : voice >= Voice.Drip ? Piece.Deep
+        return voice >= Voice.StormBass ? Piece.Storm : voice >= Voice.Rain ? Piece.Harbour : voice >= Voice.MirrorBass ? Piece.Mirror : voice >= Voice.Drip ? Piece.Deep
             : voice >= Voice.Toll ? Piece.Warden : voice >= Voice.Bells ? Piece.Road : voice >= Voice.Organ ? Piece.Choirmaster : Piece.Vale;
     }
 
@@ -115,6 +127,8 @@ public static partial class Song
         {
             Piece.Vale or Piece.Deep => Beats * BeatTime,
             Piece.Mirror => Beats * MirrorBeatTime,
+            Piece.Harbour => HarbourBars * 3 * HarbourBeatTime,
+            Piece.Storm => StormBars * 6 * StormBeatTime,
             Piece.Choirmaster => BossBars * 4 * BossBeatTime,
             Piece.Road => RoadBars * 4 * RoadBeatTime,
             _ => WardenBars * 6 * WardenBeatTime
@@ -201,6 +215,36 @@ public static partial class Song
                 break;
             case Voice.MirrorDrums:
                 PlayMirrorDrums(sound);
+                break;
+            case Voice.Rain:
+                PlayRain(sound);
+                break;
+            case Voice.Squeeze:
+                PlaySqueeze(sound);
+                break;
+            case Voice.Fiddle:
+                PlayTune(sound, s_harbourMelody, HarbourBeatTime, CreateTable(1, 0.5f, 0.3f, 0.16f, 0.06f), 0.09f, 0.25f, -12);
+                break;
+            case Voice.Whistle:
+                PlayTune(sound, s_harbourMelody, HarbourBeatTime, CreateTable(1, 0.12f, 0.04f), 0.06f, 0.2f, 0);
+                break;
+            case Voice.Hands:
+                PlayTune(sound, s_harbourMelody, HarbourBeatTime, CreateTable(1, 0.6f, 0.34f, 0.1f, 0.05f), 0.24f, 0.5f, -12);
+                break;
+            case Voice.QuayDrums:
+                PlayQuayDrums(sound);
+                break;
+            case Voice.StormBass:
+                PlayStormBass(sound);
+                break;
+            case Voice.StormReed:
+                PlayTune(sound, s_stormMelody, StormBeatTime, CreateTable(1, 0.5f, 0.42f, 0.2f, 0.1f), 0.03f, 0.08f, -12);
+                break;
+            case Voice.StormPipe:
+                PlayTune(sound, s_stormMelody, StormBeatTime, CreateTable(1, 0.14f, 0.05f), 0.03f, 0.08f, 0);
+                break;
+            case Voice.StormDrums:
+                PlayStormDrums(sound);
                 break;
             default:
                 PlayMelody(sound, voice);

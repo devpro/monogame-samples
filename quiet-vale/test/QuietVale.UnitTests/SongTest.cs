@@ -59,6 +59,19 @@ public class SongTest
     }
 
     [Fact]
+    public void EachVoice_AddsToTheMusicOfTheHarbour()
+    {
+        var volumes = Enumerable.Range(0, 4).Select(count =>
+        {
+            var flags = Harbour.Voices.Take(count).SelectMany(voice => new[] { voice.Name, Tale.GetHome(voice) });
+            var tale = new Tale(new Random(1), new TaleData { Chapter = Chapter.TheRain, Flags = [.. flags], Stones = new() { [StoneKind.Ember] = 0 } });
+            return Enum.GetValues<Voice>().Sum(voice => ValeSounds.GetVolume(voice, tale, false));
+        }).ToList();
+
+        volumes.Should().BeInAscendingOrder().And.OnlyHaveUniqueItems();
+    }
+
+    [Fact]
     public void Dark_TakesTheMelodyOfTheWardenAway()
     {
         var tale = new Tale(new Random(1), new TaleData { Chapter = Chapter.TheWarden, Flags = ["Met", "Truth"], Stones = new() { [StoneKind.Ember] = 0 } });

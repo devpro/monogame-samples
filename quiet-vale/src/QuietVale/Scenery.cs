@@ -33,6 +33,7 @@ public sealed class Scenery : IDisposable
     private readonly List<Texture2D> _paints = [];
     private readonly bool _isSnowy;
     private Texture2D? _snow;
+    private Texture2D? _white;
     private readonly List<(Prop Prop, Matrix World, Vector3 Center, float Radius)> _props = [];
     private readonly Dictionary<Prop, float> _strengths = [];
     private readonly List<(Prop Prop, Matrix World, float Strength)> _faded = [];
@@ -253,6 +254,12 @@ public sealed class Scenery : IDisposable
                 break;
             }
 
+            if (land.IsRainy && place.Y < 72)
+            {
+                // keeps the stones of the quays bare
+                continue;
+            }
+
             if (land.IsSnowy && (land.IsIce(place) || random.Next(5) != 0))
             {
                 // lets only a few dry blades through the snow
@@ -405,9 +412,21 @@ public sealed class Scenery : IDisposable
             return _pieces[name] = CreateCrystal(light);
         }
 
-        var model = _getModel(name);
         var parts = new List<(Texture2D, Vector3, VertexBuffer)>();
         var (reach, height) = (0f, 0f);
+        if (Craft.IsCraft(name))
+        {
+            foreach (var (color, vertices) in Craft.Build(name))
+            {
+                height = MathF.Max(height, vertices.Max(vertex => vertex.Position.Y));
+                reach = MathF.Max(reach, vertices.Max(vertex => new Vector2(vertex.Position.X, vertex.Position.Z).Length()));
+                AddPart(GetWhite(), color, vertices);
+            }
+
+            return _pieces[name] = new Piece([.. parts.Select(part => (part.Item1, part.Item2, part.Item3))], MathF.Max(reach, height / 2), height);
+        }
+
+        var model = _getModel(name);
         foreach (var part in model.Parts)
         {
             var place = model.RestMatrices[part.Node];
@@ -465,6 +484,18 @@ public sealed class Scenery : IDisposable
         }
 
         return _snow;
+    }
+
+    private Texture2D GetWhite()
+    {
+        if (_white is null)
+        {
+            _white = new Texture2D(_device, 1, 1);
+            _white.SetData([Color.White]);
+            _paints.Add(_white);
+        }
+
+        return _white;
     }
 
     private sealed record Piece(IReadOnlyList<(Texture2D Texture, Vector3 Color, VertexBuffer Vertices)> Parts, float Reach, float Height, Vector3 Light = default);

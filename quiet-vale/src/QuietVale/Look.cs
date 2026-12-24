@@ -26,6 +26,12 @@ public readonly record struct Look(Vector3 Horizon, Vector3 Zenith, float FogSta
     public static Look DeepWater { get; } = Create(new(26, 48, 62), new(10, 18, 32), 18, 92, 0.64f, new(0.24f, 0.33f, 0.36f), new(0.84f, 0.98f, 1));
     public static Look DeepViolet { get; } = Create(new(44, 36, 66), new(16, 13, 32), 14, 76, 0.64f, new(0.32f, 0.27f, 0.4f), new(0.94f, 0.88f, 1));
     public static Look DeepHeart { get; } = Create(new(28, 34, 62), new(10, 11, 28), 18, 90, 0.62f, new(0.28f, 0.3f, 0.42f), new(0.86f, 0.9f, 1));
+    // stays light enough to read the ground, because a grey world tires the eyes when it is dark
+    public static Look Rain { get; } = Create(new(116, 126, 140), new(82, 92, 110), 14, 92, 0.6f, new(0.28f, 0.29f, 0.32f), new(0.78f, 0.82f, 0.9f));
+    public static Look RainThin { get; } = Create(new(142, 148, 154), new(98, 110, 128), 24, 150, 0.63f, new(0.36f, 0.35f, 0.34f), new(0.86f, 0.87f, 0.92f));
+    public static Look RainSea { get; } = Create(new(94, 108, 126), new(62, 74, 98), 20, 115, 0.58f, new(0.28f, 0.29f, 0.34f), new(0.72f, 0.78f, 0.88f));
+    public static Look HarbourDawn { get; } = Create(new(222, 186, 150), new(112, 142, 172), 50, 240, 0.68f, new(0.54f, 0.46f, 0.36f), new(1, 0.94f, 0.86f));
+
     public static Look DeepSong { get; } = Create(new(82, 74, 92), new(30, 28, 52), 30, 140, 0.8f, new(0.46f, 0.4f, 0.38f), new(1.1f, 1.06f, 1.04f));
 
     public static Look Lerp(Look from, Look to, float amount)

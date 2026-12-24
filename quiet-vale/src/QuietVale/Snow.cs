@@ -90,7 +90,10 @@ public sealed class Snow
         }
     }
 
-    private static float Wrap(float value, float size)
+    /// <summary>
+    /// Brings a place back into a room around zero.
+    /// </summary>
+    public static float Wrap(float value, float size)
     {
         return ((((value + (size / 2)) % size) + size) % size) - (size / 2);
     }

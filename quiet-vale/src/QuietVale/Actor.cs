@@ -19,6 +19,9 @@ public sealed class Actor
     // gives the second blade to the one who strikes twice, in the place of the shield
     private static readonly HashSet<string> s_hiddenOfTwins = [.. s_hidden.Where(name => name != "1H_Sword_Offhand"), "Round_Shield"];
 
+    // gives the great axe of the model to the Captain
+    private static readonly HashSet<string> s_hiddenOfCaptain = [.. s_hidden.Where(name => name != "2H_Axe"), "1H_Axe"];
+
     private readonly Animator _animator;
     private readonly GltfModel? _weapon;
     private readonly GltfModel? _shield;
@@ -101,7 +104,12 @@ public sealed class Actor
         var world = Matrix.CreateScale(_scale) * Matrix.CreateRotationY(Yaw) * Matrix.CreateTranslation(Position);
         renderer.Alpha = Presence * strength;
         renderer.Replacement = _paint;
-        renderer.Draw(_animator.Model, _animator.Matrices, world, Fighter?.Kind is FighterKind.Listener or FighterKind.Reflection ? s_hiddenOfTwins : s_hidden);
+        renderer.Draw(_animator.Model, _animator.Matrices, world, Fighter?.Kind switch
+        {
+            FighterKind.Listener or FighterKind.Reflection => s_hiddenOfTwins,
+            FighterKind.Captain => s_hiddenOfCaptain,
+            _ => s_hidden
+        });
         renderer.Replacement = null;
         if (_weapon is not null)
         {
@@ -136,6 +144,11 @@ public sealed class Actor
         else if (fighter.State == FighterState.Block || (fighter.IsGuarded && !fighter.IsMoving))
         {
             _animator.Play("Blocking", true);
+        }
+        else if (fighter.IsWhirling)
+        {
+            // turns slowly enough to follow with the eyes
+            _animator.Play("2H_Melee_Attack_Spinning", true, 0.8f);
         }
         else if (fighter.State == FighterState.Dash && fighter.IsFoe)
         {
@@ -192,13 +205,17 @@ public sealed class Actor
                     FoeMove.Swing => ("2H_Melee_Attack_Slice", 0.45f),
                     FoeMove.Smash => ("2H_Melee_Attack_Chop", 0.5f),
                     FoeMove.Charge => ("Dodge_Backward", 0.9f),
+                    FoeMove.Whirl => ("2H_Melee_Attack_Slice", 0.9f),
+                    FoeMove.Harpoon => ("Throw", 0.5f),
+                    FoeMove.Wave => ("2H_Melee_Attack_Chop", 0.5f),
+                    FoeMove.Bolt when fighter.Kind == FighterKind.Harpooner => ("2H_Ranged_Shoot", 0.7f),
                     FoeMove.Bolt or FoeMove.Fan => ("Spellcast_Shoot", 0.45f),
                     FoeMove.Sweep => ("2H_Melee_Attack_Spin", 0.45f),
                     FoeMove.Call => ("Spellcast_Raise", 0.7f),
                     FoeMove.Step => ("Spellcast_Raise", 0.9f),
                     _ when fighter.LiesDown => ("Unarmed_Melee_Attack_Punch_A", 0.5f),
                     _ when fighter.Kind == FighterKind.Rogue => ("1H_Melee_Attack_Slice_Diagonal", 0.4f),
-                    _ when fighter.Kind is FighterKind.Listener or FighterKind.Reflection => ("Dualwield_Melee_Attack_Slice", 0.45f),
+                    _ when fighter.Kind is FighterKind.Listener or FighterKind.Reflection or FighterKind.Boarder => ("Dualwield_Melee_Attack_Slice", 0.45f),
                     _ => ("1H_Melee_Attack_Chop", 0.45f)
                 };
                 // makes the blow of the picture land when the rules say so

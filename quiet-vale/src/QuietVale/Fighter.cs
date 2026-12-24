@@ -19,7 +19,11 @@ public enum FighterKind
     Shade,
     Hummer,
     Listener,
-    Reflection
+    Reflection,
+    Boarder,
+    Harpooner,
+    Hauler,
+    Captain
 }
 
 public enum FighterState
@@ -50,7 +54,10 @@ public enum FoeMove
     Swing,
     Smash,
     Charge,
-    Mend
+    Mend,
+    Whirl,
+    Harpoon,
+    Wave
 }
 
 /// <summary>
@@ -76,6 +83,10 @@ public sealed record FoeStyle(int Health, int Damage, float Speed, float Reach, 
             FighterKind.Hummer => new FoeStyle(120, 14, 2.7f, 11, 0.95f, 1.9f, 1, 32),
             FighterKind.Listener => new FoeStyle(4600, 28, 4.3f, 3.3f, 0.68f, 0.7f, 1.5f, 0),
             FighterKind.Reflection => new FoeStyle(260, 16, 4.2f, 2.9f, 0.78f, 1.2f, 1.25f, 30),
+            FighterKind.Boarder => new FoeStyle(135, 17, 4.7f, 2, 0.55f, 1, 0.95f, 30),
+            FighterKind.Harpooner => new FoeStyle(115, 20, 2.9f, 13, 1, 2, 1, 32),
+            FighterKind.Hauler => new FoeStyle(250, 27, 2.8f, 2.5f, 0.95f, 1.5f, 1.22f, 46),
+            FighterKind.Captain => new FoeStyle(6600, 32, 3.7f, 3.8f, 0.85f, 1.1f, 1.6f, 0),
             _ => new FoeStyle(100, 0, 6.6f, 0, 0, 0, 1, 0)
         };
     }
@@ -123,6 +134,11 @@ public sealed class Fighter(FighterKind kind, Vector2 position)
     /// </summary>
     public bool HasStruck { get; set; }
 
+    /// <summary>
+    /// Gets if the axe of the Captain turns now.
+    /// </summary>
+    public bool IsWhirling => State == FighterState.Dash && Attack == FoeMove.Whirl;
+
     public float SlowTime { get; set; }
 
     public float BurnTime { get; set; }
@@ -136,14 +152,14 @@ public sealed class Fighter(FighterKind kind, Vector2 position)
 
     public bool IsFoe => Kind is not (FighterKind.Hero or FighterKind.Neve);
 
-    public bool IsBoss => Kind is FighterKind.Choirmaster or FighterKind.Lampwarden or FighterKind.Listener;
+    public bool IsBoss => Kind is FighterKind.Choirmaster or FighterKind.Lampwarden or FighterKind.Listener or FighterKind.Captain;
 
     /// <summary>
     /// Gets if an enemy sleeps on the ground, and not on its feet.
     /// </summary>
     public bool LiesDown => Kind is FighterKind.Minion or FighterKind.Drifter;
 
-    public bool IsMage => Kind is FighterKind.Mage or FighterKind.Whisperer or FighterKind.Hummer;
+    public bool IsMage => Kind is FighterKind.Mage or FighterKind.Whisperer or FighterKind.Hummer or FighterKind.Harpooner;
 
     /// <summary>
     /// Gets if a shield stops the blows from the front: it goes down for a blow, and when something shakes its bearer.

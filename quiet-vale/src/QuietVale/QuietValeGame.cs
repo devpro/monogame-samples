@@ -29,6 +29,7 @@ public sealed class QuietValeGame : SampleGame
     private readonly Dictionary<FighterKind, Texture2D> _frozen = [];
     private Sparks _sparks = new();
     private Snow _snow = new();
+    private readonly Rain _rain = new();
     private Vector4[] _worms = [];
     private (Prop Prop, Vector3 Place)[] _lights = [];
     private Land _land = null!;
@@ -79,7 +80,7 @@ public sealed class QuietValeGame : SampleGame
         _save = options.IsScripted ? null : SaveFile.CreateDefault();
         _saved = _save?.Load();
         _tale = new Tale(Random, _saved);
-        _look = _tale.Land.GetLook(_tale.Hero.Position, _tale.Chapter, _tale.Lamps + _tale.Bells);
+        _look = _tale.Land.GetLook(_tale.Hero.Position, _tale.Chapter, _tale.Progress);
     }
 
     private enum Screen
@@ -118,6 +119,17 @@ public sealed class QuietValeGame : SampleGame
         _look = GetLook();
         _scenery.IsDim = prop => _land.Kind == LandKind.Road && IsPost(prop) && !IsPostLit(prop);
         _people.Clear();
+        if (_land.Kind == LandKind.Harbour)
+        {
+            _lights = [.. _land.Props.Where(IsPost).Select(prop => (prop, ToWorld(prop.Position)))];
+            AddPerson(Landmarks.Morwen, "Rogue", 1.02f, new Vector3(1.12f, 0.92f, 0.78f), 0.35f);
+            AddPerson(Landmarks.Gorse, "Barbarian", 1.02f, new Vector3(0.96f, 0.98f, 1.06f), 0.25f);
+            AddPerson(Landmarks.Ysolt, "Rogue_Hooded", 1, new Vector3(1.3f, 1.26f, 1.2f), 0.15f);
+            AddPerson(Landmarks.Perrin, "Rogue_Hooded", 0.7f, new Vector3(1.3f, 1.1f, 0.6f), 0.4f);
+            AddPerson(Landmarks.Marrec, "Barbarian", 1.12f, new Vector3(0.94f, 0.98f, 1.08f), 0.6f);
+            return;
+        }
+
         if (_land.Kind == LandKind.Deep)
         {
             _worms = CreateWorms(_land);
@@ -205,7 +217,7 @@ public sealed class QuietValeGame : SampleGame
             return Look.SnowDawn;
         }
 
-        return _tale.Land.GetLook(_screen == Screen.Title ? _tale.Land.Square : _tale.Hero.Position, _tale.Chapter, _tale.Lamps + _tale.Bells);
+        return _tale.Land.GetLook(_screen == Screen.Title ? _tale.Land.Square : _tale.Hero.Position, _tale.Chapter, _tale.Progress);
     }
 
     protected override void DrawWorld()
@@ -239,6 +251,11 @@ public sealed class QuietValeGame : SampleGame
         {
             _snow.DrawPrints(Shapes);
         }
+        else if (_land.IsRainy)
+        {
+            Rain.DrawSea(Shapes, _camera.Position, camera.Forward, _time, _look);
+            DrawGlass();
+        }
         else
         {
             DrawWater();
@@ -262,6 +279,14 @@ public sealed class QuietValeGame : SampleGame
         if (_land.IsSnowy)
         {
             DrawSnow(view, projection, camera);
+        }
+        else if (_land.IsRainy && _tale.Chapter != Chapter.TheSail && !(_tale.Talk?.End == TalkEnd.FinishRain && _tale.LineIndex >= Story.RainStops))
+        {
+            Shapes.BlendState = BlendState.AlphaBlend;
+            Shapes.Begin(view, projection);
+            _rain.DrawDrops(Shapes, _camera.Position, camera, _time, _tale.Chapter >= Chapter.TheCaptain ? 0.9f : 0.9f - (0.15f * _tale.Voices));
+            Shapes.End();
+            Shapes.BlendState = BlendState.Opaque;
         }
     }
 
@@ -549,7 +574,7 @@ public sealed class QuietValeGame : SampleGame
         _isMenuOpen = _tale.Hero.IsAlive && _isMenuOpen != Input.IsPressed(Keys.Tab, Keys.Q);
         isChoosing = _isMenuOpen;
         // gives the orders at once to the players who know them
-        Keys[] direct = [Keys.D1, Keys.D2, Keys.D3, Keys.D4, Keys.D5, Keys.D6, Keys.D7, Keys.D8];
+        Keys[] direct = [Keys.D1, Keys.D2, Keys.D3, Keys.D4, Keys.D5, Keys.D6, Keys.D7, Keys.D8, Keys.D9];
         var number = Array.FindIndex(direct, key => Input.IsPressed(key));
         if (number >= 0)
         {
@@ -659,7 +684,7 @@ public sealed class QuietValeGame : SampleGame
                 Tell("The stone brings Rowan back");
                 break;
             case TaleEventKind.GateOpened:
-                Tell("The pass is open");
+                Tell(_land.Kind switch { LandKind.Harbour => "The sea gate is open", LandKind.Deep => "The lower door is open", _ => "The pass is open" });
                 Save();
                 break;
             case TaleEventKind.AreaFound:
@@ -698,13 +723,29 @@ public sealed class QuietValeGame : SampleGame
             case TaleEventKind.Chime:
                 _sparks.Ring(place + new Vector3(0, 1, 0), 6, ValeHud.GetColor(StoneKind.Chime), 0.7f);
                 break;
+            case TaleEventKind.Tide:
+                GetActor(_tale.Hero).Act("Spellcast_Raise", 0.5f);
+                _sparks.Ring(place + new Vector3(0, 0.6f, 0), 13, ValeHud.GetColor(StoneKind.Tide), 0.6f);
+                break;
+            case TaleEventKind.VoiceTaken:
+                _sparks.Burst(chest, 24, 1.4f, new Color(Harbour.Voices[item.Amount].Color), 0.2f, 1.6f, -1);
+                Save();
+                break;
+            case TaleEventKind.VoiceHome:
+                _sparks.Burst(place + new Vector3(0, 2.2f, 0), 40, 1.8f, new Color(Harbour.Voices[item.Amount].Color), 0.22f, 1.9f, -1);
+                Tell(item.Text);
+                Save();
+                break;
+            case TaleEventKind.Wave:
+                _sparks.Burst(place + new Vector3(0, 0.6f, 0), 26, 4, ValeHud.GetColor(StoneKind.Tide), 0.24f, 0.9f, 3);
+                break;
             case TaleEventKind.Split:
                 _sparks.Ring(place + new Vector3(0, 1.2f, 0), 8, new Color(130, 200, 220), 0.8f);
                 break;
             case TaleEventKind.Traveled:
                 _fade = 1.8f;
                 ShowTale();
-                Tell(_land.Kind == LandKind.Deep ? "The Old Galleries" : "The White Road");
+                Tell(_land.Kind switch { LandKind.Harbour => "Saltwick", LandKind.Deep => "The Old Galleries", _ => "The White Road" });
                 Save();
                 break;
             case TaleEventKind.Refused when item.Text.Length > 0:
@@ -798,11 +839,20 @@ public sealed class QuietValeGame : SampleGame
                 FighterKind.Shade => ("skeletons/Skeleton_Rogue", "skeletons/Skeleton_Blade"),
                 FighterKind.Listener or FighterKind.Reflection => ("heroes/Knight", null),
                 FighterKind.Lampwarden => ("heroes/Rogue_Hooded", "skeletons/Skeleton_Staff"),
+                FighterKind.Boarder => ("skeletons/Skeleton_Rogue", "skeletons/Skeleton_Blade"),
+                FighterKind.Harpooner => ("skeletons/Skeleton_Minion", "skeletons/Skeleton_Crossbow"),
+                FighterKind.Hauler => ("skeletons/Skeleton_Warrior", "skeletons/Skeleton_Axe"),
+                FighterKind.Captain => ("heroes/Barbarian", null),
                 _ => ("skeletons/Skeleton_Mage", (string?)"skeletons/Skeleton_Staff")
             };
-            var shield = fighter.Kind == FighterKind.Bearer ? GetModel("skeletons/Skeleton_Shield_Large_A") : null;
+            var shield = fighter.Kind switch
+            {
+                FighterKind.Bearer => GetModel("skeletons/Skeleton_Shield_Large_A"),
+                FighterKind.Boarder => GetModel("skeletons/Skeleton_Blade"),
+                _ => null
+            };
             actor = new Actor(GetModel(name), fighter, fighter.Style.Size, weapon is null ? null : GetModel(weapon), GetFrost(fighter, name),
-                fighter.Kind == FighterKind.Lampwarden ? "2H_Melee_Idle" : "Idle", shield,
+                fighter.Kind is FighterKind.Lampwarden or FighterKind.Captain ? "2H_Melee_Idle" : "Idle", shield,
                 fighter.Kind == FighterKind.Lampwarden ? GetModel("halloween/lantern_standing") : null);
             actor.Update(_tale.Land, 0, 1);
             _actors[fighter] = actor;
@@ -831,6 +881,10 @@ public sealed class QuietValeGame : SampleGame
                 FighterKind.Hummer => (new Vector3(0.72f, 1.2f, 1.16f), 0.2f),
                 FighterKind.Listener => (new Vector3(0.8f, 1.3f, 1.5f), 0.12f),
                 FighterKind.Reflection => (new Vector3(1.12f, 1, 1.5f), 0.12f),
+                FighterKind.Boarder => (new Vector3(0.82f, 1.06f, 1.12f), 0.35f),
+                FighterKind.Harpooner => (new Vector3(1.1f, 1.04f, 0.82f), 0.3f),
+                FighterKind.Hauler => (new Vector3(0.8f, 0.98f, 0.84f), 0.35f),
+                FighterKind.Captain => (new Vector3(0.84f, 0.95f, 1.1f), 0.5f),
                 _ => (new Vector3(0.78f, 0.98f, 1.22f), 0.3f)
             };
             var source = _renderer.GetTexture(GetModel(model).Parts.First(part => part.Image is not null).Image);
@@ -919,6 +973,18 @@ public sealed class QuietValeGame : SampleGame
         }
     }
 
+    /// <summary>
+    /// Colors the glass of the three lanterns that wait, because a glow alone looks like the one of the other lanterns.
+    /// </summary>
+    private void DrawGlass()
+    {
+        foreach (var voice in Harbour.Voices)
+        {
+            var place = ToWorld(Harbour.GetLantern(voice)) + (PostLantern * 1.15f) - new Vector3(0, 0.3f, 0);
+            Shapes.Box(place, new Vector3(0.5f, 0.56f, 0.5f), new Color(voice.Color * (_tale.Has(Tale.GetHome(voice)) ? 1 : 0.8f)));
+        }
+    }
+
     private void DrawWater()
     {
         // breathes slowly, like calm water
@@ -940,12 +1006,19 @@ public sealed class QuietValeGame : SampleGame
                 LandmarkKind.Shrine => "halloween/shrine",
                 LandmarkKind.Chest => "dungeon/chest_gold",
                 LandmarkKind.Stone => "halloween/plaque_candles",
+                LandmarkKind.Wheel => "craft/wheel",
                 LandmarkKind.Lamp or LandmarkKind.Brazier => "halloween/lantern_standing",
                 _ => null
             };
             if (model is not null)
             {
-                var scale = mark.Kind == LandmarkKind.Chest ? 0.8f : mark.Kind == LandmarkKind.Shrine ? 1.25f : mark.IsLamp ? mark.LampSize : 1;
+                var scale = mark.Kind switch
+                {
+                    LandmarkKind.Chest => 0.8f,
+                    LandmarkKind.Shrine => 1.25f,
+                    LandmarkKind.Wheel => 1.6f,
+                    _ => mark.IsLamp ? mark.LampSize : 1
+                };
                 _scenery.DrawModel(model, Matrix.CreateScale(scale) * Matrix.CreateTranslation(mark.IsLamp ? GetLampTop(mark) : place), mark.IsLamp && !IsLit(mark));
             }
         }
@@ -1112,6 +1185,10 @@ public sealed class QuietValeGame : SampleGame
             {
                 Glow(place + new Vector3(0, 0.8f, 0), 1.3f, new Color(226, 200, 160) * (0.4f + (0.05f * wave)));
             }
+            else if (_tale.IsThere(mark) && mark.Kind == LandmarkKind.Wheel)
+            {
+                Glow(place + new Vector3(0, 1.8f, 0), 2, ValeHud.Gold * (0.3f + (0.05f * wave)));
+            }
             else if (_tale.IsThere(mark) && mark.Kind == LandmarkKind.Chest)
             {
                 Glow(place + new Vector3(0, 0.9f, 0), 0.9f, new Color(200, 160, 90) * (0.24f + (0.05f * wave)));
@@ -1126,9 +1203,28 @@ public sealed class QuietValeGame : SampleGame
         {
             DrawDeep();
         }
+        else if (_land.Kind == LandKind.Harbour)
+        {
+            DrawHarbour();
+        }
 
         foreach (var bolt in _tale.Bolts)
         {
+            if (bolt.Kind == BoltKind.Harpoon)
+            {
+                DrawHarpoon(bolt);
+                continue;
+            }
+
+            if (bolt.Kind == BoltKind.Wave)
+            {
+                var foam = ToWorld(bolt.Position);
+                var fade = MathF.Min(1, bolt.Life * 2);
+                Glow(foam + new Vector3(0, 0.5f, 0), 1.25f, new Color(70, 130, 180) * (0.75f * fade));
+                Glow(foam + new Vector3(0, 1.15f, 0), 0.7f, new Color(150, 190, 214) * (0.6f * fade));
+                continue;
+            }
+
             var color = bolt.Kind switch
             {
                 BoltKind.Ember => ValeHud.GetColor(StoneKind.Ember),
@@ -1210,6 +1306,83 @@ public sealed class QuietValeGame : SampleGame
                 {
                     Glow(place, 0.42f * worm.W, new Color(140, 214, 226) * (0.8f * fade));
                 }
+            }
+        }
+
+        void DrawHarbour()
+        {
+            if (_tale.Puller is { } puller)
+            {
+                DrawRope(puller, ToWorld(_tale.Hero.Position) + new Vector3(0, 1.4f, 0));
+            }
+
+            DrawFireLight();
+            var waiting = Harbour.Voices.Select(voice => (Voice: voice, Place: Harbour.GetLantern(voice))).ToList();
+            foreach (var (prop, place) in _lights.Where(light => Vector3.Distance(light.Place, _camera.Position) < 80))
+            {
+                var lantern = place + Vector3.Transform(PostLantern * prop.Scale, Matrix.CreateRotationY(prop.Turn));
+                if (waiting.FirstOrDefault(entry => entry.Place == prop.Position).Voice is not { } voice)
+                {
+                    DrawLamp(lantern, 0.7f, true);
+                    continue;
+                }
+
+                var strength = _tale.Has(Tale.GetHome(voice)) ? 1 : 0.55f;
+                var tint = new Color(voice.Color);
+                Glow(lantern, 0.34f, Color.Lerp(tint, Color.White, 0.3f) * strength);
+                Glow(lantern, 2.6f, tint * (0.7f * strength));
+            }
+
+            foreach (var voice in Harbour.Voices.Where(voice => !_tale.Has(voice.Name)))
+            {
+                DrawVoice(voice, ToWorld(Landmarks.Get(voice.Name).Position) + new Vector3(0, 1.5f, 0));
+            }
+
+            if (_tale.Carried is { } carried)
+            {
+                // floats over the shoulder of the hero, where it hides nobody
+                var angle = _time * 0.5f;
+                DrawVoice(carried, ToWorld(_tale.Hero.Position) + new Vector3(MathF.Cos(angle) * 0.9f, 2.5f, MathF.Sin(angle) * 0.9f));
+            }
+
+            var top = ToWorld(Harbour.Lighthouse) + new Vector3(0, 9.6f, 0);
+            Glow(top, 1.2f, new Color(255, 226, 170) * 0.7f);
+            Glow(top, 6, s_flame * 0.28f);
+        }
+
+        void DrawVoice(LostVoice voice, Vector3 place)
+        {
+            var tint = new Color(voice.Color);
+            place.Y += 0.12f * MathF.Sin(_time * 1.1f);
+            Glow(place, 0.32f, Color.Lerp(tint, Color.White, 0.45f));
+            Glow(place, 1.5f, tint * 0.6f);
+            for (var i = 0; i < 4; i++)
+            {
+                var angle = (_time * 0.8f) + (i * MathHelper.PiOver2);
+                Glow(place + new Vector3(MathF.Cos(angle) * 0.6f, 0.25f * MathF.Sin(angle * 1.6f), MathF.Sin(angle) * 0.6f), 0.18f, tint * 0.8f);
+            }
+        }
+
+        void DrawHarpoon(Bolt bolt)
+        {
+            var place = ToWorld(bolt.Position) + new Vector3(0, 1.4f, 0);
+            var way = Vector3.Normalize(new Vector3(bolt.Velocity.X, 0, bolt.Velocity.Y));
+            var side = new Vector3(0, 0.07f, 0);
+            Shapes.Quad(place - side, place + side, place - (way * 1.6f) + side, place - (way * 1.6f) - side, new Color(224, 214, 190));
+            Glow(place, 0.5f, new Color(220, 200, 160) * 0.7f);
+            if (_tale.Boss is { } boss)
+            {
+                DrawRope(boss, place);
+            }
+        }
+
+        // shows the rope, which tells what the harpoon does
+        void DrawRope(Fighter boss, Vector3 place)
+        {
+            var hand = ToWorld(boss.Position) + new Vector3(0, 2.4f, 0);
+            foreach (var side in new[] { new Vector3(0, 0.05f, 0), camera.Right * 0.05f })
+            {
+                Shapes.Quad(place - side, place + side, hand + side, hand - side, new Color(170, 146, 110));
             }
         }
 
@@ -1359,6 +1532,8 @@ public sealed class QuietValeGame : SampleGame
                 LandmarkKind.Lamp or LandmarkKind.Brazier => "Light the lamp",
                 LandmarkKind.Bell => "Listen to the bell",
                 LandmarkKind.Crystal => "Play this note",
+                LandmarkKind.Voice => "Take the voice along",
+                LandmarkKind.Wheel => "Turn the wheel",
                 LandmarkKind.Gate when _land.Kind == LandKind.Deep => "Touch the door",
                 _ => "Touch the gate"
             };
@@ -1404,7 +1579,7 @@ public sealed class QuietValeGame : SampleGame
         Hud.Rectangle(0, 0, ScreenWidth + 1, ScreenHeight + 1, s_shade * 0.6f);
         _vale.Panel(60, 60, 560, 254);
         DrawItems(GetPauseItems(), 90, 92);
-        _vale.Panel(60, 340, 560, 330);
+        _vale.Panel(60, 340, 560, 342);
         Hud.Text(_tale.GetGoal().Text, 84, 360, ValeHud.Gold);
         var y = 394;
         foreach (var stone in _tale.Stones)
@@ -1412,7 +1587,8 @@ public sealed class QuietValeGame : SampleGame
             _vale.DrawStone(stone.Kind, 94, y + 7, 1);
             Hud.Text($"{stone.Kind}, level {stone.Level}", 112, y, s_paper);
             Hud.Text(stone.Kind == _tale.SwordStone ? stone.SwordGift : stone.Spell, 112, y + 18, new Color(160, 170, 200));
-            y += 40;
+            // stays inside the panel when all the stones are found
+            y += _tale.Stones.Count > 5 ? 37 : 40;
         }
 
         y += 6;
@@ -1427,6 +1603,14 @@ public sealed class QuietValeGame : SampleGame
 
     private IEnumerable<string> GetSideGoals()
     {
+        if (_land.Kind == LandKind.Harbour)
+        {
+            yield return _tale.Has(Tale.ToyBoat) ? "Perrin: the boat sails again"
+                : _tale.Has(Landmarks.MarketChest) ? "Perrin: bring the toy boat, after the voice" : "Perrin: a toy boat, at the fish market";
+            yield return _tale.FindStone(StoneKind.Tide) is null ? "Something pulls at the sand of the wreck beach" : "The stone of the beach: Tide";
+            yield break;
+        }
+
         if (_land.Kind == LandKind.Deep)
         {
             yield return _tale.Has(Tale.TunedSword) ? "Odo: the sword is tuned"
@@ -1505,6 +1689,7 @@ public sealed class QuietValeGame : SampleGame
         var center = ScreenWidth / 2f;
         var (title, walk) = _land.Kind switch
         {
+            LandKind.Harbour => ("The rain has stopped", "walk in the harbour"),
             LandKind.Deep => ("The mountain sings", "walk in the galleries"),
             LandKind.Road => ("The White Road is open", "walk on the road"),
             _ => ("The Vale sings again", "walk in the valley")
@@ -1513,7 +1698,8 @@ public sealed class QuietValeGame : SampleGame
         var words = new[]
         {
             $"{(int)(_tale.PlayTime / 60)} minutes of walk, level {_tale.Level}, {_tale.Echoes} echoes of 5",
-            _land.Kind == LandKind.Deep ? "Every voice went home. Stay, and listen to the whole song."
+            _land.Kind == LandKind.Harbour ? "The chain is down, and the ship waits for the tide. Stay a while, it is dry."
+                : _land.Kind == LandKind.Deep ? "The mountain gave the voices back. Tolla knows where the others went."
                 : _land.IsSnowy ? "Twelve lamps burn, and there is soup at the inn. Wend has something to tell."
                 : "Listen as long as you like. Then go and see Maud: the first snow falls."
         };

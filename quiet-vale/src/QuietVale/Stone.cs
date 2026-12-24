@@ -6,7 +6,8 @@ public enum StoneKind
     Frost,
     Dawn,
     Gale,
-    Chime
+    Chime,
+    Tide
 }
 
 /// <summary>
@@ -31,7 +32,7 @@ public sealed class Stone(StoneKind kind, int growth = 0)
     {
         StoneKind.Ember => 25,
         StoneKind.Frost => 30,
-        StoneKind.Gale => 25,
+        StoneKind.Gale or StoneKind.Tide => 25,
         _ => 40
     };
 
@@ -41,6 +42,7 @@ public sealed class Stone(StoneKind kind, int growth = 0)
         StoneKind.Frost => "Slows and hurts all around",
         StoneKind.Gale => "Throws everybody back",
         StoneKind.Chime => "Each blow rings twice for a while",
+        StoneKind.Tide => "Pulls everybody near, and stuns",
         _ => "Heals the wounds"
     };
 
@@ -50,6 +52,7 @@ public sealed class Stone(StoneKind kind, int growth = 0)
         StoneKind.Frost => "The sword slows",
         StoneKind.Gale => "The sword reaches further",
         StoneKind.Chime => "The third blow rings twice",
+        StoneKind.Tide => "Each blow gives more breath",
         _ => "The sword heals its bearer"
     };
 
