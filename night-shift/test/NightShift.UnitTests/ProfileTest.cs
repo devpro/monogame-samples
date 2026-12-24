@@ -91,6 +91,7 @@ public sealed class ProfileTest : IDisposable
         var profile = new Profile { Credits = 9000 };
         profile.Buy(CarSpec.Marlow);
         profile.Upgrade(Part.Brakes);
+        profile.Jobs[JobKind.Taxi] = 1200;
         profile.Ghosts["licence-stop"] = [new GhostPoint(1, 2, 3)];
 
         file.Save(profile).Should().BeTrue();

@@ -12,6 +12,11 @@ public sealed record Gate(Vector2 Position, IReadOnlyList<Challenge> Challenges)
     public static readonly Vector2 Garage = new(-168, 60);
 
     /// <summary>
+    /// Gets where the work starts.
+    /// </summary>
+    public static readonly IReadOnlyList<(JobKind Kind, Vector2 Position)> Stands = [(JobKind.Taxi, new Vector2(60, 60)), (JobKind.Delivery, new Vector2(-120, -120))];
+
+    /// <summary>
     /// Gets the gates, where the events that start at the same point share one.
     /// </summary>
     public static readonly IReadOnlyList<Gate> All =

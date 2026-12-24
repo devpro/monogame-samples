@@ -37,6 +37,9 @@ public sealed class NightShiftGame : SampleGame
     private Session? _session;
     private IReadOnlyList<Barrier> _barriers = [];
     private Navigator? _navigator;
+    private Traffic _traffic = null!;
+    private Job? _job;
+    private bool _isBestJob;
     private Screen _screen = Screen.Title;
     private Challenge? _card;
     private CarSpec? _offer;
@@ -93,7 +96,14 @@ public sealed class NightShiftGame : SampleGame
 
     private Car Player => _session?.Player.Car ?? _car;
 
+    private CarSetup OwnSetup => _job?.Kind == JobKind.Taxi ? new CarSetup(CarSpec.Cab, new Tuning()) : _profile.Setup;
+
     private Color Paint => CarView.Paints[(_paintPreview ?? _profile.Car.Paint) % CarView.Paints.Count].Color;
+
+    internal static Color GetColor(JobKind kind)
+    {
+        return kind == JobKind.Taxi ? new Color(236, 204, 96) : new Color(104, 200, 214);
+    }
 
     protected override void LoadContent()
     {
@@ -129,6 +139,11 @@ public sealed class NightShiftGame : SampleGame
         }
         else
         {
+            if (_screen == Screen.Title)
+            {
+                StepTraffic(elapsed);
+            }
+
             StepMenu();
         }
 
@@ -171,6 +186,8 @@ public sealed class NightShiftGame : SampleGame
         }
 
         DrawBarriers();
+        CityView.DrawSignals(Shapes, new Vector2(eye.X, eye.Z), (crossing, road) => _session is null ? _traffic.GetSignal(crossing, road) : Signal.Go);
+        DrawPassenger();
         Shapes.End();
         DrawGates(view, projection);
         DrawGhost(view, projection);
@@ -280,6 +297,13 @@ public sealed class NightShiftGame : SampleGame
         {
             Contact.Move(_car, pedals, elapsed);
             _cars.Update(_car, elapsed);
+            StepTraffic(elapsed);
+            if (_job is not null)
+            {
+                StepJob(_job, elapsed);
+                return;
+            }
+
             var place = FindPlace();
             if (Input.IsPressed(Keys.Escape))
             {
@@ -317,6 +341,55 @@ public sealed class NightShiftGame : SampleGame
         }
     }
 
+    private void StepTraffic(float elapsed)
+    {
+        _traffic.Update(_car, elapsed);
+        foreach (var other in _traffic.Cars)
+        {
+            _cars.Update(other.Car, elapsed);
+        }
+    }
+
+    private void StepJob(Job job, float elapsed)
+    {
+        var stop = job.Next;
+        if (job.Update(_car, _car.LastHit, elapsed) && stop is not null)
+        {
+            Tell(stop.IsPickup ? $"{stop.Passenger!.Name}: hello!"
+                : job.Kind == JobKind.Taxi ? $"{stop.Passenger!.Name} pays {job.LastPay} credits" : $"Parcel {job.Done}: {job.LastPay} credits");
+            _navigator = job.Next is { } next ? new Navigator(next.Position) : null;
+        }
+
+        if (job.IsOver)
+        {
+            OpenJobResult(job);
+        }
+        else if (Input.IsPressed(Keys.Escape, Keys.Enter))
+        {
+            OpenPause();
+        }
+    }
+
+    private void StartJob(JobKind kind)
+    {
+        var stand = Gate.Stands.First(item => item.Kind == kind).Position;
+        var job = new Job(kind, Random, stand);
+        var way = new Navigator(job.Next!.Position);
+        // starts with the nose to the first address
+        var road = way.GetWay(stand).Take(3).ToList();
+        _job = null;
+        PlaceCar(stand, Car.GetHeading(road[^1] - road[0]));
+        (_job, _navigator) = (job, way);
+        Drive();
+    }
+
+    private void LeaveJob()
+    {
+        _job = null;
+        PlaceCar(_car.Position, _car.Heading);
+        Drive();
+    }
+
     private Pedals ReadPedals()
     {
         var throttle = MathF.Max(Input.RightTrigger, Input.IsDown(Keys.Up, Keys.W, Keys.LeftShift) ? 1 : 0);
@@ -333,6 +406,14 @@ public sealed class NightShiftGame : SampleGame
     /// </summary>
     private Action? FindPlace()
     {
+        foreach (var (kind, position) in Gate.Stands)
+        {
+            if (Vector2.Distance(_car.Position, position) < Gate.Reach)
+            {
+                return () => OpenJob(kind, Drive);
+            }
+        }
+
         return Vector2.Distance(_car.Position, Gate.Garage) < Gate.Reach ? OpenGarage
             : Gate.All.FirstOrDefault(gate => Vector2.Distance(_car.Position, gate.Position) < Gate.Reach) is { } gate ? () => OpenGate(gate, Drive) : null;
     }
@@ -360,11 +441,12 @@ public sealed class NightShiftGame : SampleGame
         _car = new Car(_profile.Setup, position, heading) { HasAids = _profile.HasAids };
         (_cameraYaw, _cameraSpeed) = (heading, 0);
         _navigator = _profile.Next is { } next ? new Navigator(next.Start) : null;
+        _traffic = new Traffic(Random, position);
     }
 
     private void Drive()
     {
-        _car.Setup = _profile.Setup;
+        _car.Setup = OwnSetup;
         _car.HasAids = _profile.HasAids;
         if (_session is not null)
         {
@@ -475,6 +557,19 @@ public sealed class NightShiftGame : SampleGame
             return;
         }
 
+        if (_job is { } job)
+        {
+            _menu.Open("Pause", [
+                new("Go on", "Back to the road", Drive), new("How to drive", "The buttons, and the way to be fast", () => OpenHelp(OpenPause)),
+                new("Settings", "The aids and the line on the road", () => OpenSettings(OpenPause)), new("End the work", "What is done is paid", () =>
+                {
+                    job.End();
+                    OpenJobResult(job);
+                })
+            ], Drive);
+            return;
+        }
+
         _menu.Open("Pause", [
             new("Go on", "Back to the road", Drive), new("Events", "All the events, and a quick way to each", OpenEvents), new("Garage", "Cars, parts and paint", OpenGarage),
             new("How to drive", "The buttons, and the way to be fast", () => OpenHelp(OpenPause)),
@@ -519,8 +614,44 @@ public sealed class NightShiftGame : SampleGame
     {
         _screen = Screen.Menu;
         var next = _profile.Next;
-        _menu.Open("Events", [.. Challenge.All.Select(challenge => CreateItem(challenge, OpenEvents)), new("Back", "", OpenPause)], OpenPause,
+        _menu.Open("Events", [.. Challenge.All.Select(challenge => CreateItem(challenge, OpenEvents)),
+            .. Gate.Stands.Select(stand => new MenuItem(GetTitle(stand.Kind), GetHint(stand.Kind), () => OpenJob(stand.Kind, OpenEvents), "Work")),
+            new("Back", "", OpenPause)], OpenPause,
             next is null ? 0 : Challenge.All.ToList().IndexOf(next));
+    }
+
+    private static string GetTitle(JobKind kind)
+    {
+        return kind == JobKind.Taxi ? "Taxi" : "Parcels";
+    }
+
+    private static string GetHint(JobKind kind)
+    {
+        return kind == JobKind.Taxi ? "Three passengers, who like a soft ride" : "Five parcels, against the clock";
+    }
+
+    private void OpenJob(JobKind kind, Action back)
+    {
+        _screen = Screen.Menu;
+        var best = _profile.Jobs.TryGetValue(kind, out var pay) ? $"Best: {pay}" : "";
+        var car = kind == JobKind.Taxi ? "With the yellow taxi. Brake early" : $"With the {_profile.Car.Name}. Be quick";
+        _menu.Open(GetTitle(kind), [new("Start", $"{GetHint(kind)}", () => StartJob(kind), best), new("Back", car, back)], back);
+    }
+
+    private void OpenJobResult(Job job)
+    {
+        _isBestJob = _profile.Settle(job);
+        Save();
+        _screen = Screen.Result;
+        _menu.Open("Result", [
+            new("Go on", "Back to the free city", LeaveJob), new("Work again", GetHint(job.Kind), () => StartJob(job.Kind)),
+            new("Garage", $"{_profile.Credits} credits to spend", () =>
+            {
+                LeaveJob();
+                OpenGarage();
+            })
+        ], LeaveJob);
+        _menu.Move(-_menu.Index);
     }
 
     private void OpenGate(Gate gate, Action back)
@@ -678,7 +809,19 @@ public sealed class NightShiftGame : SampleGame
 
     private IEnumerable<(Car Car, Color Paint)> GetCars()
     {
-        return _session is null ? [(_car, Paint)] : _session.Racers.Select(racer => (racer.Car, racer.Paint));
+        return _session is null
+            ? _traffic.Cars.Where(other => IsSeen(other.Car)).Select(other => (other.Car, other.Paint)).Prepend((_car, Paint))
+            : _session.Racers.Select(racer => (racer.Car, racer.Paint));
+    }
+
+    /// <summary>
+    /// Tells if a car of the traffic is in front of the camera, with some room for its shadow and its lights.
+    /// </summary>
+    private bool IsSeen(Car car)
+    {
+        var (eye, target) = GetCamera();
+        var offset = At(car.Position) - eye;
+        return offset.LengthSquared() < 300 * 300 && Vector3.Dot(offset, Vector3.Normalize(target - eye)) > MathF.Max(-30, (offset.Length() * 0.4f) - 30);
     }
 
     private void MoveCamera(float elapsed)
@@ -785,6 +928,34 @@ public sealed class NightShiftGame : SampleGame
         Shapes.Quad(At(place + tip), At(place - right), At(place - right + back), At(place + tip + back), color);
     }
 
+    /// <summary>
+    /// Shows who waits, or who just left the taxi, as a small figure that walks between the pavement and the car.
+    /// </summary>
+    private void DrawPassenger()
+    {
+        if (_job is not { Kind: JobKind.Taxi } job || job.Next is not { } next || _screen == Screen.Result)
+        {
+            return;
+        }
+
+        if (next.IsPickup)
+        {
+            Person(next, job.StopShare);
+        }
+        else if (job.StopShare > 0)
+        {
+            Person(next, 1 - job.StopShare);
+        }
+
+        void Person(JobStop stop, float share)
+        {
+            var place = Vector2.Lerp(stop.Side, _car.Position, share * 0.8f);
+            var world = Matrix.CreateTranslation(At(place, 0));
+            Solids.Column(Shapes.Triangle, world, 0.36f, 0.2f, 1.25f, 10, stop.Passenger!.Coat);
+            Solids.Ball(Shapes.Triangle, Matrix.CreateScale(0.27f) * Matrix.CreateTranslation(0, 1.5f, 0) * world, new Color(232, 196, 164), 10);
+        }
+    }
+
     private void DrawStopBox()
     {
         var route = _session!.Challenge.Route;
@@ -847,6 +1018,22 @@ public sealed class NightShiftGame : SampleGame
 
         Shapes.BlendState = BlendState.AlphaBlend;
         Shapes.Begin(view, projection);
+        if (_job is not null)
+        {
+            if (_job.Next is { } stop)
+            {
+                Column(stop.Position, GetColor(_job.Kind));
+            }
+
+            Shapes.End();
+            return;
+        }
+
+        foreach (var (kind, position) in Gate.Stands)
+        {
+            Column(position, GetColor(kind));
+        }
+
         Column(Gate.Garage, s_garage);
         foreach (var gate in Gate.All)
         {
@@ -1020,15 +1207,29 @@ public sealed class NightShiftGame : SampleGame
     private void DrawDrive()
     {
         _drawing.DrawSpeed(Player, ScreenWidth - 210, ScreenHeight - 130);
-        _drawing.DrawMap(Player, _session, _profile, 24, ScreenHeight - 24 - NightHud.MapSize);
+        _drawing.DrawMap(Player, _session, _job, _profile, 24, ScreenHeight - 24 - NightHud.MapSize);
         if (_session is not null)
         {
             DrawSession(_session);
             return;
         }
 
+        if (_job is not null)
+        {
+            DrawJob(_job);
+            return;
+        }
+
         Hud.Text($"{_profile.Credits} credits", ScreenWidth - 24 - Hud.Measure($"{_profile.Credits} credits", 2), 24, s_credits);
         var center = ScreenWidth / 2f;
+        foreach (var (kind, position) in Gate.Stands)
+        {
+            if (Vector2.Distance(_car.Position, position) < Gate.Reach)
+            {
+                Prompt(GetTitle(kind), GetHint(kind), GetColor(kind));
+            }
+        }
+
         if (Vector2.Distance(_car.Position, Gate.Garage) < Gate.Reach)
         {
             Prompt("Garage", "cars, parts and paint", s_garage);
@@ -1057,6 +1258,56 @@ public sealed class NightShiftGame : SampleGame
             Hud.CenteredText($"{UseName}: {title}", center, ScreenHeight - 178, color, 3);
             Hud.CenteredText(text, center, ScreenHeight - 142, Color.White);
         }
+    }
+
+    private void DrawJob(Job job)
+    {
+        if (job.Next is not { } stop)
+        {
+            return;
+        }
+
+        var (center, color) = (ScreenWidth / 2f, GetColor(job.Kind));
+        var pay = $"{job.Pay} credits";
+        Hud.Text(pay, ScreenWidth - 24 - Hud.Measure(pay, 2), 24, s_credits);
+        var left = $"{MathF.Round(Vector2.Distance(stop.Position, _car.Position) / 10) * 10:0} m";
+        var isAt = Job.IsAtStop(stop, _car);
+        Hud.Rectangle(center - 330, 20, 660, 84, s_panel * 0.85f);
+        if (job.Kind == JobKind.Delivery)
+        {
+            Hud.CenteredText($"Parcel {job.Done + 1} of {job.Stops.Count}, {left}", center, 32, color);
+            Hud.CenteredText($"{job.TimeLeft:0.0}", center, 58, job.TimeLeft < 8 ? s_hot : Color.White, 4);
+        }
+        else if (stop.IsPickup)
+        {
+            Hud.CenteredText($"Pick up {stop.Passenger!.Name}, {left}", center, 34, color, 3);
+            Hud.CenteredText($"Passenger {(job.Done / 2) + 1} of {Job.Passengers}", center, 72, s_quiet);
+        }
+        else
+        {
+            Hud.CenteredText($"{stop.Passenger!.Name}: \"{stop.Passenger.Words}\"", center, 32, Color.White);
+            Hud.CenteredText($"Drive softly, {left}", center - 120, 68, color);
+            Hud.Text("Comfort", center + 40, 68, s_quiet);
+            Hud.Bar(center + 134, 69, 170, 12, job.Comfort, Color.Lerp(s_hot, s_garage, job.Comfort));
+        }
+
+        if (isAt && _car.Speed > 0.6f)
+        {
+            Hud.CenteredText("Stop here", center, 130, color, 3);
+        }
+    }
+
+    private void DrawJobResult(Job job)
+    {
+        var (x, y, center) = ((ScreenWidth - PanelWidth) / 2f, 60f, ScreenWidth / 2f);
+        Hud.Rectangle(x, y, PanelWidth, 214, s_panel * 0.94f);
+        Hud.CenteredText(GetTitle(job.Kind), center, y + 18, s_quiet);
+        Hud.CenteredText(job.Done == job.Stops.Count ? "Good work!" : "End of the work", center, y + 52, GetColor(job.Kind), 4);
+        var done = job.Kind == JobKind.Taxi ? $"{job.Done / 2} of {Job.Passengers} passengers" : $"{job.Done} of {job.Stops.Count} parcels";
+        Hud.CenteredText(done, center, y + 104, Color.White);
+        Hud.CenteredText(_isBestJob ? "Your best evening" : $"Your best: {_profile.Jobs.GetValueOrDefault(job.Kind)}", center, y + 132, s_quiet);
+        Hud.CenteredText($"+{job.Pay} credits", center, y + 168, s_credits, 3);
+        DrawMenu(x, y + 230);
     }
 
     private void DrawSession(Session session)
@@ -1117,6 +1368,12 @@ public sealed class NightShiftGame : SampleGame
 
     private void DrawResult()
     {
+        if (_job is not null)
+        {
+            DrawJobResult(_job);
+            return;
+        }
+
         var session = _session!;
         var (x, y) = ((ScreenWidth - PanelWidth) / 2f, 60f);
         Hud.Rectangle(x, y, PanelWidth, 214, s_panel * 0.94f);

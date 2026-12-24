@@ -20,6 +20,7 @@ public sealed class CarView(GraphicsDevice device, ModelRenderer models, Func<st
 
     private readonly Dictionary<(string Model, Color Paint), Texture2D> _paints = [];
     private readonly Dictionary<string, float> _heights = [];
+    private readonly Dictionary<string, Vector3> _backs = [];
     private readonly Dictionary<Car, Pose> _poses = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
@@ -60,7 +61,8 @@ public sealed class CarView(GraphicsDevice device, ModelRenderer models, Func<st
             }
         }
 
-        models.Replacement = GetPaint(model, name, paint);
+        // keeps the taxi yellow, whoever drives it
+        models.Replacement = name == CarSpec.Cab.Model ? null : GetPaint(model, name, paint);
         models.Draw(model, matrices, Matrix.CreateScale(Scale) * Matrix.CreateTranslation(0, GetHeight(model, name), 0) * world);
         models.Replacement = null;
     }
@@ -126,7 +128,7 @@ public sealed class CarView(GraphicsDevice device, ModelRenderer models, Func<st
     {
         var world = GetWorld(car);
         var red = Color.Lerp(new Color(112, 24, 28), new Color(226, 54, 46), GetPose(car).Brake);
-        var back = GetBack(load(car.Setup.Spec.Model)) * Scale;
+        var back = GetBack(car.Setup.Spec.Model) * Scale;
         foreach (var side in new[] { 0.66f, -0.66f })
         {
             Lamp(side, back.Y, back.Z - 0.03f, red);
@@ -154,10 +156,15 @@ public sealed class CarView(GraphicsDevice device, ModelRenderer models, Func<st
         return Matrix.CreateRotationZ(-roll) * Matrix.CreateRotationX(-dive) * GetPlace(car.Position, car.Heading);
     }
 
-    private static Vector3 GetBack(GltfModel model)
+    private Vector3 GetBack(string name)
     {
-        var points = model.Parts.Where(part => !part.Name.Contains("_wheel_")).SelectMany(part => part.Vertices).Select(vertex => vertex.Position).ToList();
-        return new Vector3(0, 0.16f, points.Min(point => point.Z));
+        if (!_backs.TryGetValue(name, out var back))
+        {
+            var body = load(name).Parts.Where(part => !part.Name.Contains("_wheel_")).SelectMany(part => part.Vertices);
+            _backs[name] = back = new Vector3(0, 0.16f, body.Min(vertex => vertex.Position.Z));
+        }
+
+        return back;
     }
 
     private Pose GetPose(Car car)

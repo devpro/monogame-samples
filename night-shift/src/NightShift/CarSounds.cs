@@ -32,6 +32,13 @@ public sealed class CarSounds : IDisposable
     /// </summary>
     public void Update(Car? car, float throttle, float elapsed)
     {
+        // forgets the hit even without a sound, because it counts only once
+        var hit = car?.LastHit ?? 0;
+        if (car is not null)
+        {
+            car.LastHit = 0;
+        }
+
         if (_engine is null || _skid is null || _impact is null)
         {
             return;
@@ -42,14 +49,9 @@ public sealed class CarSounds : IDisposable
         _engine.Pitch = MathHelper.Clamp(-0.85f + (1.65f * turns), -1, 1);
         _engine.Volume = MathHelper.Lerp(_engine.Volume, car is null ? 0 : 0.16f + (0.1f * turns) + (0.14f * throttle), pace);
         _skid.Volume = MathHelper.Lerp(_skid.Volume, car is null ? 0 : MathHelper.Clamp((car.Slip - 0.85f) * 0.9f, 0, 0.35f), pace);
-        if (car is { LastHit: > 1.5f })
+        if (hit > 1.5f)
         {
-            _impact.Play(MathHelper.Clamp(car.LastHit / 20, 0.08f, 0.6f), 0, 0);
-        }
-
-        if (car is not null)
-        {
-            car.LastHit = 0;
+            _impact.Play(MathHelper.Clamp(hit / 20, 0.08f, 0.6f), 0, 0);
         }
     }
 

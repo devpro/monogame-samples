@@ -4,6 +4,7 @@
 
 A driving game in an open city, in the evening.
 A small car and 500 credits are the start: three licences, three races and two time trials pay for better parts and better cars.
+The streets are full of cars that stop at the lights, and there is honest work too: a taxi, whose passengers like a soft ride, and parcels, against the clock.
 
 The weight of a car moves to the front when it brakes and to the back when it speeds up, and a tyre that brakes has less grip left to turn.
 The blue line on the road shows the fast way, and it turns orange where the car must brake.
@@ -48,9 +49,11 @@ File                           | Role
 `Contact.cs`                   | Keeps the cars between the walls and out of each other
 `Streets.cs`                   | Holds the roads of the city
 `Route.cs`                     | Finds the fast line of an event, and the speed along it
-`Driver.cs`                    | Drives the other cars
+`Driver.cs`                    | Drives the other cars of a race
 `Challenge.cs`, `Session.cs`   | List the events, and run one from the start to the medal
 `Profile.cs`, `ProfileFile.cs` | Keep the credits, the cars, the medals and the ghosts
+`Crossing.cs`, `Traffic.cs`    | Hold the lights, and drive the cars of the streets
+`Job.cs`                       | Holds the work: the addresses, the comfort, the clock and the pay
 `Navigator.cs`, `Gate.cs`      | Lead to the events through the streets
 `Scenery.cs`, `CityMesh.cs`    | Place the houses, and join them into large blocks
 `CityView.cs`, `CarView.cs`    | Draw the city and the cars

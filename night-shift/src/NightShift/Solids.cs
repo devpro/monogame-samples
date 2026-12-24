@@ -50,6 +50,25 @@ public static class Solids
     }
 
     /// <summary>
+    /// Makes a cube of size 1 around the origin of its world matrix, which can stretch it.
+    /// </summary>
+    public static void Box(TriangleSink sink, Matrix world, Color color)
+    {
+        foreach (var normal in new[] { Vector3.Up, Vector3.Down, Vector3.Left, Vector3.Right, Vector3.Forward, Vector3.Backward })
+        {
+            var side = new Vector3(normal.Y, normal.Z, normal.X);
+            var other = Vector3.Cross(normal, side);
+            var (a, b) = (Get(side + other), Get(side - other));
+            var (c, d) = (Get(-side - other), Get(other - side));
+            var shade = Shade(color, Vector3.Normalize(Vector3.TransformNormal(normal, world)));
+            sink(a, b, c, shade);
+            sink(a, c, d, shade);
+
+            Vector3 Get(Vector3 corner) => Vector3.Transform((normal + corner) / 2, world);
+        }
+    }
+
+    /// <summary>
     /// Makes a ball around the origin of its world matrix, which can also flatten it.
     /// </summary>
     public static void Ball(TriangleSink sink, Matrix world, Color color, int sides = 8)

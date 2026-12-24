@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using SampleKit;
 using SampleKit.Models;
 
 namespace NightShift;
@@ -22,6 +23,13 @@ public sealed class CityView : IDisposable
     private static readonly Color s_lot = new(88, 90, 98);
     private static readonly Color s_sea = new(58, 82, 120);
     private static readonly Vector3 s_sun = Vector3.Normalize(new Vector3(-0.85f, 0.35f, 0.3f));
+
+    // hangs higher than the camera, which would go through it
+    private const float SignalHeight = 6.6f;
+
+    private static readonly IReadOnlyList<(Crossing Crossing, Road Road, Vector2 Place, Vector2 Forward)> s_signals = [.. FindSignals()];
+
+    private static readonly List<Vector2> s_noLamps = [];
 
     private readonly Dictionary<Point, List<Vector2>> _lamps = [];
     private readonly ColorMesh _sky;
@@ -54,6 +62,7 @@ public sealed class CityView : IDisposable
         AddTrees(scenery);
         AddQuay();
         AddLampHeads(scenery);
+        AddSignalPosts();
         _things.SetFog(Haze, 160, 900);
         _things.Close();
         _city = new CityMesh(device, GetLight);
@@ -83,12 +92,66 @@ public sealed class CityView : IDisposable
         _things.Draw(Matrix.Identity, view, projection, DepthStencilState.Default);
     }
 
+    /// <summary>
+    /// Shows the lights that are on, near the eye.
+    /// </summary>
+    public static void DrawSignals(Shapes shapes, Vector2 eye, Func<Crossing, Road, Signal> getSignal)
+    {
+        foreach (var (crossing, road, place, forward) in s_signals)
+        {
+            // leaves out the ones that are seen from the back
+            if (Vector2.Dot(place - eye, forward) < 0)
+            {
+                continue;
+            }
+
+            if (Vector2.DistanceSquared(place, eye) > 300 * 300)
+            {
+                continue;
+            }
+
+            var signal = getSignal(crossing, road);
+            var (row, color) = signal switch
+            {
+                Signal.Go => (0, new Color(96, 206, 138)),
+                Signal.Slow => (1, new Color(236, 184, 92)),
+                _ => (2, new Color(224, 84, 74))
+            };
+            var right = new Vector3(-forward.Y, 0, forward.X) * 0.2f;
+            var up = Vector3.Up * 0.2f;
+            var center = At(place - (forward * 0.27f)) + (Vector3.Up * (SignalHeight - 0.55f + (row * 0.55f)));
+            shapes.Quad(center - right - up, center + right - up, center + right + up, center - right + up, color);
+        }
+    }
+
     public void Dispose()
     {
         _sky.Dispose();
         _ground.Dispose();
         _things.Dispose();
         _city.Dispose();
+    }
+
+    /// <summary>
+    /// Finds the place of each light: above the right lane, where the cars stop.
+    /// </summary>
+    private static IEnumerable<(Crossing Crossing, Road Road, Vector2 Place, Vector2 Forward)> FindSignals()
+    {
+        foreach (var crossing in Crossing.All.Where(crossing => crossing.HasLights))
+        {
+            foreach (var arm in new[] { crossing.First, crossing.Second })
+            {
+                foreach (var direction in new[] { 1, -1 })
+                {
+                    if (arm.CanLeave(-direction))
+                    {
+                        var index = (arm.Index - (3 * direction) + arm.Road.Points.Count) % arm.Road.Points.Count;
+                        var place = arm.Road.Points[index] + (arm.Road.GetRight(index) * direction * arm.Road.HalfWidth * 0.5f);
+                        yield return (crossing, arm.Road, place, arm.Road.GetForward(index) * direction);
+                    }
+                }
+            }
+        }
     }
 
     private static Point GetCell(Vector2 position)
@@ -103,7 +166,7 @@ public sealed class CityView : IDisposable
         {
             for (var y = cell.Y - 1; y <= cell.Y + 1; y++)
             {
-                foreach (var lamp in _lamps.GetValueOrDefault(new Point(x, y), []))
+                foreach (var lamp in _lamps.GetValueOrDefault(new Point(x, y), s_noLamps))
                 {
                     var near = MathF.Max(0, 1 - (Vector2.Distance(lamp, position) / LampReach));
                     light += near * near;
@@ -119,7 +182,7 @@ public sealed class CityView : IDisposable
         var sky = new Vector3(0.52f, 0.55f, 0.75f) * (0.72f + (0.28f * normal.Y));
         var sun = new Vector3(0.50f, 0.32f, 0.22f) * MathF.Max(0, Vector3.Dot(normal, s_sun));
         var height = MathHelper.Clamp(1 - (position.Y / 11), 0, 1);
-        var lamp = new Vector3(0.74f, 0.54f, 0.30f) * GetLampLight(new Vector2(position.X, position.Z)) * height;
+        var lamp = new Vector3(0.74f, 0.54f, 0.30f) * (height > 0 ? GetLampLight(new Vector2(position.X, position.Z)) * height : 0);
         return new Color(sky + sun + lamp);
     }
 
@@ -339,6 +402,25 @@ public sealed class CityView : IDisposable
                 var up = Vector3.Up * 0.24f;
                 _things.Add(center - side, center + side, center + side + up, new Color(255, 226, 170));
                 _things.Add(center - side, center + side + up, center - side + up, new Color(255, 226, 170));
+            }
+        }
+    }
+
+    private void AddSignalPosts()
+    {
+        var metal = new Color(74, 80, 96);
+        foreach (var (_, road, place, forward) in s_signals)
+        {
+            var right = new Vector2(-forward.Y, forward.X);
+            var foot = place + (right * ((road.HalfWidth * 0.5f) + Streets.Pavement + 0.3f));
+            Box(foot, SignalHeight / 2, new Vector3(0.22f, SignalHeight, 0.22f));
+            Box((foot + place) / 2, SignalHeight + 0.6f, new Vector3(Vector2.Distance(foot, place), 0.16f, 0.16f));
+            Box(place, SignalHeight, new Vector3(0.7f, 1.9f, 0.45f));
+
+            void Box(Vector2 center, float height, Vector3 size)
+            {
+                var world = Matrix.CreateScale(size) * Matrix.CreateRotationY(Car.GetHeading(forward)) * Matrix.CreateTranslation(center.X, height, center.Y);
+                Solids.Box(_things.Add, world, Light(metal, center));
             }
         }
     }

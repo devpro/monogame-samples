@@ -46,6 +46,11 @@ public sealed record Profile
 
     public Dictionary<string, List<GhostPoint>> Ghosts { get; init; } = [];
 
+    /// <summary>
+    /// Gets the best pay of each kind of work.
+    /// </summary>
+    public Dictionary<JobKind, int> Jobs { get; init; } = [];
+
     public bool HasAids { get; set; } = true;
 
     public bool HasLine { get; set; } = true;
@@ -180,6 +185,21 @@ public sealed record Profile
 
         Credits += reward;
         return reward;
+    }
+
+    /// <summary>
+    /// Pays the work, and tells if it is the best evening so far.
+    /// </summary>
+    public bool Settle(Job job)
+    {
+        Credits += job.Pay;
+        var isBest = job.Pay > Jobs.GetValueOrDefault(job.Kind);
+        if (isBest)
+        {
+            Jobs[job.Kind] = job.Pay;
+        }
+
+        return isBest;
     }
 
     private static int GetPaid(int prize, Medal medal)

@@ -52,6 +52,12 @@ public sealed record CarSpec(
     public static readonly CarSpec Tundra = new(
         "Tundra R", "car_stationwagon", Drive.All, 228_000, 1590, 0.55f, 1.15f, 6600, 6, 18_000, "Heavy, and strong out of every corner");
 
+    /// <summary>
+    /// Gets the taxi, which is lent for the work and never sold.
+    /// </summary>
+    public static readonly CarSpec Cab = new(
+        "Taxi", "car_taxi", Drive.Rear, 105_000, 1450, 0.52f, 1.08f, 5800, 5, 0, "Soft springs, and a clock that runs");
+
     public static readonly IReadOnlyList<CarSpec> All = [Pip, Marlow, Tundra];
 
     public static CarSpec Find(string name)

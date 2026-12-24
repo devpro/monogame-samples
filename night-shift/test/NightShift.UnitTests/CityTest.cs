@@ -36,7 +36,7 @@ public class CityTest(ITestOutputHelper output)
     [Fact]
     public void Gates_AreApart_AndOnTheRoad()
     {
-        var places = Gate.All.Select(gate => gate.Position).Append(Gate.Garage).ToList();
+        var places = Gate.All.Select(gate => gate.Position).Append(Gate.Garage).Concat(Gate.Stands.Select(stand => stand.Position)).ToList();
 
         places.Select(Streets.GetExcess).Max().Should().BeNegative();
         places.SelectMany((place, i) => places.Skip(i + 1).Select(other => Vector2.Distance(place, other))).Min().Should().BeGreaterThan(Gate.Reach * 2);

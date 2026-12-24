@@ -25,7 +25,7 @@ public sealed class ProfileFile(string path)
         {
             var profile = JsonSerializer.Deserialize<Profile>(File.ReadAllText(path));
             // refuses a garage that cannot work, because the file can be changed by hand
-            return profile is { Credits: >= 0, Cars.Count: > 0, Medals: not null, Ranks: not null, Times: not null, Ghosts: not null }
+            return profile is { Credits: >= 0, Cars.Count: > 0, Medals: not null, Ranks: not null, Times: not null, Ghosts: not null, Jobs: not null }
                 && profile.Cars.All(car => car?.Tuning is { Gearing: >= -Tuning.MaxGearing and <= Tuning.MaxGearing } tuning
                     && car.Name is not null && Enum.GetValues<Part>().All(part => Profile.GetLevel(tuning, part) is >= 0 and <= Tuning.MaxLevel)) ? profile : null;
         }

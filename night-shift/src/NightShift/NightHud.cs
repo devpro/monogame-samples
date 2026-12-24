@@ -35,7 +35,7 @@ public sealed class NightHud(GraphicsDevice device, Hud hud) : IDisposable
         hud.Rectangle(x + 14, y + 90, 158 * MathHelper.Clamp(car.Slip / 1.5f, 0, 1), 5, new Color(214, 206, 196));
     }
 
-    public void DrawMap(Car player, Session? session, Profile profile, float x, float y)
+    public void DrawMap(Car player, Session? session, Job? job, Profile profile, float x, float y)
     {
         hud.Rectangle(x, y, MapSize, MapSize, s_back * 0.8f);
         _city ??= Paint(MapSize, Streets.All.SelectMany(road => road.Points), s_road, 1);
@@ -48,8 +48,17 @@ public sealed class NightHud(GraphicsDevice device, Hud hud) : IDisposable
                 Dot(racer.Car.Position, racer.Paint, 6);
             }
         }
+        else if (job is not null)
+        {
+            Dot(job.Next?.Position ?? player.Position, NightShiftGame.GetColor(job.Kind), 10);
+        }
         else
         {
+            foreach (var (kind, position) in Gate.Stands)
+            {
+                Dot(position, NightShiftGame.GetColor(kind), 6);
+            }
+
             Dot(Gate.Garage, new Color(110, 200, 150), 8);
             foreach (var gate in Gate.All)
             {
