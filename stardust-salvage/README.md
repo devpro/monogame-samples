@@ -43,6 +43,9 @@ Bee Jar | Bees that find the target by themselves
 Ribbon  | A long light that jumps from one enemy to the next
 Comet   | One slow shot with a very large blast
 
+A shot finds the nearest enemy by itself.
+While the aim button is held, it goes where the cross is, and the player chooses the target.
+
 The colors stay soft, and nothing flashes.
 
 ## Controls
@@ -53,9 +56,9 @@ W, A, S, D          | Left stick           | Run
 Mouse, left, right  | Right stick          | Turn the camera
 Space               | A                    | Jump, jump again in the air, then hold it to glide
 Shift               | B                    | Dash, which passes through the shots
-E                   | X                    | Strike with the wrench, or open the stall
+E                   | X                    | Strike with the hammer, or open the stall
 Left click, F       | Right trigger        | Fire, also while it is held
-Right click, C      | Left trigger         | Aim
+Right click, C      | Left trigger         | Aim freely with the cross
 Tab, held           | Y, held              | Choose a weapon, while the time almost stops
 Q, R, wheel, 1 to 6 | LB, RB               | Change the weapon at once
 Enter, Escape       | Start or Back        | Pause
@@ -79,7 +82,7 @@ File                                    | Role
 `Treasure.cs`                           | Describes the treasures
 `Story.cs`                              | Holds the talks
 `Mission.cs`                            | Holds the rules: goals, shots, loot, health
-`Hero.cs`                               | Moves the hero: run, jumps, glide, dash, wrench, rails
+`Hero.cs`                               | Moves the hero: run, jumps, glide, dash, hammer, rails
 `Weapon.cs`, `Profile.cs`               | Describe the weapons, the prices and what the hero owns
 `Foe.cs`, `Boss.cs`, `Guardians.cs`     | Move the enemies, the bosses and the five guardians
 `Shot.cs`, `Target.cs`                  | Describe what flies, and what can be hit
@@ -105,7 +108,7 @@ The worlds 4 to 8 are the sun, the rain, the snow, the storm and the night, and 
 
 ## Credits
 
-The models are unchanged, and their licences are next to them in `Assets`.
+The models are unchanged, except the hammer, whose file is unpacked from its compression, and their licences are next to them in `Assets`.
 The robots of GDQuest are not for commercial use, so this sample is not either.
 
 Model                                      | Author                                                                                                 | Licence
@@ -114,6 +117,7 @@ The body of the last boss                  | Tomás Laulhé (Quaternius), [Robot
 Dot, the soldiers, the beetles, the bees   | [GDQuest](https://github.com/gdquest-demos/godot-4-3D-Characters)                                      | CC-BY-NC-SA 4.0
 Tock, the large robots                     | Juan Linietsky and Fernando Miguel Calabró, [Godot TPS demo](https://github.com/godotengine/tps-demo)  | CC-BY 3.0
 The shark, the saucer, Grasp, the barrels  | [Babylon.js Assets](https://github.com/BabylonJS/Assets)                                               | CC-BY 4.0
+The hammer                                 | NASA, [3D Resources](https://github.com/nasa/NASA-3D-Resources), a tool of the Apollo astronauts        | Free, without copyright
 The rocket, the mushrooms, the guardians, the animals | [Polygonal Mind](https://github.com/ToxSam/cc0-models-Polygonal-Mind)                                  | CC0 1.0
 The weapons, the sounds                    | [Kenney](https://kenney.nl), [Starter Kit FPS](https://github.com/KenneyNL/Starter-Kit-FPS) and [3D Platformer](https://github.com/KenneyNL/Starter-Kit-3D-Platformer) | CC0 1.0
 

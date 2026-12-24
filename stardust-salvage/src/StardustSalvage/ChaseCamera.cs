@@ -12,10 +12,14 @@ public sealed class ChaseCamera
     private const float RestPitch = 0.27f;
     private const float LowPitch = -0.04f;
     private const float FreeTime = 1.4f;
+    private const float AimPitch = 0.05f;
+    private const float RaiseTime = 0.3f;
 
     private float _pitch = RestPitch;
     private float _sinceTurn = FreeTime;
     private float _near;
+    private float _sinceAim = RaiseTime;
+    private bool _wasAiming;
     private float _reach = Distance;
     private float _shake;
     private float _time;
@@ -67,14 +71,23 @@ public sealed class ChaseCamera
         _time += elapsed;
         _shake *= MathF.Exp(-5 * elapsed);
         Yaw = MathHelper.WrapAngle(Yaw + turn.X);
-        _pitch = MathHelper.Clamp(_pitch - turn.Y, -0.45f, 1.15f);
+        // looks higher while the player aims, so that an enemy in the air can be reached
+        _pitch = MathHelper.Clamp(_pitch - turn.Y, MathHelper.Lerp(-0.45f, -0.85f, _near), 1.15f);
         _sinceTurn = turn.LengthSquared() > 0.0000001f ? 0 : _sinceTurn + elapsed;
 
-        // follows a target softly with a game pad, which is slower to aim with than a mouse
-        if (hasStick && (isAiming || isFiring) && mission.Aimed is { } target)
+        // follows a target softly with a game pad, and never in the free aim, where only the player turns the view
+        if (hasStick && isFiring && !isAiming && mission.Aimed is { } target)
         {
             var way = target.Center - Position;
-            Yaw = MathHelper.WrapAngle(Yaw + (MathHelper.WrapAngle(MathF.Atan2(-way.X, -way.Z) - Yaw) * (1 - MathF.Exp((isAiming ? -5 : -2) * elapsed))));
+            Yaw = MathHelper.WrapAngle(Yaw + (MathHelper.WrapAngle(MathF.Atan2(-way.X, -way.Z) - Yaw) * (1 - MathF.Exp(-2 * elapsed))));
+        }
+
+        // raises the view when the aim starts, because it looks down at the ground in a run
+        _sinceAim = isAiming && !_wasAiming ? 0 : _sinceAim + elapsed;
+        _wasAiming = isAiming;
+        if (isAiming && _sinceAim < RaiseTime && _sinceTurn > 0)
+        {
+            _pitch = MathHelper.Lerp(_pitch, AimPitch, 1 - MathF.Exp(-12 * elapsed));
         }
 
         var speed = new Vector2(hero.Velocity.X, hero.Velocity.Z).Length() / Hero.Speed;
@@ -89,7 +102,7 @@ public sealed class ChaseCamera
         }
 
         // looks up by itself at a boss that flies, because it leaves the top of the screen
-        if (_sinceTurn > FreeTime && mission.Boss is { IsAlive: true } boss && boss.Center.Y > hero.Position.Y + 5)
+        if (!isAiming && _sinceTurn > FreeTime && mission.Boss is { IsAlive: true } boss && boss.Center.Y > hero.Position.Y + 5)
         {
             _pitch = MathHelper.Lerp(_pitch, LowPitch, 1 - MathF.Exp(-2 * elapsed));
         }

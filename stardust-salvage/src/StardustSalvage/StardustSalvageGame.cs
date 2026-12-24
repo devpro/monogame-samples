@@ -214,7 +214,7 @@ public sealed class StardustSalvageGame : SampleGame
         if (_screen is not (Screen.Title or Screen.Ending or Screen.Flight))
         {
             Shapes.Begin(view, projection, look.Horizon, look.FogStart, look.FogEnd);
-            _cast.DrawTools(Shapes, _mission.Hero, _time);
+            _cast.DrawTools(Shapes);
             Shapes.End();
         }
 
@@ -570,7 +570,7 @@ public sealed class StardustSalvageGame : SampleGame
 
         var orders = new Orders(
             isWheel ? Vector2.Zero : _camera.ToGround(GetMove()), !isWheel && Input.IsPressed(Keys.Space), Input.IsDown(Keys.Space), !isWheel && Input.IsPressed(Keys.LeftShift),
-            isUse && !isWheel, _isFiring && _profile.Current is not null, _isAiming, _camera.Forward);
+            isUse && !isWheel, _isFiring && _profile.Current is not null, _isAiming, _camera.Forward, _camera.Position);
         _mission.Update(orders, step);
         _cast.Update(_mission, _isFiring, step);
         _effects.Sparks.Update(step);
@@ -597,8 +597,8 @@ public sealed class StardustSalvageGame : SampleGame
     private Vector2 GetTurn(float elapsed)
     {
         var stick = Input.RightStick;
-        // turns slowly for a small move of the stick, which makes it possible to aim
-        var bent = stick * stick.Length() * StickTurn * (_isAiming ? 0.55f : 1) * elapsed;
+        // turns slowly for a small move of the stick, which makes it possible to aim, and slower over a target
+        var bent = stick * stick.Length() * StickTurn * (_isAiming ? _mission is { AimPoint: not null, Aimed: not null } ? 0.32f : 0.55f : 1) * elapsed;
         var keys = ((Input.IsDown(Keys.Right) ? 1 : 0) - (Input.IsDown(Keys.Left) ? 1 : 0)) * 2.2f * elapsed;
         var mouse = Input.MouseMove * MouseTurn * (_isAiming ? 0.7f : 1);
         return new Vector2(-bent.X - keys - mouse.X, bent.Y - mouse.Y);
@@ -880,7 +880,8 @@ public sealed class StardustSalvageGame : SampleGame
 
         if (_screen != Screen.Flight)
         {
-            var aim = _mission.Aimed is { } target ? Vector3.Normalize(target.Center - _mission.Muzzle) : _mission.Hero.Facing;
+            var goal = _mission.AimPoint ?? _mission.Aimed?.Center;
+            var aim = goal is { } place ? Vector3.Normalize(place - _mission.Muzzle) : _mission.Hero.Facing;
             _cast.DrawHero(_mission.Hero, _profile.Current, aim, _time);
         }
     }
@@ -951,9 +952,9 @@ public sealed class StardustSalvageGame : SampleGame
             ("Run, look", "Left stick, right stick", "ZQSD or WASD, mouse"),
             ("Jump, again, hold to glide", "A", "Space"),
             ("Dash through the shots", "B", "Shift"),
-            ("Wrench, stall", "X", "E"),
+            ("Hammer, stall", "X", "E"),
             ("Fire", "Right trigger", "Left button or F"),
-            ("Aim", "Left trigger", "Right button or C"),
+            ("Aim freely", "Hold left trigger", "Hold right button or C"),
             ("Weapons, time almost stops", "Hold Y", "Hold Tab"),
             ("Next weapon", "LB, RB", "Wheel, 1 to 6"),
             ("Full screen", "Press right stick", "F11")
@@ -978,7 +979,12 @@ public sealed class StardustSalvageGame : SampleGame
 
         if (_mission.Aimed is { } target && Project(target.Center, viewProjection) is { } aim)
         {
-            _hud.DrawTarget(target, aim, _isAiming);
+            _hud.DrawTarget(target, aim, _mission.AimPoint is not null);
+        }
+
+        if (_mission.AimPoint is not null)
+        {
+            _hud.DrawCross(new Vector2(width / 2f, height / 2f), _mission.Aimed is not null);
         }
 
         if (_mission.Boss is null)
@@ -1019,8 +1025,10 @@ public sealed class StardustSalvageGame : SampleGame
         return (_mission.Chapter, _profile.Step) switch
         {
             (0, 0) when _mission.Time < 14 => (Name("Left stick", "ZQSD or WASD"), "Run to the light"),
-            (0, 1) => (Name("X", "E"), "Strike with the wrench"),
-            (0, 2) => (Name("Right trigger", "Left button"), "Fire"),
+            (0, 1) => (Name("X", "E"), "Strike with the hammer"),
+            (0, 2) => _isAiming
+                ? (Name("Right trigger", "Left button"), "Fire at the cross")
+                : (Name("Left trigger", "Right button"), "Hold it to aim, then fire"),
             (0, 3) when _mission.Time < 200 && _mission.SinceHurt < 4 => (Name("B", "Shift"), "Dash through the shots"),
             (1, 1) when _mission.Hero.Position.Z < -24 => (Name("A, A, hold A", "Space, space, hold"), "Jump, jump again, glide"),
             (4, 1) when IsNear(_mission.Zone.Springs[0].Place) => ("Flower", "Step on it to fly up"),

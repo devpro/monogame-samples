@@ -27,7 +27,7 @@ public sealed record TreasureSpec(string Name, string Effect)
         new("Sunstone", "Repairs Tock slowly when nobody fights."),
         new("Leaf Umbrella", "Glides much farther."),
         new("Ember Heart", "Saves Tock from one defeat, once for each goal."),
-        new("Storm Coil", "The wrench also hits everybody around."),
+        new("Storm Coil", "The hammer also hits everybody around."),
         new("Moon Lens", "The weapons learn much faster.")
     ];
 

@@ -129,7 +129,7 @@ public static partial class Chapters
             (FoeKind.Grunt, 10, 0, -22));
         var (start, ship, hearth) = (zone.Drop(0, 34), zone.Drop(2, 13, 0.3f), zone.Drop(0, -26, 1));
         zone.Goals.Add(new(GoalKind.Reach, "Meet Dot at the ship", ship, start, Talk: "yard-start"));
-        zone.Goals.Add(new(GoalKind.Smash, "Break five crates with the wrench", zone.Drop(16, 3.4f), ship, Talk: "yard-crates"));
+        zone.Goals.Add(new(GoalKind.Smash, "Break five crates with the hammer", zone.Drop(16, 3.4f), ship, Talk: "yard-crates"));
         zone.Goals.Add(new(GoalKind.Clear, "Shoot the three targets", zone.Drop(-20, -4, 2), ship, "targets", Talk: "yard-shoot"));
         zone.Goals.Add(new(GoalKind.Clear, "Save the hearth from the thieves", hearth, zone.Drop(0, 0), "raid", Talk: "yard-raid"));
         zone.Goals.Add(new(GoalKind.Reach, "Go to the ship and leave", ship, zone.Drop(0, -14), Talk: "yard-leave"));

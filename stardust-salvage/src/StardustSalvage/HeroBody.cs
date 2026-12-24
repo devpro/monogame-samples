@@ -28,11 +28,14 @@ public sealed class HeroBody : IDisposable
     private readonly int _shoulder;
     private readonly int _elbow;
     private readonly int _hand;
+    private readonly int _pack;
+    private readonly Matrix _packRest;
     private readonly HashSet<int> _arm;
     private readonly HashSet<int> _forearm;
     private float _aim;
     private float _airTime;
     private float _landing;
+    private float _wings;
     private Vector3 _light = new(0.6f);
     private Vector3 _sun = Vector3.One;
 
@@ -55,6 +58,8 @@ public sealed class HeroBody : IDisposable
         _shoulder = rig.Model.FindNode("upper_arm.R");
         _elbow = rig.Model.FindNode("forearm.R");
         _hand = rig.Model.FindNode("hand.R");
+        _pack = rig.Model.FindNode("boosterpack");
+        _packRest = _animator.Matrices[_pack];
         _root = rig.Model.FindNode("root");
         // is the same in the idle clip, with which the model is measured
         _rest = GetPlace(_animator.Matrices[_root]);
@@ -80,7 +85,22 @@ public sealed class HeroBody : IDisposable
     /// </summary>
     public Vector3 HandWay { get; private set; }
 
+    /// <summary>
+    /// Gets the pack on the back, which looks where the chest looks, after the body is drawn.
+    /// </summary>
+    public Matrix Pack { get; private set; }
+
+    /// <summary>
+    /// Gets how far the wings of the pack are open, from 0 to 1.
+    /// </summary>
+    public float Wings => _wings;
+
     public float Aim => _aim;
+
+    /// <summary>
+    /// Gets how far a blow is, from 0 when the hammer is raised to 1 when it is down.
+    /// </summary>
+    public float Swing { get; private set; }
 
     public void Begin(Matrix view, Matrix projection)
     {
@@ -111,6 +131,7 @@ public sealed class HeroBody : IDisposable
     public void Update(Hero hero, bool isDown, bool isArmed, bool isRaised, float elapsed)
     {
         _aim = MathHelper.Lerp(_aim, isRaised && hero.StrikeLeft <= 0 && !isDown ? 1 : 0, 1 - MathF.Exp(-16 * elapsed));
+        _wings = MathHelper.Lerp(_wings, hero.IsGliding ? 1 : 0, 1 - MathF.Exp(-14 * elapsed));
         _airTime = hero.IsGrounded ? 0 : hero.HasJumped || hero.HasSprung ? 0 : _airTime + elapsed;
         _landing = hero.LandingSpeed > 9 ? 0.16f : _landing - elapsed;
         var speed = new Vector2(hero.Velocity.X, hero.Velocity.Z).Length();
@@ -151,7 +172,7 @@ public sealed class HeroBody : IDisposable
     /// </summary>
     public void Draw(Hero hero, Vector3 look)
     {
-        var world = _rig.GetWorld(Matrix.CreateRotationX(hero.Rail is null ? 0 : -0.12f) * Matrix.CreateRotationY(hero.Heading) * Matrix.CreateTranslation(hero.Position));
+        var world = _rig.GetWorld(Matrix.CreateRotationX(hero.Rail is null ? -0.3f * _wings : -0.12f) * Matrix.CreateRotationY(hero.Heading) * Matrix.CreateTranslation(hero.Position));
         var matrices = _animator.Matrices;
         if (hero.StrikeLeft > 0)
         {
@@ -163,6 +184,18 @@ public sealed class HeroBody : IDisposable
         }
 
         Draw(matrices, world);
+        SetPack(matrices, world, hero.Facing);
+    }
+
+    private void SetPack(Matrix[] nodes, Matrix world, Vector3 facing)
+    {
+        // compares the pack with its rest, because its bone has axes of its own
+        var turn = Matrix.Invert(world) * Matrix.Invert(_packRest) * nodes[_pack] * world;
+        var lean = Matrix.CreateRotationX(-0.3f * _wings);
+        var heading = MathF.Atan2(-facing.X, -facing.Z);
+        Vector3 Find(Vector3 way) => Vector3.Normalize(Vector3.TransformNormal(Vector3.TransformNormal(way, lean * Matrix.CreateRotationY(heading)), turn));
+        var place = GetPlace(nodes[_pack] * Matrix.CreateTranslation(_rest - GetPlace(nodes[_root])) * world);
+        Pack = Matrix.CreateWorld(place, Find(Vector3.Forward), Find(Vector3.Up));
     }
 
     /// <summary>
@@ -277,16 +310,18 @@ public sealed class HeroBody : IDisposable
     }
 
     /// <summary>
-    /// Moves the right arm from behind the shoulder to the front, across the body.
+    /// Raises the right arm, and strikes down in front of the body.
     /// </summary>
     private Matrix[] SwingArm(Matrix[] matrices, Matrix world, Hero hero)
     {
         var done = 1 - (hero.StrikeLeft / Hero.StrikeTime);
-        // takes a short time to raise the wrench, strikes fast, and comes back calmly
-        var swing = done < 0.2f ? 0 : MathHelper.SmoothStep(0, 1, MathHelper.Clamp((done - 0.2f) / 0.35f, 0, 1));
+        // takes a short time to raise the hammer, strikes fast, and comes back calmly
+        var swing = done < 0.2f ? 0 : MathHelper.SmoothStep(0, 1, MathHelper.Clamp((done - 0.2f) / 0.3f, 0, 1));
+        Swing = swing;
         var amount = done < 0.2f ? done / 0.2f : done > 0.75f ? (1 - done) / 0.25f : 1;
-        var side = MathHelper.Lerp(-1.5f, 1.1f, swing);
-        var way = Vector3.Normalize(Vector3.Transform(hero.Facing, Matrix.CreateRotationY(side)) + new Vector3(0, MathHelper.Lerp(0.5f, -0.35f, swing), 0));
+        var side = MathHelper.Lerp(-0.6f, 0.25f, swing);
+        var rise = MathHelper.Lerp(0.95f, -0.45f, swing);
+        var way = (Vector3.Transform(hero.Facing, Matrix.CreateRotationY(side)) * MathF.Cos(rise)) + new Vector3(0, MathF.Sin(rise), 0);
         return PointArm(matrices, world, way, amount);
     }
 

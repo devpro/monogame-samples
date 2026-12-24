@@ -4,10 +4,11 @@ namespace StardustSalvage;
 
 /// <summary>
 /// The orders for one step. The move is a direction on the ground, not longer than 1, and the look is where the player aims.
+/// With an eye, the player aims freely, at what is in the middle of the view from there.
 /// </summary>
 public readonly record struct Orders(
     Vector2 Move, bool IsJumpPressed = false, bool IsJumpHeld = false, bool IsDashPressed = false, bool IsStrikePressed = false,
-    bool IsFiring = false, bool IsAiming = false, Vector3 Look = default);
+    bool IsFiring = false, bool IsAiming = false, Vector3 Look = default, Vector3? Eye = null);
 
 /// <summary>
 /// Moves the hero: runs, jumps twice, glides, dashes, strikes and rides the rails.

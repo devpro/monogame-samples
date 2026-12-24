@@ -193,6 +193,11 @@ public sealed class Mission
     /// </summary>
     public Target? Aimed { get; private set; }
 
+    /// <summary>
+    /// Gets the place in the middle of the view while the player aims freely, or null when the game chooses the target.
+    /// </summary>
+    public Vector3? AimPoint { get; private set; }
+
     public Vector3 Muzzle => Hero.Position + new Vector3(0, 1.05f, 0) + (Hero.Facing * 0.8f);
 
     public bool IsNearStall => Zone.Stalls.Exists(stall => Vector3.Distance(stall, Hero.Position) < StallReach);
@@ -539,7 +544,19 @@ public sealed class Mission
             sparker.Ammo = MathF.Min(sparker.MaxAmmo, sparker.Ammo + (14 * elapsed));
         }
 
-        Aimed = Profile.Current is null ? null : FindAimed(orders);
+        (Aimed, AimPoint) = (null, null);
+        if (Profile.Current is not null)
+        {
+            if (orders is { IsAiming: true, Eye: { } eye } && orders.Look != Vector3.Zero)
+            {
+                AimFreely(eye, Vector3.Normalize(orders.Look));
+            }
+            else
+            {
+                Aimed = FindAimed(orders);
+            }
+        }
+
         if (!orders.IsFiring || Profile.Current is not { } weapon)
         {
             return;
@@ -601,8 +618,54 @@ public sealed class Mission
         return best;
     }
 
+    /// <summary>
+    /// Finds what is in the middle of the view: a target, a wall, the ground, or only air.
+    /// </summary>
+    private void AimFreely(Vector3 eye, Vector3 look)
+    {
+        const float length = 60;
+        // starts beside the hero, because a thing between the eye and the hero is behind the weapon
+        var from = eye + (look * MathF.Max(0, Vector3.Dot(Hero.Center - eye, look) + 0.6f));
+        if (Zone.IsInside(from))
+        {
+            // starts at the weapon in a steep look down, whose line meets the ground before the hero
+            from = Muzzle;
+        }
+
+        var free = Zone.GetFreeWay(from, look, length);
+        // goes on in small steps, because the ground is measured in large ones
+        for (var i = 0; i < 20 && free < length && !Zone.IsInside(from + (look * free)); i++)
+        {
+            free += 0.1f;
+        }
+
+        var point = from + (look * free);
+        var nearest = free;
+        foreach (var target in Targets)
+        {
+            var along = Vector3.Dot(target.Center - from, look);
+            var beside = from + (look * along) - target.Center;
+            // accepts a near miss, because the bodies are a little larger than their spheres
+            if (along < 0 || along - target.Radius > nearest || beside.Length() > target.Radius + 0.2f)
+            {
+                continue;
+            }
+
+            nearest = MathF.Max(0, along - target.Radius);
+            point = target.Center + (beside * 0.8f);
+            Aimed = target.CanBeAimed ? target : null;
+        }
+
+        AimPoint = point;
+    }
+
     private Vector3 GetAimPoint(Orders orders)
     {
+        if (AimPoint is { } free)
+        {
+            return free;
+        }
+
         if (Aimed is not null)
         {
             return Aimed.Center;
@@ -670,7 +733,8 @@ public sealed class Mission
         var next = Aimed is { } first && Vector3.Distance(first.Center, Muzzle) < reach + first.Radius ? first : null;
         if (next is null)
         {
-            Ribbon.Add(Muzzle + (Hero.Facing * Zone.GetFreeWay(Muzzle, Hero.Facing, reach)));
+            var way = AimPoint is { } point ? Vector3.Normalize(point - Muzzle) : Hero.Facing;
+            Ribbon.Add(Muzzle + (way * Zone.GetFreeWay(Muzzle, way, reach)));
             return;
         }
 

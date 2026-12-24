@@ -32,7 +32,7 @@ public static class Story
         ["yard-crates"] =
         [
             new(Speaker.Dot, "We need cogs for the fuel. The old crates beside the ship are full of them."),
-            new(Speaker.Tock, "And my wrench is full of ideas."),
+            new(Speaker.Tock, "And my hammer is full of ideas."),
         ],
         ["yard-shoot"] =
         [
@@ -165,13 +165,13 @@ public static class Story
         ["frost-fires"] =
         [
             new(Speaker.Dot, "Ice closes the pass. The people here lit three fires to melt it, every winter."),
-            new(Speaker.Tock, "How do I light a fire with a wrench?"),
+            new(Speaker.Tock, "How do I light a fire with a hammer?"),
             new(Speaker.Dot, "Hit it. That is how you do everything."),
         ],
         ["frost-boss"] =
         [
             new(Speaker.Dot, "Grumblefrost, the bear of the mountain! He should sleep until spring."),
-            new(Speaker.Dot, "He rolls snowballs. Strike one with the wrench at the right moment, and it goes back to him!"),
+            new(Speaker.Dot, "He rolls snowballs. Strike one with the hammer at the right moment, and it goes back to him!"),
             new(Speaker.Tock, "A game of ball. At last."),
         ],
         ["frost-end"] =
@@ -239,20 +239,20 @@ public static class Story
         [TreasureSpec.GetTalk(Treasure.Sunstone)] = [new(Speaker.Dot, "A Sunstone! It is warm like a holiday."), new(Speaker.Dot, "It repairs you slowly when nobody fights.")],
         [TreasureSpec.GetTalk(Treasure.Umbrella)] = [new(Speaker.Tock, "An umbrella, made of one leaf."), new(Speaker.Dot, "Hold the jump button, and you glide much farther with it.")],
         [TreasureSpec.GetTalk(Treasure.Ember)] = [new(Speaker.Dot, "An Ember Heart! It never gets cold."), new(Speaker.Dot, "It saves you from one defeat, once for each goal. Please do not test it.")],
-        [TreasureSpec.GetTalk(Treasure.Coil)] = [new(Speaker.Tock, "The wrench hums."), new(Speaker.Dot, "That is the Storm Coil! Now each blow also hits everybody around you.")],
+        [TreasureSpec.GetTalk(Treasure.Coil)] = [new(Speaker.Tock, "The hammer hums."), new(Speaker.Dot, "That is the Storm Coil! Now each blow also hits everybody around you.")],
         [TreasureSpec.GetTalk(Treasure.Lens)] = [new(Speaker.Dot, "A Moon Lens! Your weapons see their mistakes now."), new(Speaker.Dot, "They learn much faster with it.")],
         ["foundry-start"] =
         [
             new(Speaker.Dot, "This is it. No trees, no wind, no dust. Only his name on every wall."),
             new(Speaker.Tock, "It is not a world. It is a machine that eats worlds."),
-            new(Speaker.Dot, "Then it needs a repair. A big one. With the wrench."),
+            new(Speaker.Dot, "Then it needs a repair. A big one. With the hammer."),
         ],
         ["foundry-guard"] = [new(Speaker.Grasp, "You broke my line of robots! Do you know how many forms I must fill in now?")],
         ["foundry-core"] =
         [
             new(Speaker.Dot, "The hearths are behind that gate. Buy what you need, because there is no stall after this one."),
             new(Speaker.Tock, "Dot, if this goes wrong..."),
-            new(Speaker.Dot, "Then I want the wrench. Now go!"),
+            new(Speaker.Dot, "Then I want the hammer. Now go!"),
         ],
         ["foundry-boss"] =
         [

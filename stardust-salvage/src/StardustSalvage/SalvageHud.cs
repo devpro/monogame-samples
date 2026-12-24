@@ -96,13 +96,36 @@ public sealed class SalvageHud(Canvas hud, GraphicsDevice device) : IDisposable
         }
     }
 
+    /// <summary>
+    /// Draws the cross of the free aim in the middle of the view. It turns gold on a target.
+    /// </summary>
+    public void DrawCross(Vector2 place, bool isOnTarget)
+    {
+        var (gap, color) = (isOnTarget ? 6 : 9, isOnTarget ? Gold : Text);
+        // draws a dark edge first, so that the cross is seen on snow and on the sky
+        foreach (var (edge, tint) in new[] { (1, Panel * 0.7f), (0, color) })
+        {
+            Add(-1.5f, -1.5f, 3, 3);
+            Add(-gap - 10, -1, 10, 2);
+            Add(gap, -1, 10, 2);
+            Add(-1, -gap - 10, 2, 10);
+            Add(-1, gap, 2, 10);
+
+            void Add(float x, float y, float width, float height)
+            {
+                hud.Rectangle(place.X + x - edge, place.Y + y - edge, width + (edge * 2), height + (edge * 2), tint);
+            }
+        }
+    }
+
     public void DrawTarget(Target target, Vector2 place, bool isAiming)
     {
         const float size = 15;
-        var color = isAiming ? Gold : Text * 0.75f;
+        var color = Text * 0.75f;
         foreach (var x in new[] { -1, 1 })
         {
-            foreach (var y in new[] { -1, 1 })
+            // leaves the marks out in the free aim, because they would look like a lock
+            foreach (var y in isAiming ? [] : new[] { -1, 1 })
             {
                 hud.Rectangle(place.X + (x * size) - (x > 0 ? 7 : 0), place.Y + (y * size), 7, 2, color);
                 hud.Rectangle(place.X + (x * size), place.Y + (y * size) - (y > 0 ? 7 : 0), 2, 7, color);
@@ -469,10 +492,10 @@ public sealed class SalvageHud(Canvas hud, GraphicsDevice device) : IDisposable
         hud.Text($"/ {weapon.MaxAmmo}", x + 106 + hud.Measure($"{(int)weapon.Ammo}", 4), y + 27, Soft);
         hud.Text($"{weapon.Name} {weapon.Level}", x + 14, y + 58, Gold);
         hud.Bar(x + 16, y + 79, 212, 4, weapon.IsMaster ? 1 : weapon.Experience / weapon.NextLevel, Teal);
-        if (profile.Weapons.Count > 1)
-        {
-            hud.Text($"{Name(input, "Y", "Tab")}: weapons", x + 14, y - 22, Soft);
-        }
+        var aim = $"{Name(input, "Left trigger", "Right button")}: aim";
+        var help = profile.Weapons.Count > 1 ? $"{aim}   {Name(input, "Y", "Tab")}: weapons" : aim;
+        hud.Rectangle(x, y - 28, 244, 26, Panel * 0.78f);
+        hud.Text(help, x + 14, y - 25, Soft);
     }
 
     private void DrawGoal(Mission mission, float width)

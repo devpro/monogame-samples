@@ -340,7 +340,7 @@ public sealed class ShellRoller(Vector3 arena) : Guardian("Mudwick", 3900, arena
 }
 
 /// <summary>
-/// Grumblefrost rolls large snowballs over the frozen lake. A blow of the wrench sends one back.
+/// Grumblefrost rolls large snowballs over the frozen lake. A blow of the hammer sends one back.
 /// </summary>
 public sealed class SnowBear(Vector3 arena) : Guardian("Grumblefrost", 5400, arena, 21)
 {
@@ -374,7 +374,7 @@ public sealed class SnowBear(Vector3 arena) : Guardian("Grumblefrost", 5400, are
     public override string Hint => State switch
     {
         Mode.Stunned => "Right on the nose! Shoot!",
-        Mode.Throw => "Hit the snowball with the wrench!",
+        Mode.Throw => "Hit the snowball with the hammer!",
         Mode.Pounce => "Run, then jump over the wave!",
         _ => "Wait for the snowballs"
     };

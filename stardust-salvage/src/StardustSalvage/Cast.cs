@@ -31,6 +31,7 @@ public sealed class Cast : IDisposable
     private readonly Rig _barrel;
     private readonly Rig _blaster;
     private readonly Rig _repeater;
+    private readonly Rig _hammer;
     private readonly Rig[] _animals;
     private readonly Creature _crab;
     private readonly Creature _snail;
@@ -77,13 +78,15 @@ public sealed class Cast : IDisposable
             () => Load("polygonal/013_Octogecko_Art.glb", 1.1f, false),
             () => Load("polygonal/014_Penturtlen_Art.glb", 0.65f),
             () => Load("polygonal/022_Triplicoon_Art.glb", 0.75f),
-            () => Load("polygonal/019_Boargram_Art.glb", 0.8f)
+            () => Load("polygonal/019_Boargram_Art.glb", 0.8f),
+            () => Load("nasa/Hammer.glb", 1.15f, false, 0, true)
         };
         var rigs = tasks.AsParallel().AsOrdered().Select(task => task()).ToArray();
         (_robot, _dot, _grunt, _beetle, _bee, _brute, _shark, _saucer) = (rigs[0], rigs[1], rigs[2], rigs[3], rigs[4], rigs[5], rigs[6], rigs[7]);
         (_titan, _grasp, _rocket, _mushroom, _barrel, _blaster, _repeater) = (rigs[8], rigs[9], rigs[10], rigs[11], rigs[12], rigs[13], rigs[14]);
         (_crab, _snail, _bear, _dragon, _owl) = (new(rigs[15]), new(rigs[16]), new(rigs[17]), new(rigs[18]), new(rigs[19]));
-        _animals = rigs[20..];
+        _animals = rigs[20..26];
+        _hammer = rigs[26];
         _hero = new HeroBody(device, _robot, Path.Combine(folder, "godot", "textures"));
         _friend = new Animator(_dot.Model, "Idle");
         _neck = _titan.Model.FindNode("Neck");
@@ -110,7 +113,7 @@ public sealed class Cast : IDisposable
     {
         _friend.Update(elapsed);
         var isArmed = mission.Profile.Current is not null;
-        _hero.Update(mission.Hero, mission.IsDown, isArmed, isArmed && (isFiring || (mission.Aimed is not null && mission.IsFighting)), elapsed);
+        _hero.Update(mission.Hero, mission.IsDown, isArmed, isArmed && (isFiring || mission.AimPoint is not null || (mission.Aimed is not null && mission.IsFighting)), elapsed);
         foreach (var foe in mission.Foes.Where(foe => foe.Kind != FoeKind.Target))
         {
             var animator = _animators.GetValue(foe, _ => CreateAnimator(foe));
@@ -144,6 +147,7 @@ public sealed class Cast : IDisposable
     public void DrawHero(Hero hero, Weapon? weapon, Vector3 look, float time)
     {
         _hero.Draw(hero, look);
+        DrawHammer(hero, weapon is not null);
         if (weapon is null || hero.StrikeLeft > 0)
         {
             return;
@@ -162,32 +166,94 @@ public sealed class Cast : IDisposable
     }
 
     /// <summary>
-    /// Draws the wrench of a blow and the rotor of a glide. It follows the hero, whose hand moves with the body.
+    /// Draws the hammer: in the hand for a blow and without a weapon, and else on the back.
     /// </summary>
-    public void DrawTools(Shapes shapes, Hero hero, float time)
+    private void DrawHammer(Hero hero, bool isArmed)
     {
+        const float length = 1.15f;
+        var (handle, face, middle) = (Vector3.Up, Vector3.Right, Vector3.Zero);
         if (hero.StrikeLeft > 0)
         {
-            var (way, hand) = (_hero.HandWay, _hero.Hand);
-            var turn = Matrix.CreateWorld(Vector3.Zero, way, Vector3.Up);
-            var steel = new Color(150, 156, 176);
-            shapes.Box(turn * Matrix.CreateTranslation(hand + (way * 0.45f)), new Vector3(0.1f, 0.08f, 1), new Color(196, 142, 72));
-            shapes.Box(turn * Matrix.CreateTranslation(hand + (way * 1)), new Vector3(0.36f, 0.12f, 0.24f), steel);
-            foreach (var side in new[] { -0.14f, 0.14f })
+            // turns the hammer farther than the arm, as a wrist does, and strikes with the flat end
+            var tilt = MathHelper.Lerp(2.1f, -0.15f, _hero.Swing);
+            handle = (hero.Facing * MathF.Cos(tilt)) + (Vector3.Up * MathF.Sin(tilt));
+            face = (hero.Facing * MathF.Sin(tilt)) - (Vector3.Up * MathF.Cos(tilt));
+            middle = _hero.Hand + (handle * length * 0.3f);
+        }
+        else if (!isArmed)
+        {
+            // holds it across the hand, as a fist does
+            handle = Vector3.Normalize(Vector3.Cross(Vector3.Cross(hero.Facing, Vector3.Up), _hero.HandWay));
+            face = _hero.HandWay;
+            middle = _hero.Hand + (handle * length * 0.22f);
+        }
+        else
+        {
+            var pack = _hero.Pack;
+            handle = Vector3.Normalize((pack.Up * 0.8f) - (pack.Right * 0.6f));
+            face = Vector3.Normalize((pack.Up * 0.6f) + (pack.Right * 0.8f));
+            middle = pack.Translation + (pack.Backward * 0.2f);
+        }
+
+        _renderer.Paint = part => part.Material switch
+        {
+            "grip" => new Vector3(0.86f, 0.5f, 0.2f),
+            "HAMMER" => new Vector3(0.44f, 0.46f, 0.54f),
+            _ => new Vector3(0.62f, 0.66f, 0.76f)
+        };
+        _renderer.Draw(_hammer.Model, _hammer.Model.RestMatrices, _hammer.GetWorld(Matrix.CreateWorld(middle, handle, Vector3.Cross(face, handle))));
+        _renderer.Paint = null;
+    }
+
+    /// <summary>
+    /// Draws the wings of a glide. They come out of the pack on the back, and follow it.
+    /// </summary>
+    public void DrawTools(Shapes shapes)
+    {
+        var open = _hero.Wings;
+        if (open < 0.04f)
+        {
+            return;
+        }
+
+        var pack = _hero.Pack;
+        var (white, shade, edge) = (new Color(226, 226, 234), new Color(176, 178, 196), new Color(226, 146, 70));
+        foreach (var side in new[] { -1, 1 })
+        {
+            // unfolds from the pack to the side, and rises a little to the tip
+            var (rootFront, rootBack) = (Place(0.1f, 0.12f, 0.02f), Place(0.1f, -0.2f, 0.1f));
+            var (middleFront, middleBack) = (Place(0.78f * open, 0.3f, 0), Place(0.72f * open, -0.18f, 0.22f));
+            var (tipFront, tipBack) = (Place(1.5f * open, 0.3f, 0.3f), Place(1.42f * open, 0.06f, 0.42f));
+            var under = pack.Down * 0.05f;
+            foreach (var (lift, color, far) in new[] { (Vector3.Zero, white, shade), (under, shade, shade) })
             {
-                shapes.Box(turn * Matrix.CreateTranslation(hand + (way * 1.2f) + (turn.Right * side)), new Vector3(0.1f, 0.12f, 0.3f), steel);
+                shapes.Quad(rootFront + lift, middleFront + lift, middleBack + lift, rootBack + lift, color);
+                shapes.Quad(middleFront + lift, tipFront + lift, tipBack + lift, middleBack + lift, Color.Lerp(color, far, 0.4f));
+            }
+
+            Bar(rootFront, middleFront, 0.09f, edge);
+            Bar(middleFront, tipFront, 0.07f, edge);
+            Bar(tipFront, tipBack, 0.05f, edge);
+            Bar(rootBack, middleBack, 0.05f, shade);
+            Bar(middleBack, tipBack, 0.05f, shade);
+            // joins the wing to the pack with a thick arm
+            Bar(pack.Translation, rootFront + ((middleFront - rootFront) * 0.35f), 0.13f, new Color(84, 86, 104));
+
+            // blows a short blue flame of one brightness, because a moving one flickers
+            var nozzle = Place(0.17f, -0.2f, 0.12f);
+            Bar(Place(0.17f, 0.02f, 0.1f), nozzle, 0.14f, new Color(84, 86, 104));
+            shapes.Pyramid(Matrix.CreateWorld(nozzle, pack.Forward, pack.Down), new Vector3(0.12f, 0.4f * open, 0.12f), new Color(132, 196, 226));
+
+            Vector3 Place(float aside, float up, float back)
+            {
+                return pack.Translation + (pack.Right * side * aside) + (pack.Up * up) + (pack.Backward * back);
             }
         }
 
-        if (hero.IsGliding)
+        void Bar(Vector3 from, Vector3 to, float thick, Color color)
         {
-            // turns at a calm speed, because fast blades flicker
-            var top = hero.Position + new Vector3(0, 2.15f, 0) - (hero.Facing * 0.1f);
-            shapes.Box(top - new Vector3(0, 0.3f, 0), new Vector3(0.08f, 0.62f, 0.08f), new Color(120, 124, 148));
-            for (var i = 0; i < 2; i++)
-            {
-                shapes.Box(top, new Vector3(1.9f, 0.04f, 0.2f), new Color(226, 182, 104), (time * 7) + (i * MathHelper.PiOver2));
-            }
+            var way = to - from;
+            shapes.Box(Matrix.CreateWorld((from + to) / 2, Vector3.Normalize(way), pack.Up), new Vector3(thick, thick, way.Length()), color);
         }
     }
 
