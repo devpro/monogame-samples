@@ -12,7 +12,7 @@ public class LevelLightTest
     public void Light_NeverDropsSuddenly_WhileTheHeroExplores(int seed)
     {
         const float elapsed = 1 / 60f;
-        var world = new RogueWorld(new Random(seed));
+        var world = new RogueWorld(new RunData { Seed = seed, Depth = 2 });
         var fighter = new Fighter(world);
         var dungeon = world.Dungeon;
         var light = new LevelLight(dungeon);

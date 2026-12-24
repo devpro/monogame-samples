@@ -8,6 +8,7 @@ namespace Rogue3D;
 public sealed class Torches
 {
     private const int Spacing = 4;
+    private const int LanternSpacing = 6;
     private const float Reach = 5.5f;
 
     private static readonly Vector3 s_sky = Vector3.Normalize(new Vector3(0.3f, 1, 0.5f));
@@ -19,13 +20,21 @@ public sealed class Torches
     public Torches(Dungeon dungeon, Place place)
     {
         _place = place;
+        // has no lamp in the wood and in the snow, where the sky gives the light
+        if (place.Flame == default)
+        {
+            return;
+        }
+
+        var spacing = place.IsOutside ? LanternSpacing : Spacing;
         for (var y = 0; y < Dungeon.Height; y++)
         {
             for (var x = 0; x < Dungeon.Width; x++)
             {
                 var tile = new Point(x, y);
-                var isUnderWall = dungeon[tile] == Tile.Floor && dungeon[tile + Directions.Up] == Tile.Wall;
-                if (isUnderWall && _tiles.TrueForAll(other => Math.Abs(other.X - x) + Math.Abs(other.Y - y) >= Spacing))
+                var isUnderWall = dungeon[tile] == Tile.Floor && dungeon[tile + Directions.Up] == Tile.Wall
+                    && !dungeon.Obstacles.Contains(tile + Directions.Up) && (!place.IsOutside || IsApart(dungeon, tile));
+                if (isUnderWall && _tiles.TrueForAll(other => Math.Abs(other.X - x) + Math.Abs(other.Y - y) >= spacing))
                 {
                     _tiles.Add(tile);
                     _distances[tile] = dungeon.MeasureDistances(tile);
@@ -46,7 +55,8 @@ public sealed class Torches
 
     public Vector3 GetLight(Vector3 position, Vector3 normal, IReadOnlyList<Point> torches)
     {
-        var light = _place.Ambient * (0.55f + (0.45f * MathF.Max(0, Vector3.Dot(normal, s_sky))));
+        var sky = MathF.Max(0, Vector3.Dot(normal, s_sky));
+        var light = (_place.Ambient * (0.55f + (0.45f * sky))) + (_place.Sun * sky);
         foreach (var torch in torches)
         {
             var offset = GetFlame(torch) - position;
@@ -75,7 +85,21 @@ public sealed class Torches
     /// </summary>
     public IReadOnlyList<Point> FindAround(Point tile)
     {
+        // has no wall to stop the light outside
+        if (_place.IsOutside)
+        {
+            return [.. _tiles.Where(torch => Vector2.Distance(tile.ToVector2(), torch.ToVector2()) < Reach + 1.5f)];
+        }
+
         return [.. _tiles.Where(torch => IsLit(tile, torch))];
+    }
+
+    /// <summary>
+    /// Keeps the lanterns away from the two ends of a level outside, where something else stands.
+    /// </summary>
+    private static bool IsApart(Dungeon dungeon, Point tile)
+    {
+        return new[] { dungeon.Start, dungeon.End }.All(end => Vector2.Distance(tile.ToVector2(), end.ToVector2()) > 3);
     }
 
     private bool IsLit(Point tile, Point torch)

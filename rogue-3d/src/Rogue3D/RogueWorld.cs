@@ -33,7 +33,9 @@ public enum WorldEventKind
     Cast,
     BoltBroken,
     Block,
-    PerfectBlock
+    PerfectBlock,
+    BoltReturned,
+    Crash
 }
 
 /// <summary>
@@ -53,13 +55,15 @@ public readonly record struct Orders(
 /// </summary>
 public sealed class RogueWorld
 {
-    public const int LastDepth = 5;
     public const int HealthGain = 5;
     public const int AttackGain = 1;
 
     private const int ViewRadius = 7;
+    // sees further under the sky
+    private const int OutsideViewRadius = 11;
     private const int HuntDistance = 10;
     private const int PotionHealing = 12;
+    private const int FirstArcherDepth = 3;
     private const int MaxMessages = 5;
 
     private const float HeroSpeed = 3.7f;
@@ -90,8 +94,19 @@ public sealed class RogueWorld
     private const float LeapTime = 0.45f;
     private const float LeapSpeed = 11;
     private const float BoltSpeed = 4.5f;
+    private const float ArrowSpeed = 6.5f;
+    // is a little slower than a run of the hero to the side of the blade
+    private const float WhirlSpeed = 2.7f;
+    private const float WhirlTime = 2.4f;
+    private const float WhirlDelay = 0.7f;
+    private const float ChargeTime = 1.3f;
+    private const float ChargeSpeed = 9.5f;
+    private const float CrashTime = 2.4f;
+    // keeps a fight against archers at a distance that a player sees
+    private const float ArcherBackDistance = 3;
 
-    private readonly Random _random;
+    private readonly RunData _start;
+    private Random _random;
     private readonly List<Creature> _monsters = [];
     private readonly Dictionary<Point, Item> _items = [];
     private readonly List<Bolt> _bolts = [];
@@ -113,14 +128,29 @@ public sealed class RogueWorld
     private bool[,] _explored = new bool[Dungeon.Width, Dungeon.Height];
 
     public RogueWorld(Random random)
+        : this(new RunData { Seed = random.Next() })
     {
-        _random = random;
-        Dungeon = Dungeon.Generate(random);
-        Hero = new Creature(CreatureKind.Hero, Dungeon.Start, 24, 4);
+    }
+
+    public RogueWorld(RunData run)
+    {
+        _start = run;
+        (Depth, Level, Experience, Potions, Gold) = (run.Depth, run.Level, run.Experience, run.Potions, run.Gold);
+        _random = CreateRandom(Depth);
+        Dungeon = GenerateLevel();
+        Hero = new Creature(CreatureKind.Hero, Dungeon.Start, run.MaxHealth, run.Attack) { Health = run.Health };
+        Arrival = run;
         Populate();
         Look();
         Log("Find the amulet on level " + LastDepth);
     }
+
+    public static int LastDepth => Place.Count;
+
+    /// <summary>
+    /// Gets the hero as he came to the deepest level, to save the game.
+    /// </summary>
+    public RunData Arrival { get; private set; }
 
     public Dungeon Dungeon { get; private set; }
 
@@ -153,13 +183,13 @@ public sealed class RogueWorld
 
     public GameStatus Status { get; private set; } = GameStatus.Playing;
 
-    public int Depth { get; private set; } = 1;
+    public int Depth { get; private set; }
 
-    public int Potions { get; private set; } = 1;
+    public int Potions { get; private set; }
 
     public int Gold { get; private set; }
 
-    public int Level { get; private set; } = 1;
+    public int Level { get; private set; }
 
     public int Experience { get; private set; }
 
@@ -281,7 +311,8 @@ public sealed class RogueWorld
         }
 
         // lets a dash stop a blow, because a player who sees an attack must be able to leave
-        if (_wishTime > 0 && (Hero.State is CreatureState.Ready or CreatureState.Blocking || (_wish == CreatureState.Dashing && Hero.State != CreatureState.Dashing)))
+        if (_wishTime > 0 && (Hero.State is CreatureState.Ready or CreatureState.Blocking
+            || (_wish == CreatureState.Dashing && Hero.State != CreatureState.Dashing)))
         {
             Start(_wish, move);
         }
@@ -347,7 +378,8 @@ public sealed class RogueWorld
     /// </summary>
     private void FaceDanger(Vector2 move)
     {
-        var danger = _monsters.Where(monster => Vector2.Distance(monster.Position, Hero.Position) < (monster.IsBoss ? 9 : 3.5f)
+        var danger = _monsters.Where(monster => Vector2.Distance(monster.Position, Hero.Position)
+                    < (monster.IsBoss ? 9 : monster.Kind == CreatureKind.Archer ? monster.Style.Reach : 3.5f)
                 && Dungeon.HasLineOfSight(Hero.Tile, monster.Tile))
             .OrderBy(monster => monster.State == CreatureState.Preparing ? 0 : 1)
             .ThenBy(monster => Vector2.Distance(monster.Position, Hero.Position)).FirstOrDefault();
@@ -428,7 +460,7 @@ public sealed class RogueWorld
         }
 
         Hero.HasStruck = true;
-        foreach (var bolt in _bolts.Where(bolt => Vector2.Distance(bolt.Position, Hero.Position) < SpinReach))
+        foreach (var bolt in _bolts.Where(bolt => !bolt.IsReturned && Vector2.Distance(bolt.Position, Hero.Position) < SpinReach))
         {
             bolt.IsGone = true;
             Report(WorldEventKind.BoltBroken, Hero);
@@ -670,9 +702,25 @@ public sealed class RogueWorld
         }
         else
         {
+            _random = CreateRandom(depth);
             Dungeon = GenerateLevel();
             _explored = new bool[Dungeon.Width, Dungeon.Height];
-            Populate();
+            // finds nobody above the level where a saved game starts, because the hero already came through
+            if (depth >= _start.Depth)
+            {
+                Populate();
+                Arrival = _start with
+                {
+                    Depth = depth,
+                    Level = Level,
+                    Experience = Experience,
+                    Health = Hero.Health,
+                    MaxHealth = Hero.MaxHealth,
+                    Attack = Hero.Attack,
+                    Potions = Potions,
+                    Gold = Gold
+                };
+            }
         }
 
         Hero.Position = (isUp ? Dungeon.End : Dungeon.Start).ToVector2();
@@ -684,18 +732,15 @@ public sealed class RogueWorld
 
     private Dungeon GenerateLevel()
     {
-        return Dungeon.Generate(_random, GetBossKind() is not null, Place.IsCave);
+        return Place.IsOutside
+            ? Dungeon.GenerateOutside(_random, Place.Boss is not null, Place.Ground == Ground.Graveyard)
+            : Dungeon.Generate(_random, Place.Boss is not null, Place.IsCave);
     }
 
-    private CreatureKind? GetBossKind()
+    private Random CreateRandom(int depth)
     {
-        return Depth switch
-        {
-            2 => CreatureKind.Warden,
-            4 => CreatureKind.Stalker,
-            LastDepth => CreatureKind.King,
-            _ => null
-        };
+        // gives each level its own numbers, so that it does not depend on what happened before
+        return new Random(unchecked(_start.Seed + (depth * 7919)));
     }
 
     private float GetGroundSpeed(Creature creature)
@@ -723,12 +768,27 @@ public sealed class RogueWorld
             case CreatureState.Ready:
                 Hunt(monster, elapsed);
                 break;
+            case CreatureState.Preparing when monster.Kind == CreatureKind.Archer && monster.Progress < 0.6f:
+                // follows the hero at first, then keeps its aim, so that a late step to the side avoids the arrow
+                monster.Facing = GetDirection(monster, Hero);
+                break;
+            case CreatureState.Recovering when monster.Kind == CreatureKind.Archer
+                && Vector2.Distance(monster.Position, Hero.Position) < ArcherBackDistance:
+                monster.Facing = GetDirection(monster, Hero);
+                Slide(monster, -monster.Facing * monster.Style.Speed * elapsed);
+                break;
         }
     }
 
     private void Blow(Creature monster)
     {
         Report(WorldEventKind.Blow, monster);
+        if (monster.Kind == CreatureKind.Archer)
+        {
+            _bolts.Add(new Bolt(monster, monster.Position + (monster.Facing * 0.4f), monster.Facing * ArrowSpeed));
+            return;
+        }
+
         if (CanReach(monster, Hero, monster.Style.Reach, 0.5f))
         {
             HurtHero(monster, GetDirection(monster, Hero));
@@ -763,12 +823,12 @@ public sealed class RogueWorld
     /// </summary>
     private bool Block(Creature attacker, Vector2 direction)
     {
-        if (Hero.State != CreatureState.Blocking || Vector2.Dot(Hero.Facing, -direction) < 0.1f)
+        if (!IsBehindShield(direction))
         {
             return false;
         }
 
-        var isPerfect = _isPerfectReady && Hero.StateTime < PerfectTime;
+        var isPerfect = IsPerfectBlock();
         Report(isPerfect ? WorldEventKind.PerfectBlock : WorldEventKind.Block, Hero, attacker);
         if (isPerfect)
         {
@@ -789,6 +849,16 @@ public sealed class RogueWorld
         }
 
         return true;
+    }
+
+    private bool IsBehindShield(Vector2 direction)
+    {
+        return Hero.State == CreatureState.Blocking && Vector2.Dot(Hero.Facing, -direction) >= 0.1f;
+    }
+
+    private bool IsPerfectBlock()
+    {
+        return _isPerfectReady && Hero.StateTime < PerfectTime;
     }
 
     private void ActBoss(Creature boss, float elapsed)
@@ -822,15 +892,32 @@ public sealed class RogueWorld
                 boss.Enter(CreatureState.Recovering, boss.Move!.RecoverTime);
                 break;
             case CreatureState.Dashing:
-                Slide(boss, boss.Facing * LeapSpeed * elapsed);
-                if (!boss.HasStruck && Vector2.Distance(boss.Position, Hero.Position) < boss.Move!.Reach)
+                var last = boss.Position;
+                var speed = boss.Move!.Kind == BossMoveKind.Charge ? ChargeSpeed : LeapSpeed;
+                Slide(boss, boss.Facing * speed * elapsed);
+                KeepInRoom(boss);
+                if (boss.Move.Kind == BossMoveKind.Charge && Vector2.Distance(boss.Position, last) < speed * elapsed * 0.4f)
+                {
+                    // is the best moment to strike back
+                    boss.Enter(CreatureState.Stunned, CrashTime);
+                    Report(WorldEventKind.Crash, boss);
+                    break;
+                }
+
+                if (!boss.HasStruck && Vector2.Distance(boss.Position, Hero.Position) < boss.Move.Reach)
                 {
                     boss.HasStruck = true;
                     HurtHero(boss, GetDirection(boss, Hero));
                 }
 
                 break;
-            case CreatureState.Recovering when isOver:
+            case CreatureState.Spinning when isOver:
+                boss.Enter(CreatureState.Recovering, boss.Move!.RecoverTime);
+                break;
+            case CreatureState.Spinning:
+                Whirl(boss, elapsed);
+                break;
+            case CreatureState.Recovering or CreatureState.Stunned when isOver:
                 boss.Enter(CreatureState.Ready, 0);
                 break;
             case CreatureState.Ready:
@@ -838,7 +925,38 @@ public sealed class RogueWorld
                 break;
         }
 
-        // keeps the boss in its room, because it is too large for a corridor
+        KeepInRoom(boss);
+    }
+
+    /// <summary>
+    /// Goes after the hero with a turning blade, which strikes at a regular pace.
+    /// </summary>
+    private void Whirl(Creature boss, float elapsed)
+    {
+        var offset = Hero.Position - boss.Position;
+        if (offset.Length() > 0.8f)
+        {
+            Slide(boss, Vector2.Normalize(offset) * WhirlSpeed * elapsed);
+        }
+
+        if (boss.StateTime >= boss.NextBlow)
+        {
+            boss.NextBlow += WhirlDelay;
+            Report(WorldEventKind.Blow, boss);
+            if (CanReach(boss, Hero, boss.Move!.Reach, boss.Move.MinimumCosine))
+            {
+                HurtHero(boss, GetDirection(boss, Hero));
+                // stops after a hit, because a hero in a corner could not leave the blade
+                boss.Enter(CreatureState.Recovering, boss.Move.RecoverTime);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Keeps a boss in its room, because it is too large for a corridor.
+    /// </summary>
+    private void KeepInRoom(Creature boss)
+    {
         var room = Dungeon.Rooms[^1];
         boss.Position = Vector2.Clamp(
             boss.Position, new Vector2(room.Left + 0.3f, room.Top + 0.3f), new Vector2(room.Right - 1.3f, room.Bottom - 1.3f));
@@ -870,6 +988,12 @@ public sealed class RogueWorld
             case BossMoveKind.Leap:
                 boss.Enter(CreatureState.Dashing, LeapTime);
                 return;
+            case BossMoveKind.Charge:
+                boss.Enter(CreatureState.Dashing, ChargeTime);
+                return;
+            case BossMoveKind.Whirl:
+                boss.Enter(CreatureState.Spinning, WhirlTime);
+                return;
             case BossMoveKind.Cast:
                 foreach (var angle in new[] { -0.4f, 0, 0.4f })
                 {
@@ -883,7 +1007,7 @@ public sealed class RogueWorld
                 foreach (var side in new[] { Directions.Left, Directions.Right })
                 {
                     var help = Creature.CreateMonster(CreatureKind.Minion, boss.Tile);
-                    help.Attack += Depth / 2;
+                    help.Attack += GetExtraAttack();
                     help.AlertTime = AlertTime;
                     Slide(help, side.ToVector2() * 0.9f);
                     Add(help);
@@ -904,15 +1028,35 @@ public sealed class RogueWorld
 
     private void MoveBolts(float elapsed)
     {
-        foreach (var bolt in _bolts.Where(bolt => !bolt.IsGone))
+        // copies the list, because a bolt that comes back can kill the king, whose bolts all vanish
+        foreach (var bolt in _bolts.Where(bolt => !bolt.IsGone).ToArray())
         {
             bolt.Position += bolt.Velocity * elapsed;
             var tile = new Point((int)MathF.Round(bolt.Position.X), (int)MathF.Round(bolt.Position.Y));
             // goes through the hero during a dash, like every other blow
-            if (_safeTime <= 0 && Vector2.Distance(bolt.Position, Hero.Position) < Bolt.Radius)
+            if (bolt.IsReturned)
             {
-                bolt.IsGone = true;
-                HurtHero(bolt.Owner, Vector2.Normalize(bolt.Velocity));
+                var target = _monsters.Find(monster => Vector2.Distance(bolt.Position, monster.Position) < monster.Size + 0.2f);
+                if (target is not null)
+                {
+                    bolt.IsGone = true;
+                    Strike(target, false);
+                }
+            }
+            else if (_safeTime <= 0 && Vector2.Distance(bolt.Position, Hero.Position) < Bolt.Radius)
+            {
+                var direction = Vector2.Normalize(bolt.Velocity);
+                if (IsPerfectBlock() && IsBehindShield(direction))
+                {
+                    bolt.IsReturned = true;
+                    bolt.Velocity = GetDirection(Hero, bolt.Owner) * bolt.Velocity.Length() * 1.4f;
+                    Report(WorldEventKind.BoltReturned, Hero);
+                }
+                else
+                {
+                    bolt.IsGone = true;
+                    HurtHero(bolt.Owner, direction);
+                }
             }
 
             bolt.IsGone |= Dungeon[tile] == Tile.Wall;
@@ -924,7 +1068,7 @@ public sealed class RogueWorld
     private void EndBossFight(Creature boss)
     {
         Report(WorldEventKind.BossDeath, boss);
-        Log(Depth == LastDepth ? "The amulet is free" : "The stairs are open");
+        Log(Depth == LastDepth ? "The amulet is free" : "The way out is open");
         _bolts.Clear();
         foreach (var monster in _monsters)
         {
@@ -1009,13 +1153,14 @@ public sealed class RogueWorld
     {
         _lookTile = Hero.Tile;
         _distances = Dungeon.MeasureDistances(_lookTile);
+        var radius = Place.IsOutside ? OutsideViewRadius : ViewRadius;
         for (var x = 0; x < Dungeon.Width; x++)
         {
             for (var y = 0; y < Dungeon.Height; y++)
             {
                 var position = new Point(x, y);
                 var offset = position - _lookTile;
-                _visible[x, y] = (offset.X * offset.X) + (offset.Y * offset.Y) <= ViewRadius * ViewRadius
+                _visible[x, y] = (offset.X * offset.X) + (offset.Y * offset.Y) <= radius * radius
                     && Dungeon.HasLineOfSight(_lookTile, position);
             }
         }
@@ -1058,7 +1203,7 @@ public sealed class RogueWorld
     private void Populate()
     {
         var rooms = Dungeon.Rooms.Skip(1);
-        if (GetBossKind() is { } boss)
+        if (Place.Boss is { } boss)
         {
             // leaves the room of the boss without other monsters
             rooms = rooms.SkipLast(1);
@@ -1067,16 +1212,19 @@ public sealed class RogueWorld
 
         foreach (var room in rooms)
         {
-            var count = _random.Next(1, 3 + ((Depth + 1) / 2));
+            // puts more of them in a clearing, which is larger than a room
+            var count = _random.Next(1, 3 + ((Depth + 1) / 2)) + (Place.IsOutside ? 1 : 0);
             for (var i = 0; i < count; i++)
             {
                 if (PickFreeTile(room) is { } position)
                 {
                     var strength = _random.Next(Depth + 2);
-                    var kind = strength < 2 ? CreatureKind.Minion : strength < 5 ? CreatureKind.Rogue : CreatureKind.Warrior;
+                    var isArcher = Depth >= FirstArcherDepth && _random.Next(4) == 0;
+                    var kind = isArcher ? CreatureKind.Archer
+                        : strength < 2 ? CreatureKind.Minion : strength < 5 ? CreatureKind.Rogue : CreatureKind.Warrior;
                     var monster = Creature.CreateMonster(kind, position);
                     // follows the hero, who grows with each level too
-                    monster.Attack += Depth / 2;
+                    monster.Attack += GetExtraAttack();
                     monster.Health = monster.MaxHealth += (Depth - 1) * 2;
                     Add(monster);
                 }
@@ -1088,6 +1236,11 @@ public sealed class RogueWorld
                 Add(itemPosition, roll < 5 ? Item.Gold : roll < 9 ? Item.Potion : Item.Sword);
             }
         }
+    }
+
+    private int GetExtraAttack()
+    {
+        return Depth * 2 / 3;
     }
 
     private Point? PickFreeTile(Rectangle room)

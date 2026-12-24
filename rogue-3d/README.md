@@ -2,8 +2,15 @@
 
 ![The hero in a dungeon](screenshot.png)
 
-The hero goes down five levels to find the amulet, and the skeletons attack at the same time.
-Death is final, and every game has new levels.
+The hero goes through eight places to find the amulet, some under the sky and some under the ground, and the skeletons attack at the same time.
+Every game has new levels.
+
+The menu gives two ways to play:
+
+- **Adventure**: a death starts the level again.
+- **One life**: a death ends the game.
+
+The game is saved at the arrival on each new level.
 
 A skeleton raises its weapon before it strikes.
 A slash hits the skeletons ahead and stops their attack, except for the warriors.
@@ -12,21 +19,27 @@ A dash goes through a blow without harm.
 The shield stops the blows and the bolts from the front, until its guard is empty.
 A shield raised just before a blow costs nothing, and stuns the skeleton.
 
-Each level is another place, and three of them have a boss that keeps the way out closed:
+![The hero in the snow of the White Pass](outside.png)
+
+Each level is another place, and four of them have a boss that keeps the way out closed:
 
 Level | Place             | Danger
-------|-------------------|-----------------------------------------------------
-1     | The Cellar        | The first skeletons
-2     | The Crypt         | The Warden, slow, whose sweep goes all around
-3     | The Drowned Caves | Pools that slow every creature
-4     | The Ember Halls   | The Stalker, fast, who leaps across the room
-5     | The Throne of Ash | The Ashen King, who throws bolts and calls skeletons
+------|-------------------|-------------------------------------------------------------------------
+1     | The Autumn Wood   | The first skeletons, among the trees
+2     | The Cellar        | Corridors
+3     | The Crypt         | The first archers, and the Warden, slow, whose sweep goes all around
+4     | The Old Graveyard | Groups that come from several sides
+5     | The White Pass    | The Reaver, who charges and turns with his axe
+6     | The Drowned Caves | Pools that slow every creature
+7     | The Ember Halls   | The Stalker, fast, who leaps across the room
+8     | The Throne of Ash | The Ashen King, who throws bolts and calls skeletons
 
-A slash or a spin breaks the bolts of the king.
+A slash or a spin breaks an arrow and the bolts of the king, and a shield raised at the last moment sends them back.
+A charge of the Reaver that ends against a wall or a rock stuns him.
 
-A ladder goes back to the level above, which stays as the hero left it.
+The way back leads to the last level, which stays as the hero left it.
 
-The small map shows the known rooms, the stairs in blue, the ladder in purple, the potions in green and the treasures in gold.
+The small map shows the known rooms, the way out in blue, the way back in purple, the potions in green and the treasures in gold.
 
 ## Controls
 
@@ -38,20 +51,24 @@ E, right click    | X                    | Spin
 Ctrl              | Left shoulder        | Block while it is held
 Shift             | B                    | Dash
 F                 | Y                    | Drink a potion
-Enter             | Start                | Start again, once the game is over
 F11               | Right stick, pressed | Switch to full screen and back
-Escape            | Back                 | Quit
+Escape, Enter     | Back, Start          | Open the menu
 
 ## Code
 
 File             | Role
 -----------------|---------------------------------------------------------------
-`Dungeon.cs`     | Generates the rooms and corridors, measures distances
+`Dungeon.cs`     | Generates the rooms and corridors, or the clearings and trails, and measures distances
 `RogueWorld.cs`  | Holds the rules of the fights: blows, dash, monsters, items
 `Creature.cs`    | Describes the creatures, and how each kind fights
 `BossMove.cs`    | Describes the attacks of the bosses, and chooses the next one
-`Place.cs`       | Describes the look of each level
-`Torches.cs`     | Places the torches and computes their light
+`Place.cs`       | Describes the look of each level, and names its boss
+`RogueMenu.cs`   | Holds the pages of the menu
+`RunData.cs`     | Describes a saved game
+`RunFile.cs`     | Writes the saved game on the disk
+`Wilds.cs`       | Places the trees, rocks and graves outside, and shapes the ground
+`Weather.cs`     | Draws the leaves, the mist and the snow
+`Torches.cs`     | Places the torches and lanterns, and computes their light
 `LevelLight.cs`  | Lights the tiles that the hero knows, without a flicker
 `LevelMesh.cs`   | Builds a level from the models, with the light in its vertices
 `Actor.cs`       | Animates a creature
@@ -67,6 +84,7 @@ The models are made by [Kay Lousberg](https://www.kaylousberg.com), and are free
 
 - [KayKit Dungeon Remastered](https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0)
 - [KayKit Adventurers](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0)
+- [KayKit Halloween Bits](https://github.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0)
 - [KayKit Medieval Hexagon Pack](https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0)
 - [KayKit Skeletons](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0)
 

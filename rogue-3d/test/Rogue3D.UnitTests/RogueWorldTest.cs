@@ -6,7 +6,8 @@ namespace Rogue3D.UnitTests;
 
 public class RogueWorldTest(ITestOutputHelper output)
 {
-    private readonly RogueWorld _world = CreateEmptyWorld();
+    // plays in the cellar, whose rooms have straight walls
+    private RogueWorld _world = CreateEmptyWorld(2);
 
     [Fact]
     public void Walls_StopTheHero()
@@ -265,10 +266,11 @@ public class RogueWorldTest(ITestOutputHelper output)
     [Fact]
     public void Bosses_KeepTheWayClosed_OnTheirLevels()
     {
+        _world = CreateEmptyWorld(1);
         for (var depth = 1; depth <= RogueWorld.LastDepth; depth++)
         {
-            _world.Boss?.Kind.Should().Be(depth == 2 ? CreatureKind.Warden : depth == 4 ? CreatureKind.Stalker : CreatureKind.King);
-            (_world.Boss is null).Should().Be(depth is 1 or 3);
+            _world.Boss?.Kind.Should().Be(global::Rogue3D.Place.Get(depth).Boss);
+            (_world.Boss is null).Should().Be(depth is 1 or 2 or 4 or 6);
             if (_world.Boss is { } boss)
             {
                 var dungeon = _world.Dungeon;
@@ -304,6 +306,98 @@ public class RogueWorldTest(ITestOutputHelper output)
 
         _world.TakeEvents().Select(item => item.Kind).Should().Contain(WorldEventKind.BoltBroken);
         _world.Hero.Health.Should().Be(_world.Hero.MaxHealth);
+    }
+
+    [Theory]
+    [InlineData(0, false, true)]
+    [InlineData(1, false, false)]
+    [InlineData(0, true, false)]
+    public void Archer_ShootsAnArrow_ThatAStepOrAPerfectBlockAvoids(float sideStep, bool isBlocking, bool isHurt)
+    {
+        EnterTheLargestRoom();
+        var archer = Place(CreatureKind.Archer, 3.5f);
+        for (var i = 0; i < 300 && _world.Bolts.Count == 0; i++)
+        {
+            Play(default, 0.01f);
+        }
+
+        var arrow = _world.Bolts.Should().ContainSingle().Subject;
+        arrow.IsArrow.Should().BeTrue();
+        while (Vector2.Distance(arrow.Position, _world.Hero.Position) > (isBlocking ? 0.8f : 2.4f))
+        {
+            Play(default, 0.01f);
+        }
+
+        Play(new Orders(new Vector2(0, sideStep), IsBlockHeld: isBlocking), 0.8f);
+
+        (_world.Hero.Health < _world.Hero.MaxHealth).Should().Be(isHurt);
+        (archer.Health < archer.MaxHealth).Should().Be(isBlocking, "a perfect block sends the arrow back");
+    }
+
+    [Fact]
+    public void Reaver_WhoMissesACharge_IsStunnedByTheWall()
+    {
+        _world = CreateEmptyWorld(5);
+        var arena = _world.Dungeon.Rooms[^1];
+        var reaver = Creature.CreateMonster(CreatureKind.Reaver, _world.Dungeon.End);
+        _world.Hero.Position = arena.Center.ToVector2() + new Vector2(-3.5f, 0);
+        _world.Add(reaver);
+        while (reaver.State != CreatureState.Preparing || reaver.Progress < 0.8f)
+        {
+            Play(default, 0.01f);
+        }
+
+        reaver.Move!.Kind.Should().Be(BossMoveKind.Charge);
+        Play(new Orders(Vector2.UnitY, IsDashPressed: true), 1.3f);
+
+        _world.TakeEvents().Should().Contain(item => item.Kind == WorldEventKind.Crash);
+        reaver.State.Should().Be(CreatureState.Stunned);
+        _world.Hero.Health.Should().Be(_world.Hero.MaxHealth);
+    }
+
+    [Fact]
+    public void Reaver_WhoWhirls_StopsAfterAHit()
+    {
+        _world = CreateEmptyWorld(5);
+        var reaver = Creature.CreateMonster(CreatureKind.Reaver, _world.Dungeon.End);
+        _world.Hero.Position = reaver.Position + new Vector2(-1.4f, 0);
+        _world.Hero.Health = _world.Hero.MaxHealth = 1000;
+        _world.Add(reaver);
+        for (var i = 0; i < 4000 && reaver.State != CreatureState.Spinning; i++)
+        {
+            Play(default, 0.01f);
+        }
+
+        reaver.State.Should().Be(CreatureState.Spinning);
+        _world.TakeEvents();
+        Play(default, 1.5f);
+
+        _world.TakeEvents().Count(item => item.Kind == WorldEventKind.Hit).Should().Be(1);
+    }
+
+    [Fact]
+    public void SavedGame_FindsTheSameLevel_AndTheSameHero()
+    {
+        var world = new RogueWorld(new RunData { Seed = 5, Depth = 3, Level = 6, Health = 20, MaxHealth = 49, Attack = 9, Gold = 80, Potions = 2 });
+
+        var again = new RogueWorld(world.Arrival);
+
+        again.Dungeon.Rooms.Should().Equal(world.Dungeon.Rooms);
+        again.Monsters.Select(monster => (monster.Kind, monster.Tile)).Should().Equal(world.Monsters.Select(monster => (monster.Kind, monster.Tile)));
+        (again.Hero.Health, again.Hero.MaxHealth, again.Hero.Attack).Should().Be((20, 49, 9));
+        (again.Depth, again.Level, again.Gold, again.Potions).Should().Be((3, 6, 80, 2));
+    }
+
+    [Fact]
+    public void Arrival_KeepsTheHero_OfTheDeepestLevel()
+    {
+        _world = CreateEmptyWorld(1);
+        _world.Add(_world.Hero.Tile, Item.Potion);
+        WalkToTheStairs();
+
+        _world.Arrival.Depth.Should().Be(2);
+        _world.Arrival.Potions.Should().BeGreaterThanOrEqualTo(2);
+        _world.Arrival.Seed.Should().Be(1);
     }
 
     [Fact]
@@ -386,6 +480,7 @@ public class RogueWorldTest(ITestOutputHelper output)
     [Fact]
     public void Ladder_GoesBackToALevel_AsItWasLeft()
     {
+        _world = CreateEmptyWorld(1);
         var first = _world.Dungeon;
         _world.Ladder.Should().BeNull();
         WalkToTheStairs();
@@ -426,6 +521,7 @@ public class RogueWorldTest(ITestOutputHelper output)
     [Fact]
     public void Stairs_LeadToTheAmulet()
     {
+        _world = CreateEmptyWorld(1);
         for (var depth = 1; depth <= RogueWorld.LastDepth; depth++)
         {
             _world.Depth.Should().Be(depth);
@@ -436,9 +532,9 @@ public class RogueWorldTest(ITestOutputHelper output)
         _world.Status.Should().Be(GameStatus.Won);
     }
 
-    private static RogueWorld CreateEmptyWorld()
+    private static RogueWorld CreateEmptyWorld(int depth)
     {
-        var world = new RogueWorld(new Random(1));
+        var world = new RogueWorld(new RunData { Seed = 1, Depth = depth });
         world.ClearLevel();
         return world;
     }
@@ -459,6 +555,13 @@ public class RogueWorldTest(ITestOutputHelper output)
         monster.Position += new Vector2(distance, 0);
         _world.Add(monster);
         return monster;
+    }
+
+    private void EnterTheLargestRoom()
+    {
+        var room = _world.Dungeon.Rooms.MaxBy(room => room.Width);
+        _world.Hero.Position = new Vector2(room.Left + 1, room.Center.Y);
+        Play(default, 0.01f);
     }
 
     /// <summary>

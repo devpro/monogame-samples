@@ -5,7 +5,7 @@ using SampleKit.Models;
 namespace Rogue3D;
 
 /// <summary>
-/// Builds one level from the models of the dungeon pack, with the light of the torches stored in the vertices.
+/// Builds one level from the models, with the light of the torches and of the sky stored in the vertices.
 /// </summary>
 public sealed class LevelMesh : IDisposable
 {
@@ -20,8 +20,17 @@ public sealed class LevelMesh : IDisposable
     private const float LowWallHeight = 0.42f;
     private const float WallDepth = 0.25f;
 
+    // draws a land outside in blocks of several tiles, because each call to the video card takes time
+    private const int BlockSize = 5;
+    // is a little more than what the camera sees, from the center of a block
+    private static readonly Vector2 s_outsideReach = new(18, 13);
+    private const int GroundSteps = 4;
+
     // stores half of the light, because a color stops at 1 and a torch gives more
     private const float LightRange = 2;
+
+    private static readonly Vector3 s_snow = new(0.82f, 0.86f, 0.95f);
+    private static readonly Vector3 s_coldPine = new(0.22f, 0.5f, 0.9f);
 
     private static readonly string[] s_plainFloors = ["floor_tile_small"];
 
@@ -38,33 +47,60 @@ public sealed class LevelMesh : IDisposable
     private readonly IndexBuffer _indexBuffer;
     private readonly List<TileRange> _ranges = [];
     private readonly List<LevelVertex> _vertices = [];
-    private readonly List<ushort> _indices = [];
+    private readonly List<int> _indices = [];
     private readonly Func<string, GltfModel> _getModel;
     private readonly Dungeon _dungeon;
     private readonly Torches _torches;
     private readonly Place _place;
+    private readonly ModelRenderer _renderer;
+    private readonly Wilds? _wilds;
     private IReadOnlyList<Point> _tileTorches = [];
+    private Texture2D? _texture;
+    private Point _tile;
     private int _firstVertex;
+    private int _firstIndex;
 
+    /// <param name="device">The device that draws.</param>
+    /// <param name="renderer">The owner of the textures.</param>
+    /// <param name="getModel">Gives a model from its path.</param>
+    /// <param name="dungeon">The level.</param>
+    /// <param name="torches">Its lights.</param>
+    /// <param name="place">Its look.</param>
+    /// <param name="isLast">Tells if the amulet stands at the end.</param>
+    /// <param name="isExitDown">Tells if the way out goes under the ground. The game draws a ladder when it does not.</param>
     public LevelMesh(GraphicsDevice device, ModelRenderer renderer, Func<string, GltfModel> getModel, Dungeon dungeon, Torches torches, Place place,
-        bool isLast)
+        bool isLast, bool isExitDown)
     {
         _place = place;
         _device = device;
         _getModel = getModel;
         _dungeon = dungeon;
         _torches = torches;
-        for (var x = 0; x < Dungeon.Width; x++)
+        _renderer = renderer;
+        if (place.IsOutside)
+        {
+            _wilds = new Wilds(dungeon, place, torches.Tiles, !isLast && isExitDown);
+            AddWilds(_wilds);
+        }
+
+        for (var x = 0; x < Dungeon.Width && _wilds is null; x++)
         {
             for (var y = 0; y < Dungeon.Height; y++)
             {
-                AddTile(new Point(x, y), isLast);
+                AddTile(new Point(x, y), isLast, isExitDown);
             }
         }
 
+        if (_wilds is not null)
+        {
+            JoinBlocks();
+        }
+
+        // draws the pieces with the same texture one after the other, because each change takes time too
+        _ranges.Sort((first, second) => first.Texture.GetHashCode().CompareTo(second.Texture.GetHashCode()));
         _vertexBuffer = new VertexBuffer(device, typeof(LevelVertex), _vertices.Count, BufferUsage.WriteOnly);
         _vertexBuffer.SetData(_vertices.ToArray());
-        _indexBuffer = new IndexBuffer(device, IndexElementSize.SixteenBits, _indices.Count, BufferUsage.WriteOnly);
+        _indexBuffer = new IndexBuffer(device, IndexElementSize.ThirtyTwoBits, _indices.Count, BufferUsage.WriteOnly);
         _indexBuffer.SetData(_indices.ToArray());
         _visibility = new Texture2D(device, Dungeon.Width, Dungeon.Height);
         _effect = new DualTextureEffect(device)
@@ -72,15 +108,15 @@ public sealed class LevelMesh : IDisposable
             VertexColorEnabled = true,
             // gives back the halves of the light and of the visibility, as the effect itself doubles the color once
             DiffuseColor = new Vector3(LightRange * LightRange / 2),
-            Texture = renderer.GetTexture(getModel("wall_half").Parts[0].Image),
             Texture2 = _visibility
         };
     }
 
     /// <summary>
-    /// Draws the tiles that have some brightness. A texture holds it, so that it changes smoothly between two tiles.
+    /// Draws the tiles that have some brightness, or the ones near the center outside.
+    /// A texture holds the brightness, so that it changes smoothly between two tiles.
     /// </summary>
-    public void Draw(Matrix view, Matrix projection, LevelLight light)
+    public void Draw(Matrix view, Matrix projection, LevelLight light, Vector2 center)
     {
         for (var x = 0; x < Dungeon.Width; x++)
         {
@@ -98,13 +134,22 @@ public sealed class LevelMesh : IDisposable
         _effect.Projection = projection;
         _device.SetVertexBuffer(_vertexBuffer);
         _device.Indices = _indexBuffer;
-        foreach (var pass in _effect.CurrentTechnique.Passes)
+        Texture2D? texture = null;
+        foreach (var range in _ranges.Where(IsShown))
         {
-            pass.Apply();
-            foreach (var range in _ranges.Where(range => light[range.Tile] > 0.01f))
+            if (range.Texture != texture)
             {
-                _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, range.FirstVertex, range.FirstIndex, range.Triangles);
+                _effect.Texture = texture = range.Texture;
+                _effect.CurrentTechnique.Passes[0].Apply();
             }
+
+            _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, range.FirstVertex, range.FirstIndex, range.Triangles);
+        }
+
+        bool IsShown(TileRange range)
+        {
+            var offset = range.Tile.ToVector2() - center;
+            return _wilds is null ? light[range.Tile] > 0.01f : MathF.Abs(offset.X) < s_outsideReach.X && MathF.Abs(offset.Y) < s_outsideReach.Y;
         }
     }
 
@@ -121,10 +166,134 @@ public sealed class LevelMesh : IDisposable
         return Matrix.CreateScale(scale) * Matrix.CreateRotationY(yaw) * Matrix.CreateTranslation(x, y, z);
     }
 
-    private void AddTile(Point tile, bool isLast)
+    /// <summary>
+    /// Begins the pieces of another tile or of another texture. The numbers of the vertices start again.
+    /// </summary>
+    private void Begin(Point tile, Texture2D? texture)
     {
-        _firstVertex = _vertices.Count;
-        var firstIndex = _indices.Count;
+        if (_indices.Count > _firstIndex)
+        {
+            _ranges.Add(new TileRange(_tile, _texture!, _firstVertex, _firstIndex, (_indices.Count - _firstIndex) / 3));
+        }
+
+        (_tile, _texture, _firstVertex, _firstIndex) = (tile, texture, _vertices.Count, _indices.Count);
+    }
+
+    /// <summary>
+    /// Puts together the pieces of the same block that have the same texture.
+    /// </summary>
+    private void JoinBlocks()
+    {
+        var indices = new List<int>(_indices.Count);
+        var blocks = new List<TileRange>();
+        foreach (var block in _ranges.GroupBy(range => (X: MathF.Floor(range.Tile.X / (float)BlockSize), Y: MathF.Floor(range.Tile.Y / (float)BlockSize), range.Texture)))
+        {
+            var first = indices.Count;
+            foreach (var range in block)
+            {
+                indices.AddRange(_indices.GetRange(range.FirstIndex, range.Triangles * 3).Select(index => index + range.FirstVertex));
+            }
+
+            var middle = new Point(((int)block.Key.X * BlockSize) + (BlockSize / 2), ((int)block.Key.Y * BlockSize) + (BlockSize / 2));
+            blocks.Add(new TileRange(middle, block.Key.Texture, 0, first, (indices.Count - first) / 3));
+        }
+
+        _indices.Clear();
+        _indices.AddRange(indices);
+        _ranges.Clear();
+        _ranges.AddRange(blocks);
+    }
+
+    private void AddWilds(Wilds wilds)
+    {
+        foreach (var tile in Wilds.Tiles)
+        {
+            _tileTorches = _torches.FindAround(tile);
+            Begin(tile, _renderer.GetTexture(null));
+            AddGround(wilds, tile);
+            foreach (var piece in wilds.GetPieces(tile))
+            {
+                AddModel(piece.Model.StartsWith("dungeon", StringComparison.Ordinal) ? $"{piece.Model}.glb" : $"{piece.Model}.gltf", piece.World);
+            }
+        }
+
+        Begin(default, null);
+    }
+
+    private void AddGround(Wilds wilds, Point tile)
+    {
+        if (!wilds.IsHole(tile))
+        {
+            for (var i = 0; i < GroundSteps * GroundSteps; i++)
+            {
+                var corner = tile.ToVector2() - new Vector2(0.5f) + (new Vector2(i % GroundSteps, i / GroundSteps) / GroundSteps);
+                const float step = 1f / GroundSteps;
+                AddFace(
+                    GetGround(corner), GetGround(corner + new Vector2(step, 0)), GetGround(corner + new Vector2(step)), GetGround(corner + new Vector2(0, step)));
+            }
+        }
+
+        if (_place.Ground != Ground.Snow && _dungeon[tile] == Tile.Floor)
+        {
+            AddGrass(wilds, tile);
+        }
+
+        (Vector3 Position, Vector3 Color) GetGround(Vector2 place)
+        {
+            return (new Vector3(place.X, wilds.GetHeight(place), place.Y), wilds.GetColor(place));
+        }
+    }
+
+    /// <summary>
+    /// Adds a few blades of grass, and none on the trail.
+    /// </summary>
+    private void AddGrass(Wilds wilds, Point tile)
+    {
+        var random = new Random(unchecked((tile.X * 50331653) + tile.Y));
+        for (var i = 0; i < 5; i++)
+        {
+            var place = tile.ToVector2() + new Vector2(random.NextSingle() - 0.5f, random.NextSingle() - 0.5f);
+            if (_dungeon.Trail.Any(point => Vector2.Distance(point, place) < 1.1f) || Wilds.GetNoise(place / 1.7f) < 0.35f)
+            {
+                continue;
+            }
+
+            var color = wilds.GetColor(place) * 1.12f;
+            for (var j = 0; j < 3; j++)
+            {
+                var root = new Vector3(place.X + (random.NextSingle() * 0.16f), 0, place.Y + (random.NextSingle() * 0.1f));
+                var tip = root + new Vector3((random.NextSingle() - 0.5f) * 0.14f, 0.1f + (random.NextSingle() * 0.1f), 0);
+                AddFace((root, color * 0.8f), (tip, color * 1.25f), (tip, color * 1.25f), (root + new Vector3(0.045f, 0, 0), color * 0.8f));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Adds four corners that carry their own color. They take the light from above, so that two faces never show a joint.
+    /// </summary>
+    private void AddFace(params ReadOnlySpan<(Vector3 Position, Vector3 Color)> corners)
+    {
+        var first = _vertices.Count - _firstVertex;
+        foreach (var (position, color) in corners)
+        {
+            AddVertex(position, _torches.GetLight(position, Vector3.Up, _tileTorches) * color, Vector2.Zero);
+        }
+
+        foreach (var index in new[] { 0, 1, 2, 0, 2, 3 })
+        {
+            _indices.Add(first + index);
+        }
+    }
+
+    private void AddVertex(Vector3 position, Vector3 light, Vector2 texture)
+    {
+        _vertices.Add(new LevelVertex(
+            position, new Color(light / LightRange), texture, new Vector2((position.X + 0.5f) / Dungeon.Width, (position.Z + 0.5f) / Dungeon.Height)));
+    }
+
+    private void AddTile(Point tile, bool isLast, bool isExitDown)
+    {
+        Begin(tile, null);
         // varies the models from the position, so that a level always looks the same
         var variant = new Random((tile.X * 7919) + tile.Y);
         if (_dungeon[tile] == Tile.Wall)
@@ -136,7 +305,7 @@ public sealed class LevelMesh : IDisposable
             _tileTorches = _torches.FindAround(tile);
             if (_dungeon[tile] == Tile.Stairs)
             {
-                AddExit(tile, isLast);
+                AddExit(tile, isLast, isExitDown);
             }
             else
             {
@@ -145,10 +314,7 @@ public sealed class LevelMesh : IDisposable
             }
         }
 
-        if (_indices.Count > firstIndex)
-        {
-            _ranges.Add(new TileRange(tile, _firstVertex, firstIndex, (_indices.Count - firstIndex) / 3));
-        }
+        Begin(tile, null);
     }
 
     private void AddFloor(Point tile, Random variant)
@@ -172,8 +338,14 @@ public sealed class LevelMesh : IDisposable
         }
     }
 
-    private void AddExit(Point tile, bool isLast)
+    private void AddExit(Point tile, bool isLast, bool isExitDown)
     {
+        if (!isExitDown && !isLast)
+        {
+            Add("floor_tile_small", Place(tile.X, 0, tile.Y, 0, new Vector3(Scale)));
+            return;
+        }
+
         if (isLast)
         {
             Add("floor_tile_small", Place(tile.X, 0, tile.Y, 0, new Vector3(Scale)));
@@ -247,9 +419,22 @@ public sealed class LevelMesh : IDisposable
 
     private void Add(string name, Matrix world)
     {
-        var model = _getModel(name);
+        AddModel($"dungeon/{name}.glb", world);
+    }
+
+    private void AddModel(string path, Matrix world)
+    {
+        var model = _getModel(path);
+        // turns the autumn pines into dark ones under the snow
+        var tint = _place.Ground == Ground.Snow && path.Contains("pine", StringComparison.Ordinal) ? s_coldPine : Vector3.One;
         foreach (var part in model.Parts)
         {
+            var texture = _renderer.GetTexture(part.Image);
+            if (texture != _texture)
+            {
+                Begin(_tile, texture);
+            }
+
             var matrix = model.RestMatrices[part.Node] * world;
             // turns the normals right although the walls are stretched
             var normalMatrix = Matrix.Transpose(Matrix.Invert(matrix));
@@ -259,14 +444,41 @@ public sealed class LevelMesh : IDisposable
                 var position = Vector3.Transform(vertex.Position, matrix);
                 var normal = Vector3.Normalize(Vector3.TransformNormal(vertex.Normal, normalMatrix));
                 var light = _torches.GetLight(position, normal, _tileTorches);
-                _vertices.Add(new LevelVertex(
-                    position, new Color(light / LightRange), vertex.TextureCoordinate,
-                    new Vector2((position.X + 0.5f) / Dungeon.Width, (position.Z + 0.5f) / Dungeon.Height)));
+                AddVertex(position, light * tint, vertex.TextureCoordinate);
             }
 
             foreach (var index in part.Indices)
             {
-                _indices.Add(checked((ushort)(index + offset)));
+                _indices.Add(index + offset);
+            }
+
+            if (_place.Ground == Ground.Snow && !path.StartsWith("dungeon", StringComparison.Ordinal))
+            {
+                AddSnow(part, matrix);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Lays snow on each side of a model that looks up, a little above it, which needs no other model.
+    /// </summary>
+    private void AddSnow(ModelPart part, Matrix matrix)
+    {
+        Begin(_tile, _renderer.GetTexture(null));
+        var normalMatrix = Matrix.Transpose(Matrix.Invert(matrix));
+        foreach (var side in part.Indices.Select(index => part.Vertices[index]).Chunk(3))
+        {
+            var normal = Vector3.Normalize(Vector3.TransformNormal(side[0].Normal + side[1].Normal + side[2].Normal, normalMatrix));
+            if (normal.Y < 0.3f)
+            {
+                continue;
+            }
+
+            foreach (var vertex in side)
+            {
+                var position = Vector3.Transform(vertex.Position, matrix) + (normal * 0.015f);
+                AddVertex(position, _torches.GetLight(position, normal, _tileTorches) * s_snow, Vector2.Zero);
+                _indices.Add(_vertices.Count - _firstVertex - 1);
             }
         }
     }
@@ -283,5 +495,5 @@ public sealed class LevelMesh : IDisposable
         VertexDeclaration IVertexType.VertexDeclaration => s_declaration;
     }
 
-    private readonly record struct TileRange(Point Tile, int FirstVertex, int FirstIndex, int Triangles);
+    private readonly record struct TileRange(Point Tile, Texture2D Texture, int FirstVertex, int FirstIndex, int Triangles);
 }

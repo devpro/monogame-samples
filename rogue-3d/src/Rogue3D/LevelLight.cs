@@ -13,12 +13,18 @@ public sealed class LevelLight
     private const float FarLight = 0.5f;
     public const float SightDistance = 7;
     private const float FadeDistance = 5;
+    private const float OutsideLight = 1.35f;
+    private const float FarOutsideLight = 1.05f;
+    private const float OutsideDistance = 14;
 
     private readonly float[,] _brightness = new float[Dungeon.Width, Dungeon.Height];
     private readonly bool[,] _isRock = new bool[Dungeon.Width, Dungeon.Height];
 
-    public LevelLight(Dungeon dungeon)
+    private readonly bool _isOutside;
+
+    public LevelLight(Dungeon dungeon, bool isOutside = false)
     {
+        _isOutside = isOutside;
         foreach (var tile in GetTiles())
         {
             _isRock[tile.X, tile.Y] = GetAround(tile).All(other => dungeon[other] == Tile.Wall);
@@ -30,10 +36,12 @@ public sealed class LevelLight
     public void Update(RogueWorld world, float elapsed)
     {
         var blend = 1 - MathF.Exp(-5 * elapsed);
-        foreach (var tile in GetTiles().Where(world.IsExplored))
+        // shows everything outside, because the sky does not need a torch
+        foreach (var tile in GetTiles().Where(tile => _isOutside || world.IsExplored(tile)))
         {
             var distance = Vector2.Distance(tile.ToVector2(), world.Hero.Position);
-            var target = distance < SightDistance
+            var target = _isOutside ? MathHelper.Lerp(OutsideLight, FarOutsideLight, MathHelper.Clamp(distance / OutsideDistance, 0, 1))
+                : distance < SightDistance
                 ? MathHelper.Lerp(NearLight, SightLight, distance / SightDistance)
                 : MathHelper.Lerp(SightLight, FarLight, MathHelper.Clamp((distance - SightDistance) / FadeDistance, 0, 1));
             _brightness[tile.X, tile.Y] = MathHelper.Lerp(_brightness[tile.X, tile.Y], target, blend);

@@ -9,13 +9,43 @@ namespace Rogue3D;
 public sealed class Rogue3DGame : SampleGame
 {
     private const float CelebrationTime = 3;
+    private const float OutsideSight = 12;
     private const float CrownHeight = 0.95f;
     private const float CrownRadius = 0.46f;
 
+    // leaves time to see the last blow, and to release the key of the sword
+    private const float EndTime = 1.6f;
+
     private static readonly Vector3 s_cameraOffset = new(0, 8.4f, 6);
+    private static readonly Color s_panel = new(18, 17, 28);
+    private static readonly Color s_chosen = new(74, 66, 104);
+    private static readonly Color s_text = new(222, 215, 202);
+    private static readonly Color s_hint = new(158, 153, 170);
+
+    private static readonly (string Keyboard, string Pad, string Action)[] s_keys =
+    [
+        ("Arrows, WASD", "Left stick", "Move"),
+        ("Space, left click", "A", "Slash, again while it is held"),
+        ("E, right click", "X", "Spin, hits everybody around"),
+        ("Ctrl", "LB", "Block while it is held"),
+        ("Shift", "B", "Dash, goes through a blow"),
+        ("F", "Y", "Drink a potion"),
+        ("F11", "Right stick, pressed", "Full screen"),
+        ("Escape", "Back or Start", "Menu")
+    ];
+
+    private static readonly string[] s_advice =
+    [
+        "A skeleton raises its weapon before it strikes: leave, or block.",
+        "A shield raised just before a blow stuns, and sends an arrow back.",
+        "The Reaver charges straight ahead: step aside, and he meets a wall."
+    ];
 
     private readonly Dictionary<string, GltfModel> _models = [];
     private readonly Dictionary<Creature, Actor> _actors = [];
+    private readonly RogueMenu _menu = new();
+    private readonly RunFile? _file;
+    private RunData? _run;
     private RogueWorld _world;
     private Dungeon? _shownDungeon;
     private Torches _torches;
@@ -26,6 +56,9 @@ public sealed class Rogue3DGame : SampleGame
     private float _time;
     private float _celebration = CelebrationTime;
     private float _arrival;
+    private float _end;
+    private bool _hasStarted;
+    private bool _wasStickUsed;
     private RogueSounds? _sounds;
 
     public Rogue3DGame(SampleOptions options)
@@ -36,10 +69,15 @@ public sealed class Rogue3DGame : SampleGame
         Input.Map(Buttons.B, Keys.LeftShift);
         Input.Map(Buttons.Y, Keys.F);
         Input.Map(Buttons.LeftShoulder, Keys.LeftControl);
-        Background = new Color(8, 8, 14);
-        _world = new RogueWorld(Random);
+        LeavesOnEscape = false;
+        // keeps a script away from the saved game, so that it gives the same picture everywhere
+        _file = options.IsScripted ? null : RunFile.CreateDefault();
+        _run = _file?.Load();
+        _world = _run is null ? new RogueWorld(Random) : new RogueWorld(_run);
+        Background = _world.Place.Background;
         _torches = new Torches(_world.Dungeon, _world.Place);
-        _light = new LevelLight(_world.Dungeon);
+        _light = new LevelLight(_world.Dungeon, _world.Place.IsOutside);
+        _menu.Open(MenuPage.Title, _run);
     }
 
     protected override void LoadContent()
@@ -62,8 +100,21 @@ public sealed class Rogue3DGame : SampleGame
     {
         _time += elapsed;
         _celebration += elapsed;
-        _arrival += elapsed;
-        Play(elapsed);
+        _arrival += _menu.IsOpen ? 0 : elapsed;
+        if (_menu.IsOpen)
+        {
+            _sounds?.Update(false, elapsed);
+            StepMenu();
+        }
+        else if (_world.Status == GameStatus.Playing && Input.IsPressed(Keys.Escape, Keys.Enter))
+        {
+            _menu.Open(MenuPage.Pause);
+        }
+        else
+        {
+            Play(elapsed);
+        }
+
         // reads the events before the level changes, because their creatures belong to the last one
         foreach (var item in _world.TakeEvents())
         {
@@ -82,7 +133,8 @@ public sealed class Rogue3DGame : SampleGame
 
         foreach (var actor in _actors.Values)
         {
-            actor.Update(IsShown(actor.Creature), elapsed);
+            // stops everybody during a pause, also in the middle of a step
+            actor.Update(IsShown(actor.Creature), _menu.IsOpen && _world.Status == GameStatus.Playing && _hasStarted ? 0 : elapsed);
         }
 
         foreach (var actor in _actors.Values.Where(actor => actor.IsGone && actor.Creature != _world.Hero).ToList())
@@ -96,13 +148,16 @@ public sealed class Rogue3DGame : SampleGame
 
     protected override void DrawWorld()
     {
-        var view = Matrix.CreateLookAt(_camera + s_cameraOffset, _camera, Vector3.Up);
+        // shows the hero beside the menu
+        var center = _camera - (_hasStarted ? Vector3.Zero : new Vector3(3.6f, 0, 0));
+        var view = Matrix.CreateLookAt(center + s_cameraOffset, center, Vector3.Up);
         var projection = CreateProjection(45, 0.5f, 60);
         _renderer.Begin(view, projection);
-        _level?.Draw(view, projection, _light);
+        _level?.Draw(view, projection, _light, new Vector2(_camera.X, _camera.Z));
         DrawItems();
         CloseStairs();
-        DrawLadder();
+        DrawLadders();
+        DrawArrows();
         GraphicsDevice.BlendState = BlendState.AlphaBlend;
         var actors = _actors.Values.Where(actor => actor.Presence > 0.02f).ToList();
         foreach (var actor in actors)
@@ -139,6 +194,16 @@ public sealed class Rogue3DGame : SampleGame
 
     protected override void DrawHud()
     {
+        if (_hasStarted)
+        {
+            DrawGame();
+        }
+
+        DrawMenu();
+    }
+
+    private void DrawGame()
+    {
         var hero = _world.Hero;
         Hud.Bar(20, 20, 260, 22, hero.Health / (float)hero.MaxHealth, Color.Firebrick);
         Hud.Text($"HP {Math.Max(0, hero.Health)}/{hero.MaxHealth}", 28, 24, Color.White);
@@ -157,23 +222,170 @@ public sealed class Rogue3DGame : SampleGame
         }
 
         Hud.Text(Input.HasGamePad
-            ? "Left stick: move   A: slash   LB: block   X: spin   B: dash   Y: potion   Back: quit"
-            : "Space, left click: slash   Ctrl: block   E, right click: spin   Shift: dash   F: potion   Esc: quit", 20, ScreenHeight - 28, Color.SlateGray);
-        if (_world.Status == GameStatus.Playing)
+            ? "Left stick: move   A: slash   LB: block   X: spin   B: dash   Y: potion   Start: menu"
+            : "Space, left click: slash   Ctrl: block   E, right click: spin   Shift: dash   F: potion   Esc: menu", 20, ScreenHeight - 28, Color.SlateGray);
+        if (_world.Status == GameStatus.Playing && !_menu.IsOpen)
         {
             DrawArrival();
             DrawLevelUp();
             DrawBoss();
         }
+    }
 
-        if (_world.Status == GameStatus.Dead)
+    private void DrawMenu()
+    {
+        const int width = 620;
+        const int line = 74;
+        if (!_menu.IsOpen)
         {
-            Hud.Banner("The hero is dead", $"Depth {_world.Depth}, {_world.Gold} gold. Press {StartName} to try again", Color.Firebrick);
+            return;
         }
-        else if (_world.Status == GameStatus.Won)
+
+        if (_menu.Page == MenuPage.Help)
         {
-            Hud.Banner("The amulet is found", $"{_world.Gold} gold. Press {StartName} to play again", Color.Gold);
+            DrawHelp();
+            return;
         }
+
+        var (title, note, color) = _menu.Page switch
+        {
+            MenuPage.Pause => ("Pause", $"Level {_world.Depth}, {_world.Place.Name}", s_text),
+            MenuPage.Mode => ("New game", "How should it be played?", s_text),
+            MenuPage.Dead => ("The hero is dead", $"Level {_world.Depth}, {_world.Gold} gold", new Color(206, 96, 82)),
+            MenuPage.Won => ("The amulet is found", $"Level {_world.Level}, {_world.Gold} gold", new Color(226, 184, 92)),
+            _ => ("Rogue 3D", "The amulet waits behind eight places", new Color(226, 184, 92))
+        };
+        var height = 158 + (_menu.Items.Count * line);
+        var (left, top) = (70, (ScreenHeight - height) / 2);
+        Hud.Rectangle(left, top, width, height, s_panel * 0.92f);
+        Hud.Text(title, left + 26, top + 24, color, 5);
+        Hud.Text(note, left + 26, top + 74, s_hint);
+        for (var i = 0; i < _menu.Items.Count; i++)
+        {
+            var y = top + 108 + (i * line);
+            var isChosen = i == _menu.Index;
+            if (isChosen)
+            {
+                Hud.Rectangle(left + 14, y, width - 28, line - 6, s_chosen);
+            }
+
+            Hud.Text(_menu.Items[i].Title, left + 26, y + 9, isChosen ? Color.White : s_text, 3);
+            Hud.Text(_menu.Items[i].Hint, left + 26, y + 40, s_hint);
+        }
+
+        Hud.Text(Input.HasGamePad ? "Stick: choose   A: accept   B: back" : "Up, Down: choose   Space: accept   Escape: back", left + 26, top + height - 32, s_hint);
+    }
+
+    private void DrawHelp()
+    {
+        const int width = 900;
+        const int height = 470;
+        var (left, top) = ((ScreenWidth - width) / 2, (ScreenHeight - height) / 2);
+        Hud.Rectangle(left, top, width, height, s_panel * 0.94f);
+        Hud.Text("Help", left + 30, top + 24, s_text, 5);
+        for (var i = 0; i < s_keys.Length; i++)
+        {
+            var y = top + 86 + (i * 30);
+            Hud.Text(Input.HasGamePad ? s_keys[i].Pad : s_keys[i].Keyboard, left + 30, y, new Color(226, 184, 92));
+            Hud.Text(s_keys[i].Action, left + 320, y, s_text);
+        }
+
+        for (var i = 0; i < s_advice.Length; i++)
+        {
+            Hud.Text(s_advice[i], left + 30, top + 342 + (i * 26), s_hint);
+        }
+
+        Hud.Text(Input.HasGamePad ? "A: back" : "Space: back", left + 30, top + height - 32, s_text);
+    }
+
+    private void StepMenu()
+    {
+        _menu.Move(ReadMenuMove());
+        if (Input.IsPressed(Keys.Escape, Keys.LeftShift))
+        {
+            // does not leave the page of a death by mistake
+            if (_menu.Page is not (MenuPage.Dead or MenuPage.Won or MenuPage.Title))
+            {
+                _menu.GoBack(_run);
+            }
+
+            return;
+        }
+
+        if (!Input.IsPressed(Keys.Space, Keys.Enter))
+        {
+            return;
+        }
+
+        switch (_menu.Choose())
+        {
+            case MenuChoice.GoOn when _hasStarted:
+                _menu.Close();
+                break;
+            case MenuChoice.GoOn:
+                Begin(_run!);
+                break;
+            case MenuChoice.NewGame:
+                _menu.Open(MenuPage.Mode);
+                break;
+            case MenuChoice.Adventure:
+                Begin(new RunData { Seed = Random.Next() });
+                break;
+            case MenuChoice.OneLife:
+                Begin(new RunData { Seed = Random.Next(), IsFinal = true });
+                break;
+            case MenuChoice.StartAgain:
+                var run = _world.Arrival;
+                Begin(run with { Health = run.MaxHealth, Potions = Math.Max(1, run.Potions) });
+                break;
+            case MenuChoice.Help:
+                _menu.Open(MenuPage.Help);
+                break;
+            case MenuChoice.Back:
+                _menu.GoBack(_run);
+                break;
+            case MenuChoice.Leave:
+                _hasStarted = false;
+                _world = _run is null ? new RogueWorld(Random) : new RogueWorld(_run);
+                _menu.Open(MenuPage.Title, _run);
+                break;
+            case MenuChoice.Quit:
+                Exit();
+                break;
+        }
+    }
+
+    private void Begin(RunData run)
+    {
+        _world = new RogueWorld(run);
+        _celebration = CelebrationTime;
+        (_hasStarted, _arrival, _end) = (true, 0, 0);
+        Save(run);
+        _menu.Close();
+    }
+
+    private void Save(RunData? run)
+    {
+        _run = run;
+        if (run is null)
+        {
+            _file?.Delete();
+        }
+        else
+        {
+            _file?.Save(run);
+        }
+    }
+
+    /// <summary>
+    /// Reads one move in a list from the keys or the stick: -1 up, 1 down.
+    /// </summary>
+    private int ReadMenuMove()
+    {
+        var isStickUsed = MathF.Abs(Input.Stick.Y) > 0.5f;
+        var stick = isStickUsed && !_wasStickUsed ? -MathF.Sign(Input.Stick.Y) : 0;
+        _wasStickUsed = isStickUsed;
+        return stick + (Input.IsPressed(Keys.Down, Keys.S) ? 1 : 0) - (Input.IsPressed(Keys.Up, Keys.W) ? 1 : 0);
     }
 
     private static Vector3 ToWorld(Point position)
@@ -186,16 +398,25 @@ public sealed class Rogue3DGame : SampleGame
         if (_world.Status != GameStatus.Playing)
         {
             _sounds?.Update(false, elapsed);
-            if (Input.IsPressed(Keys.Enter))
+            _end += elapsed;
+            if (_end > EndTime)
             {
-                _world = new RogueWorld(Random);
-                _celebration = CelebrationTime;
+                _menu.Open(_world.Status == GameStatus.Won ? MenuPage.Won : MenuPage.Dead, _world.Arrival);
             }
 
             return;
         }
 
         _world.Update(ReadOrders(), elapsed);
+        if (_world.Status == GameStatus.Won || (_world.Status == GameStatus.Dead && _world.Arrival.IsFinal))
+        {
+            Save(null);
+        }
+        else if (_run != _world.Arrival)
+        {
+            Save(_world.Arrival);
+        }
+
         _sounds?.Update(_world.Hero is { IsMoving: true, State: CreatureState.Ready }, elapsed);
     }
 
@@ -229,7 +450,10 @@ public sealed class Rogue3DGame : SampleGame
             case WorldEventKind.Dash:
                 actor.Dash();
                 break;
-            case WorldEventKind.Block:
+            case WorldEventKind.Blow when item.Actor.Kind == CreatureKind.Archer:
+                actor.Shoot();
+                break;
+            case WorldEventKind.Block or WorldEventKind.BoltReturned:
                 actor.Block();
                 break;
             case WorldEventKind.PerfectBlock:
@@ -254,12 +478,11 @@ public sealed class Rogue3DGame : SampleGame
         _torches = new Torches(_shownDungeon, _world.Place);
         _level?.Dispose();
         _level = new LevelMesh(
-            GraphicsDevice, _renderer, name => GetModel($"dungeon/{name}.glb"), _shownDungeon, _torches, _world.Place,
-            _world.Depth == RogueWorld.LastDepth);
+            GraphicsDevice, _renderer, GetModel, _shownDungeon, _torches, _world.Place, _world.Depth == RogueWorld.LastDepth, IsExitDown);
         _actors.Clear();
         _arrival = 0;
         Background = _world.Place.Background;
-        _light = new LevelLight(_shownDungeon);
+        _light = new LevelLight(_shownDungeon, _world.Place.IsOutside);
         _camera = ToWorld(_world.Hero.Tile);
         // loads the characters now, because a load during a fight would stop the game for a moment
         foreach (var kind in Enum.GetValues<CreatureKind>())
@@ -267,6 +490,11 @@ public sealed class Rogue3DGame : SampleGame
             CreateActor(kind == CreatureKind.Hero ? _world.Hero : Creature.CreateMonster(kind, Point.Zero));
         }
     }
+
+    /// <summary>
+    /// Tells if the way out goes under the ground. It goes up to a place outside.
+    /// </summary>
+    private bool IsExitDown => _world.Depth == RogueWorld.LastDepth || !Place.Get(_world.Depth + 1).IsOutside;
 
     private GltfModel GetModel(string path)
     {
@@ -297,6 +525,8 @@ public sealed class Rogue3DGame : SampleGame
             CreatureKind.Minion => ("skeletons/Skeleton_Minion.glb", null, 0.36f),
             CreatureKind.Rogue => ("skeletons/Skeleton_Rogue.glb", "skeletons/Skeleton_Blade.gltf", 0.42f),
             CreatureKind.Warrior => ("skeletons/Skeleton_Warrior.glb", "skeletons/Skeleton_Axe.gltf", 0.52f),
+            CreatureKind.Archer => ("skeletons/Skeleton_Rogue.glb", "skeletons/Skeleton_Crossbow.gltf", 0.4f),
+            CreatureKind.Reaver => ("hero/Barbarian.glb", null, 0.8f),
             CreatureKind.Warden => ("skeletons/Skeleton_Warrior.glb", "skeletons/Skeleton_Axe.gltf", 0.95f),
             CreatureKind.Stalker => ("skeletons/Skeleton_Rogue.glb", "skeletons/Skeleton_Blade.gltf", 0.8f),
             CreatureKind.King => ("skeletons/Skeleton_Mage.glb", "skeletons/Skeleton_Staff.gltf", 0.85f),
@@ -321,7 +551,9 @@ public sealed class Rogue3DGame : SampleGame
     /// </summary>
     private bool IsShown(Creature creature)
     {
+        // shows a creature outside also behind a tree, because the camera sees over it
         return _world.IsVisible(creature.Tile)
+            || (_world.Place.IsOutside && Vector2.Distance(creature.Position, _world.Hero.Position) < OutsideSight)
             || (_world.IsExplored(creature.Tile) && Vector2.Distance(creature.Position, _world.Hero.Position) < LevelLight.SightDistance);
     }
 
@@ -368,7 +600,7 @@ public sealed class Rogue3DGame : SampleGame
         }
 
         var camera = Matrix.Invert(view);
-        foreach (var bolt in _world.Bolts)
+        foreach (var bolt in _world.Bolts.Where(bolt => !bolt.IsArrow))
         {
             var place = new Vector3(bolt.Position.X, 0.6f, bolt.Position.Y);
             Shapes.Disc(place, camera.Right * 0.5f, camera.Up * 0.5f, new Color(150, 90, 200), Color.Transparent);
@@ -376,9 +608,38 @@ public sealed class Rogue3DGame : SampleGame
         }
 
         DrawLevelUpGlow(camera);
+        DrawExitGlow();
 
         Shapes.End();
+        Shapes.BlendState = BlendState.AlphaBlend;
+        Shapes.Begin(view, projection);
+        Weather.Draw(Shapes, camera, _camera, _world.Place.Ground, _time);
+        Shapes.End();
         Shapes.BlendState = BlendState.Opaque;
+    }
+
+    /// <summary>
+    /// Lights the open way out softly, in the color that it has on the map.
+    /// </summary>
+    private void DrawExitGlow()
+    {
+        var tile = _world.Dungeon.End;
+        if (_world.Boss is null && _world.Depth < RogueWorld.LastDepth && _world.IsExplored(tile))
+        {
+            Shapes.Disc(ToWorld(tile) + new Vector3(0, 0.08f, 0), 1.3f, new Color(48, 82, 90) * (0.85f + (0.15f * MathF.Sin(_time * 1.2f))), Color.Transparent);
+        }
+    }
+
+    private void DrawArrows()
+    {
+        var model = GetModel("skeletons/Skeleton_Arrow.gltf");
+        foreach (var bolt in _world.Bolts.Where(bolt => bolt.IsArrow))
+        {
+            ApplyLight(new Vector3(0.9f));
+            // lays the arrow down first, because its model stands on its point
+            var turn = Matrix.CreateRotationX(MathHelper.PiOver2) * Matrix.CreateRotationY(MathF.Atan2(bolt.Velocity.X, bolt.Velocity.Y));
+            _renderer.Draw(model, model.RestMatrices, Matrix.CreateScale(0.9f) * turn * Matrix.CreateTranslation(bolt.Position.X, 0.6f, bolt.Position.Y));
+        }
     }
 
     /// <summary>
@@ -417,9 +678,30 @@ public sealed class Rogue3DGame : SampleGame
         }
     }
 
-    private void DrawLadder()
+    /// <summary>
+    /// Draws the ladder of the way back, and the one that goes up to a place outside. The boss keeps the second one away.
+    /// </summary>
+    private void DrawLadders()
     {
-        if (_world.Ladder is not { } tile || !_world.IsExplored(tile))
+        if (_world.Place.IsOutside)
+        {
+            return;
+        }
+
+        if (_world.Ladder is { } ladder)
+        {
+            DrawLadder(ladder);
+        }
+
+        if (!IsExitDown && _world.Boss is null)
+        {
+            DrawLadder(_world.Dungeon.End);
+        }
+    }
+
+    private void DrawLadder(Point tile)
+    {
+        if (!_world.IsExplored(tile))
         {
             return;
         }
@@ -438,7 +720,7 @@ public sealed class Rogue3DGame : SampleGame
     private void CloseStairs()
     {
         var tile = _world.Dungeon.End;
-        if (_world.Boss is null || _world.Depth == RogueWorld.LastDepth || !_world.IsExplored(tile))
+        if (_world.Boss is null || _world.Depth == RogueWorld.LastDepth || !IsExitDown || !_world.IsExplored(tile))
         {
             return;
         }

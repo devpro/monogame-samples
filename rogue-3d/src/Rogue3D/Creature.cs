@@ -8,7 +8,9 @@ public enum CreatureKind
     Minion,
     Rogue,
     Warrior,
+    Archer,
     Warden,
+    Reaver,
     Stalker,
     King
 }
@@ -41,7 +43,11 @@ public sealed class Creature(CreatureKind kind, Point tile, int health, int atta
     private static readonly FightStyle s_rogue = new(3, 0.5f, 0.7f, 1.1f, false);
     private static readonly FightStyle s_warrior = new(1.8f, 0.85f, 1.1f, 1.45f, true);
 
+    // is the reach of its bow, not of its arms
+    private static readonly FightStyle s_archer = new(2, 0.95f, 1.5f, 7, false);
+
     private static readonly FightStyle s_warden = new(1.7f, 0, 0, 0, true);
+    private static readonly FightStyle s_reaver = new(2.2f, 0, 0, 0, true);
     private static readonly FightStyle s_stalker = new(2.9f, 0, 0, 0, true);
     private static readonly FightStyle s_king = new(1.5f, 0, 0, 0, true);
 
@@ -77,11 +83,12 @@ public sealed class Creature(CreatureKind kind, Point tile, int health, int atta
 
     public bool IsAlive => Health > 0;
 
-    public bool IsBoss => Kind is CreatureKind.Warden or CreatureKind.Stalker or CreatureKind.King;
+    public bool IsBoss => Kind is CreatureKind.Warden or CreatureKind.Reaver or CreatureKind.Stalker or CreatureKind.King;
 
     public string Name => Kind switch
     {
         CreatureKind.Warden => "The Warden",
+        CreatureKind.Reaver => "The Reaver",
         CreatureKind.Stalker => "The Stalker",
         CreatureKind.King => "The Ashen King",
         _ => $"The {Kind}"
@@ -108,7 +115,9 @@ public sealed class Creature(CreatureKind kind, Point tile, int health, int atta
     {
         CreatureKind.Rogue => s_rogue,
         CreatureKind.Warrior => s_warrior,
+        CreatureKind.Archer => s_archer,
         CreatureKind.Warden => s_warden,
+        CreatureKind.Reaver => s_reaver,
         CreatureKind.Stalker => s_stalker,
         CreatureKind.King => s_king,
         _ => s_minion
@@ -125,6 +134,11 @@ public sealed class Creature(CreatureKind kind, Point tile, int health, int atta
 
     internal bool HasStruck { get; set; }
 
+    /// <summary>
+    /// Gets or sets when a turning blade strikes again, in the time of the state.
+    /// </summary>
+    internal float NextBlow { get; set; }
+
     public static Creature CreateMonster(CreatureKind kind, Point tile)
     {
         return kind switch
@@ -132,16 +146,18 @@ public sealed class Creature(CreatureKind kind, Point tile, int health, int atta
             CreatureKind.Minion => new Creature(kind, tile, 7, 2),
             CreatureKind.Rogue => new Creature(kind, tile, 11, 3),
             CreatureKind.Warrior => new Creature(kind, tile, 22, 5),
+            CreatureKind.Archer => new Creature(kind, tile, 9, 3),
             CreatureKind.Warden => new Creature(kind, tile, 130, 6),
-            CreatureKind.Stalker => new Creature(kind, tile, 190, 7),
-            CreatureKind.King => new Creature(kind, tile, 320, 8),
+            CreatureKind.Reaver => new Creature(kind, tile, 180, 8),
+            CreatureKind.Stalker => new Creature(kind, tile, 270, 11),
+            CreatureKind.King => new Creature(kind, tile, 480, 13),
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
     }
 
     internal void Enter(CreatureState state, float duration)
     {
-        (State, StateTime, StateDuration, HasStruck) = (state, 0, duration, false);
+        (State, StateTime, StateDuration, HasStruck, NextBlow) = (state, 0, duration, false, 0);
     }
 
     internal void PassTime(float elapsed)

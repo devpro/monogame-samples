@@ -9,7 +9,7 @@ namespace Rogue3D.UnitTests;
 public class AssetsTest
 {
     public static TheoryData<string> Characters =>
-        ["hero/Knight.glb", "skeletons/Skeleton_Minion.glb", "skeletons/Skeleton_Rogue.glb", "skeletons/Skeleton_Warrior.glb",
+        ["hero/Knight.glb", "hero/Barbarian.glb", "skeletons/Skeleton_Minion.glb", "skeletons/Skeleton_Rogue.glb", "skeletons/Skeleton_Warrior.glb",
             "skeletons/Skeleton_Mage.glb"];
 
     [Theory]

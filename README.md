@@ -8,7 +8,7 @@ Small games made with [MonoGame](https://monogame.net/), simple enough to be rea
 
 Sample                                           | Game                                         | Shows
 -------------------------------------------------|----------------------------------------------|----------------------------------------------
-[Rogue 3D](rogue-3d/README.md)                   | Action dungeon crawler                       | Generated levels, line of sight, animated glTF models
+[Rogue 3D](rogue-3d/README.md)                   | Action dungeon crawler, also under the sky   | Generated levels, line of sight, animated glTF models
 [Car race](car-race/README.md)                   | Three laps against three cars                | Car physics, racing line, sound, tyre smoke
 [Comet Karts](comet-karts/README.md)             | Kart race with items, in three worlds        | Hills, drift, computer drivers, baked landscape
 [Dungeon shooter](dungeon-shooter/README.md)     | First-person shooter on three floors         | Mouse look, shots, monsters with states, gun view

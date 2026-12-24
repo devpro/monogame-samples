@@ -5,7 +5,7 @@ A set of small, independent games made with MonoGame, on .NET and C#.
 Path                | Role
 --------------------|-----------------------------------------------------------------------------
 `dungeon-slime`     | Follows the official 2D tutorial, with its own `GameEngine` and content
-`rogue-3d`          | Action dungeon crawler
+`rogue-3d`          | Action dungeon crawler, through woods, graves and snow too
 `car-race`          | Arcade race against three cars
 `comet-karts`       | Kart race with items, in three worlds
 `dungeon-shooter`   | First-person shooter against skeletons, on three generated floors

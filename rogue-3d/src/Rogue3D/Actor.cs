@@ -11,7 +11,11 @@ public sealed class Actor
     private const float CorpseTime = 2.5f;
 
     private static readonly HashSet<string> s_hiddenParts =
-        ["1H_Sword_Offhand", "2H_Sword", "Badge_Shield", "Rectangle_Shield", "Spike_Shield", "Skeleton_Mage_Hat"];
+        ["1H_Sword_Offhand", "2H_Sword", "Badge_Shield", "Rectangle_Shield", "Spike_Shield", "Skeleton_Mage_Hat", "1H_Axe", "1H_Axe_Offhand",
+            "Barbarian_Round_Shield", "Mug"];
+
+    // shows the skull of an archer, so that it does not look like the skeletons with a blade
+    private static readonly HashSet<string> s_archerHiddenParts = ["Skeleton_Rogue_Hood"];
 
     private readonly Animator _animator;
     private readonly GltfModel? _weapon;
@@ -85,12 +89,20 @@ public sealed class Actor
             var (attack, blowTime) = move.Kind switch
             {
                 BossMoveKind.Sweep => ("2H_Melee_Attack_Spin", 0.9f),
+                BossMoveKind.Chop when Creature.Kind == CreatureKind.Reaver => ("2H_Melee_Attack_Chop", 0.8f),
+                BossMoveKind.Charge => ("Cheer", 0.7f),
+                BossMoveKind.Whirl => ("2H_Melee_Attack_Slice", 0.5f),
                 BossMoveKind.Leap => ("1H_Melee_Attack_Jump_Chop", 0.45f),
                 BossMoveKind.Cast => ("Spellcast_Shoot", 0.45f),
                 BossMoveKind.Call => ("Spellcast_Raise", 1.1f),
                 _ => ("1H_Melee_Attack_Chop", 0.5f)
             };
             Act(attack, blowTime / Creature.StateDuration);
+            return;
+        }
+
+        if (Creature.Kind == CreatureKind.Archer)
+        {
             return;
         }
 
@@ -101,6 +113,11 @@ public sealed class Actor
             _ => ("1H_Melee_Attack_Chop", 0.5f)
         };
         Act(clip, strikeTime / Creature.Style.PrepareTime);
+    }
+
+    public void Shoot()
+    {
+        Act("1H_Ranged_Shoot", 1.2f);
     }
 
     public void Suffer()
@@ -128,6 +145,11 @@ public sealed class Actor
         {
             _animator.Play("Blocking", true);
         }
+        else if (!IsDead && GetPose() is { } pose)
+        {
+            _isActing = false;
+            _animator.Play(pose.Clip, true, pose.Speed);
+        }
         else if (!_isActing && !IsDead)
         {
             _animator.Play(Creature.IsMoving ? "Running_A" : "Idle", true, Creature.IsMoving ? 1.25f : 1);
@@ -138,10 +160,25 @@ public sealed class Actor
         _animator.Update(elapsed);
     }
 
+    /// <summary>
+    /// Gets the animation of a state that lasts, such as a charge or an aim.
+    /// </summary>
+    private (string Clip, float Speed)? GetPose()
+    {
+        return Creature switch
+        {
+            { Kind: CreatureKind.Archer, State: CreatureState.Preparing } => ("1H_Ranged_Aiming", 1),
+            { Kind: CreatureKind.Reaver, State: CreatureState.Dashing } => ("Running_B", 1.9f),
+            { Kind: CreatureKind.Reaver, State: CreatureState.Spinning } => ("2H_Melee_Attack_Spinning", 1.5f),
+            { Kind: CreatureKind.Reaver, State: CreatureState.Stunned } => ("Sit_Floor_Idle", 1),
+            _ => null
+        };
+    }
+
     public void Draw(ModelRenderer renderer)
     {
         var world = World;
-        renderer.Draw(_animator.Model, _animator.Matrices, world, s_hiddenParts);
+        renderer.Draw(_animator.Model, _animator.Matrices, world, Creature.Kind == CreatureKind.Archer ? s_archerHiddenParts : s_hiddenParts);
         if (_weapon is not null)
         {
             renderer.Draw(_weapon, _weapon.RestMatrices, _animator.Matrices[_hand] * world);
