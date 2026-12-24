@@ -41,6 +41,7 @@ Taxis, cars, vans, buses and the police drive on the real streets, in the real d
 They stop at red lights, keep their distance and brake for the player.
 A hit pushes them away, and then they drive back into their lane.
 People walk on the pavements and always jump out of the way of a car, so nobody is ever hit.
+A driver who waits too long behind the player uses the horn, and the elevated train is heard from the next street.
 In a race, the traffic stays behind the walls, and people watch and clap there.
 The line **City** of the menu makes the streets busy, calm or empty.
 
@@ -97,7 +98,9 @@ File                              | Role
 `Pavement.cs`                     | Knows the roads, and the kerbs beside them
 `Rumble.cs`                       | Makes the pad shake with the tyres, the brakes, the kerbs and the hits
 `Tour.cs`                         | Holds the sights of the free drive
-`EngineMix.cs`, `CarSounds.cs`    | Mix the recordings of the engine, and play the sounds
+`EngineMix.cs`, `CarSounds.cs`    | Mix the recordings of the engine, and play the sounds of the car
+`CitySounds.cs`, `SoundField.cs`  | Play the traffic, the horns, the train and the applause, from where they are
+`SoundMaker.cs`                   | Makes the horns, the wind and the rain
 `CityMap.cs`, `Polygon.cs`        | Read the map, and work on its outlines
 `CityBuilder.cs`, `Facades.cs`    | Raise the city, and choose the look of each building
 `SharedWalls.cs`                  | Leaves out the walls that two parts of a building have in common
@@ -135,4 +138,7 @@ The people are made by [Quaternius](https://quaternius.com), under [CC0 1.0](htt
 The images of the ground and the walls come from [Poly Haven](https://polyhaven.com), under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 The engine and the hits come from [Stunt Rally](https://github.com/stuntrally/stuntrally3), by CryHam, the hits from recordings of [Halleck](https://freesound.org/people/Halleck/),
 under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The [train](https://opengameart.org/content/freight-train-passing-by-with-fast-whooshes) is by Soundsnap, under [GPL 3.0](https://www.gnu.org/licenses/gpl-3.0.html).
+The [applause](https://opengameart.org/content/applause-in-a-large-hall-or-church) by eXpl0it3r and the [street](https://opengameart.org/content/high-traffic-road-sounds) by IgnasD
+are under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). These three are cut into loops.
 The [tyres](https://opengameart.org/content/car-tire-squeal-skid-loop) are by qubodup, from a recording of [Tom Haigh](https://freesound.org/people/audible-edge/sounds/71739/), under [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/).

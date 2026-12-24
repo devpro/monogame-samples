@@ -31,9 +31,9 @@ public sealed class CarSounds : IDisposable
             SoundEffect[] layers = [.. Enumerable.Range(1, EngineMix.Count).Select(i => Load(Path.Combine(folder, $"exh-{i}.wav")))];
             _engine = [.. layers.Select(StartLoop)];
             _rival = [.. layers.Select(StartLoop)];
-            _signals = [CreateSignal(392, 0.16f), CreateSignal(587, 0.5f)];
+            _signals = [Keep(SoundMaker.CreateTone(392, 0.16f)), Keep(SoundMaker.CreateTone(587, 0.5f))];
             _skid = StartLoop(Load(Path.Combine(folder, "tires_squal_loop.wav")));
-            _wind = StartLoop(CreateWind());
+            _wind = StartLoop(Keep(SoundMaker.CreateNoise(11, 0.07f, 0, 5)));
             // goes from a light touch to a crash
             _impacts = [.. new[] { "02.wav", "07.wav", "12.wav" }.Select(file => Load(Path.Combine(folder, file)))];
         }
@@ -159,54 +159,11 @@ public sealed class CarSounds : IDisposable
 
     private SoundEffect Load(string path)
     {
-        var effect = SoundEffect.FromFile(path);
-        _effects.Add(effect);
-        return effect;
+        return Keep(SoundEffect.FromFile(path));
     }
 
-    private SoundEffect CreateSignal(float pitch, float length)
+    private SoundEffect Keep(SoundEffect effect)
     {
-        const int rate = 44100;
-        var bytes = new byte[(int)(rate * length) * 2];
-        for (var i = 0; i < bytes.Length / 2; i++)
-        {
-            var time = i / (float)rate;
-            // fades in and out, because a hard edge clicks
-            var fade = MathF.Min(1, MathF.Min(time, length - time) / 0.03f);
-            BitConverter.TryWriteBytes(bytes.AsSpan(i * 2), (short)(MathF.Sin(time * pitch * MathHelper.TwoPi) * fade * 0.6f * short.MaxValue));
-        }
-
-        var effect = new SoundEffect(bytes, rate, AudioChannels.Mono);
-        _effects.Add(effect);
-        return effect;
-    }
-
-    /// <summary>
-    /// Makes the wind from low noise, whose end fades into its start so that the loop is not heard.
-    /// </summary>
-    private SoundEffect CreateWind()
-    {
-        const int rate = 44100;
-        const int fade = rate / 2;
-        var random = new Random(11);
-        var noise = new float[(rate * 5) + fade];
-        var (first, second) = (0f, 0f);
-        for (var i = 0; i < noise.Length; i++)
-        {
-            first += 0.07f * ((random.NextSingle() * 2) - 1 - first);
-            second += 0.07f * (first - second);
-            noise[i] = second * 5;
-        }
-
-        var bytes = new byte[(noise.Length - fade) * 2];
-        for (var i = 0; i < noise.Length - fade; i++)
-        {
-            var share = MathF.Min(1, i / (float)fade);
-            var value = (noise[i] * MathF.Sqrt(share)) + (i < fade ? noise[noise.Length - fade + i] * MathF.Sqrt(1 - share) : 0);
-            BitConverter.TryWriteBytes(bytes.AsSpan(i * 2), (short)(MathHelper.Clamp(value, -1, 1) * short.MaxValue));
-        }
-
-        var effect = new SoundEffect(bytes, rate, AudioChannels.Mono);
         _effects.Add(effect);
         return effect;
     }

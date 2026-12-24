@@ -57,6 +57,7 @@ public sealed class WindyCityGame : SampleGame
     private int _amount;
     private CarView[] _carViews = null!;
     private CarSounds _sounds = null!;
+    private CitySounds _citySounds = null!;
     private MapPicture[] _trackPictures = null!;
     private MapPicture _cityPicture = null!;
     private CityMap _map = null!;
@@ -157,6 +158,7 @@ public sealed class WindyCityGame : SampleGame
         _carViews = [.. CarSpec.All.Select(spec => new CarView(GraphicsDevice, GltfModel.Load(Path.Combine(assets, $"Car/{spec.File}_-_low_poly_model.glb"))))];
         _lifeView = new LifeView(GraphicsDevice, assets);
         _sounds = new CarSounds(Path.Combine(assets, "Sounds"));
+        _citySounds = new CitySounds(Path.Combine(assets, "Sounds"));
         (_trackPictures, _cityPicture) = ([.. Track.All.Select(PaintTrack)], PaintCity());
     }
 
@@ -170,6 +172,7 @@ public sealed class WindyCityGame : SampleGame
         }
 
         _sounds.Dispose();
+        _citySounds.Dispose();
         _cityPicture.Image.Dispose();
         foreach (var picture in _trackPictures)
         {
@@ -228,6 +231,7 @@ public sealed class WindyCityGame : SampleGame
             Shake(null, elapsed);
             _sounds.Update(null, 0, elapsed);
             _sounds.UpdateRival(null, Vector2.Zero, elapsed);
+            _citySounds.Quiet(elapsed);
             FinishBuilding();
             return;
         }
@@ -245,6 +249,7 @@ public sealed class WindyCityGame : SampleGame
             Shake(null, elapsed);
             _sounds.Update(null, 0, elapsed);
             _sounds.UpdateRival(null, Vector2.Zero, elapsed);
+            _citySounds.Quiet(elapsed);
             return;
         }
 
@@ -298,6 +303,7 @@ public sealed class WindyCityGame : SampleGame
         _traces.Update(_car, elapsed);
         Shake(_isOver ? null : _car, elapsed);
         _sounds.Update(_car, _isOver ? 0.4f : pedals.Throttle, elapsed);
+        _citySounds.Update(_car, _life!, _weather, _city.Train, elapsed);
         MoveCamera(elapsed);
     }
 

@@ -5,3 +5,11 @@ tires_squal_loop.wav: "Car tire squeal skid loop", by qubodup, from a recording 
 
 CC-BY 4.0: https://creativecommons.org/licenses/by/4.0/
 CC-BY 3.0: https://creativecommons.org/licenses/by/3.0/
+
+train.wav: "Freight train -- passing by with fast whooshes", by Soundsnap: https://opengameart.org/content/freight-train-passing-by-with-fast-whooshes. GPL 3.0.
+applause.wav: "Applause in a large hall or church", by eXpl0it3r: https://opengameart.org/content/applause-in-a-large-hall-or-church. CC0 1.0.
+street.wav: "High traffic road sounds", by IgnasD: https://opengameart.org/content/high-traffic-road-sounds. CC0 1.0.
+These three are cut into loops, in mono.
+
+GPL 3.0: https://www.gnu.org/licenses/gpl-3.0.html
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/

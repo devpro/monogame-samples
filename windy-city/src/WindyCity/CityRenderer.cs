@@ -116,17 +116,24 @@ public sealed class CityRenderer : IDisposable
     public bool HasBarriers { get; set; } = true;
 
     /// <summary>
-    /// Moves the elevated train along the Loop.
+    /// Gets the places of the cars of the elevated trains.
+    /// </summary>
+    public IEnumerable<Vector2> Train => _train.Select(car => new Vector2(car.Translation.X, car.Translation.Z));
+
+    /// <summary>
+    /// Moves the elevated trains along the Loop, which follow each other at the same distance.
     /// </summary>
     public void MoveTrain(float time)
     {
         const float speed = 8;
+        const int trains = 4;
+        const int cars = 6;
         _train =
         [
-            .. Enumerable.Range(0, 6).Select(car =>
+            .. Enumerable.Range(0, trains * cars).Select(car =>
             {
-                var front = GetWay(2150 + (time * speed) - (car * 14.9f));
-                var back = GetWay(2150 + (time * speed) - (car * 14.9f) - 10);
+                var place = 2150 + (time * speed) + (car / cars * _trainWay.Length / (float)trains) - (car % cars * 14.9f);
+                var (front, back) = (GetWay(place), GetWay(place - 10));
                 return Matrix.CreateRotationY(Car.GetHeading(front - back)) * Matrix.CreateTranslation(MeshBuilder.At((front + back) / 2, CityBuilder.DeckHeight + 0.16f));
             })
         ];
@@ -236,7 +243,7 @@ public sealed class CityRenderer : IDisposable
         }
 
         Draw("City", See(_solids), Matrix.Identity);
-        foreach (var world in _train)
+        foreach (var world in _train.Where(world => frustum.Intersects(new BoundingSphere(world.Translation, 10))))
         {
             Draw("City", _trainCar, world);
         }
@@ -365,7 +372,7 @@ public sealed class CityRenderer : IDisposable
         }
 
         Draw("Depth", _solids.Where(mesh => frustum.Intersects(mesh.Bounds)), Matrix.Identity);
-        foreach (var world in _train)
+        foreach (var world in _train.Where(world => frustum.Intersects(new BoundingSphere(world.Translation, 10))))
         {
             Draw("Depth", _trainCar, world);
         }

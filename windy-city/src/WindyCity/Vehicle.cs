@@ -32,6 +32,9 @@ public sealed class Vehicle
 {
     private const float Spacing = 2;
 
+    // is how long a driver waits behind the player before the horn, in seconds
+    private const float FirstPatience = 3.5f;
+
     private readonly StreetGraph _graph;
     private readonly Random _random;
     private readonly List<Vector2> _path = [];
@@ -47,6 +50,7 @@ public sealed class Vehicle
     private float _wait;
     private float _nerve;
     private float _rest;
+    private float _patience = FirstPatience;
 
     public Vehicle(StreetGraph graph, Way way, int lane, float along, VehicleKind kind, int paint, int number, Random random)
     {
@@ -78,6 +82,11 @@ public sealed class Vehicle
     public float Speed { get; private set; }
 
     /// <summary>
+    /// Gets if the driver uses the horn in this step, because the player stands in the way.
+    /// </summary>
+    public bool IsHonking { get; private set; }
+
+    /// <summary>
     /// Gets if a hit threw the car out of its lane.
     /// </summary>
     public bool IsStruck { get; private set; }
@@ -89,6 +98,7 @@ public sealed class Vehicle
 
     public void Update(IReadOnlyList<Vehicle> others, Car? player, float time, float elapsed, Obstacles? obstacles, Pavement? pavement)
     {
+        IsHonking = false;
         if (IsStruck)
         {
             Recover(elapsed, obstacles, pavement);
@@ -184,10 +194,29 @@ public sealed class Vehicle
 
         if (player is not null)
         {
-            blocked = MathF.Min(blocked, FindGap(player, Contact.CircleOffset, look, 2.1f));
+            var gap = FindGap(player, Contact.CircleOffset, look, 2.1f);
+            // stays calm at a red light, where the player waits too
+            Wait(gap < 7 && gap <= blocked && gap <= free + Kind.HalfLength && free > 12 && player.Velocity.Length() < 1, elapsed);
+            blocked = MathF.Min(blocked, gap);
         }
 
         return MathF.Min(free, MathF.Max(0, blocked - 2.5f));
+    }
+
+    private void Wait(bool isBlocked, float elapsed)
+    {
+        if (!isBlocked || Speed > 0.5f)
+        {
+            _patience = FirstPatience;
+            return;
+        }
+
+        _patience -= elapsed;
+        if (_patience <= 0)
+        {
+            // waits longer the next time, because a horn that never ends tires the ears
+            (IsHonking, _patience) = (true, 7 + (_random.NextSingle() * 6));
+        }
     }
 
     /// <summary>

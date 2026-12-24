@@ -112,10 +112,18 @@ public sealed class TrafficTest
         var way = s_open.Ways.Where(way => way.Length > 90 && way.Lanes == 1).MinBy(way => way.Points[0].LengthSquared())!;
         var player = new Car(CarSpec.All[0], way.GetPlace(60, way.GetOffset(0)), Car.GetHeading(way.GetPlace(61, 0) - way.GetPlace(60, 0)));
         var vehicle = new Vehicle(s_open, way, 0, 5, VehicleKind.Taxi, 0, 0, new Random(1));
-        for (var i = 0; i < 60 * 15; i++)
+        var horns = new List<float>();
+        for (var i = 0; i < 60 * 40; i++)
         {
             vehicle.Update([vehicle], player, 0, Step, s_city.Obstacles, s_city.Pavement);
+            if (vehicle.IsHonking)
+            {
+                horns.Add(i * Step);
+            }
         }
+
+        horns.Should().HaveCountGreaterThan(1);
+        horns.Zip(horns.Skip(1), (one, two) => two - one).Should().OnlyContain(rest => rest > 6, "a horn must not tire the ears");
 
         vehicle.Speed.Should().Be(0);
         Vector2.Distance(vehicle.Position, player.Position).Should().BeInRange(5, 12);

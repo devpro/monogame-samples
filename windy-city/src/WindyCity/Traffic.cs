@@ -40,6 +40,11 @@ public sealed class Traffic
     public float Time => _time;
 
     /// <summary>
+    /// Gets the cars that use their horn in this step.
+    /// </summary>
+    public IEnumerable<Vehicle> Horns => _vehicles.Where(vehicle => vehicle.IsHonking);
+
+    /// <summary>
     /// Fills the streets at once, also close to the player.
     /// </summary>
     public void Start(Vector2 center)
