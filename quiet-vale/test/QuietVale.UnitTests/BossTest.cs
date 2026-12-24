@@ -19,6 +19,37 @@ public class BossTest
         Watch(Chapter.TheFirst).Should().BeEquivalentTo([FoeMove.Waltz, FoeMove.Leap, FoeMove.Rays]);
     }
 
+    [Theory]
+    [InlineData(FighterKind.Choirmaster, false)]
+    [InlineData(FighterKind.Choirmaster, true)]
+    [InlineData(FighterKind.Shade, false)]
+    [InlineData(FighterKind.Shade, true)]
+    public void Step_BringsABlow_ThatADashAvoids(FighterKind kind, bool isDashing)
+    {
+        var tale = Load(kind == FighterKind.Shade ? Chapter.TheDeep : Chapter.TheChoirmaster, 8);
+        var foe = tale.Foes.First(other => other.Kind == kind);
+        foreach (var other in tale.Foes.Where(other => other != foe))
+        {
+            other.Health = 0;
+            other.IsAngry = false;
+        }
+
+        tale.Hero.Position = foe.Position + new Vector2(0, 6);
+        tale.Neve.Position = tale.Hero.Position + new Vector2(12, 0);
+        foe.IsAngry = true;
+        foe.Attack = FoeMove.Step;
+        foe.Enter(FighterState.Prepare, 0.3f);
+        tale.TakeEvents();
+        for (var i = 0; i < 70; i++)
+        {
+            // waits until the blow is about to land, as a person does
+            var isLate = foe is { State: FighterState.Prepare, Attack: FoeMove.Strike } && foe.StateTime > 0.55f;
+            Step(tale, new Orders(isDashing && isLate ? new Vector2(1, 0) : Vector2.Zero, IsDashing: isDashing && isLate));
+        }
+
+        tale.TakeEvents().Any(item => item.Kind == TaleEventKind.Hit && item.Actor == tale.Hero).Should().Be(!isDashing);
+    }
+
     [Fact]
     public void Waltz_HasThreeBlows_AndThenARest()
     {

@@ -2579,7 +2579,8 @@ public sealed class Tale
             return;
         }
 
-        if (foe.State == FighterState.Prepare)
+        // leaves the blow that comes after a step, which has just begun
+        if (foe.State == FighterState.Prepare && foe.StateTime >= foe.StateDuration)
         {
             // goes from one repeated move to the next, and rests after the last one
             foe.Enter(FighterState.Recover, foe.IsBoss && _isRepeating ? 0.12f : foe.Style.RecoverTime * (0.8f + (0.5f * _random.NextSingle())));
