@@ -14,6 +14,8 @@ public sealed class ZoneView : IDisposable
     private readonly Zone _zone;
     private readonly ColorMesh _ground;
     private readonly ColorMesh _sky;
+    private readonly GroundMesh _soil;
+    private readonly GroundMesh _plates;
     private readonly Vector3 _toSun;
     private readonly Vector3 _ambient;
 
@@ -25,6 +27,8 @@ public sealed class ZoneView : IDisposable
         _ambient = zone.Look.Ambient * 0.92f;
         _ground = new ColorMesh(device);
         _sky = new ColorMesh(device);
+        _soil = new GroundMesh(device, zone.Weather == Weather.Snow ? Floor.Snow : IsSandy(zone) ? Floor.Sand : Floor.Earth);
+        _plates = new GroundMesh(device, Floor.Plates);
         BuildSky();
         BuildGround();
         foreach (var block in zone.Blocks.Where(block => IsFixed(block) && block.Stuff != Stuff.Hidden))
@@ -53,6 +57,7 @@ public sealed class ZoneView : IDisposable
         }
 
         BuildPlants();
+        BuildLitter();
         BuildProps(folder);
         foreach (var (place, size) in zone.Islands)
         {
@@ -60,6 +65,8 @@ public sealed class ZoneView : IDisposable
         }
 
         _ground.Close();
+        _soil.Close(zone.Look);
+        _plates.Close(zone.Look);
         _sky.Close();
         _ground.SetFog(zone.Look.Horizon, zone.Look.FogStart, zone.Look.FogEnd);
     }
@@ -71,6 +78,8 @@ public sealed class ZoneView : IDisposable
 
     public void DrawGround(Matrix view, Matrix projection)
     {
+        _soil.Draw(view, projection);
+        _plates.Draw(view, projection);
         _ground.Draw(Matrix.Identity, view, projection, DepthStencilState.Default);
     }
 
@@ -198,7 +207,22 @@ public sealed class ZoneView : IDisposable
     public void Dispose()
     {
         _ground.Dispose();
+        _soil.Dispose();
+        _plates.Dispose();
         _sky.Dispose();
+    }
+
+    private static bool IsSandy(Zone zone)
+    {
+        // counts the dunes, which are the only large world with a clear sky
+        return zone.Weather == Weather.Sun || (zone.Weather == Weather.Clear && zone.Extent.Min.Y < -100);
+    }
+
+    private static Vector2 GetGrain(Vector3 place)
+    {
+        // adds the height, so that the picture is not pulled long on a cliff
+        const float size = 3.4f;
+        return new Vector2(place.X + (place.Y * 0.7f), place.Z + (place.Y * 0.7f)) / size;
     }
 
     private static float Noise(float x, float z)
@@ -365,8 +389,8 @@ public sealed class ZoneView : IDisposable
                 var there = corners.Count(corner => !float.IsInfinity(corner.Y));
                 if (there == 4)
                 {
-                    _ground.Add(corners[0], tints[0], corners[1], tints[1], corners[2], tints[2]);
-                    _ground.Add(corners[0], tints[0], corners[2], tints[2], corners[3], tints[3]);
+                    AddSoil(corners[0], tints[0], corners[1], tints[1], corners[2], tints[2]);
+                    AddSoil(corners[0], tints[0], corners[2], tints[2], corners[3], tints[3]);
                 }
                 else if (there > 0)
                 {
@@ -374,6 +398,11 @@ public sealed class ZoneView : IDisposable
                 }
             }
         }
+    }
+
+    private void AddSoil(Vector3 a, Color first, Vector3 b, Color second, Vector3 c, Color third)
+    {
+        _soil.Add(a, first, GetGrain(a), b, second, GetGrain(b), c, third, GetGrain(c));
     }
 
     /// <summary>
@@ -395,8 +424,8 @@ public sealed class ZoneView : IDisposable
             }
         }
 
-        _ground.Add(corners[0], tints[0], corners[1], tints[1], corners[2], tints[2]);
-        _ground.Add(corners[0], tints[0], corners[2], tints[2], corners[3], tints[3]);
+        AddSoil(corners[0], tints[0], corners[1], tints[1], corners[2], tints[2]);
+        AddSoil(corners[0], tints[0], corners[2], tints[2], corners[3], tints[3]);
         // hangs the rocks of the underside from the border
         var flat = middle - (away * 0.8f);
         var side = new Vector3(-away.Z, 0, away.X) * 2.4f;
@@ -632,7 +661,8 @@ public sealed class ZoneView : IDisposable
                     tint = GetPlateColor(tint, x, z, count);
                 }
 
-                AddFace(GetTop(x, z), GetTop(x + 1, z), GetTop(x + 1, z + 1), GetTop(x, z + 1), Vector3.Up, tint, tint);
+                // lays one plate of the picture on each plate of the deck, so that their seams meet
+                AddFace(GetTop(x, z), GetTop(x + 1, z), GetTop(x + 1, z + 1), GetTop(x, z + 1), Vector3.Up, tint, tint, isRock, new(x, z));
             }
         }
 
@@ -651,7 +681,8 @@ public sealed class ZoneView : IDisposable
                 {
                     var band = isRock ? 1 + (0.12f * MathF.Sin((max.Y - (row * 1.5f)) * 1.9f)) : 0.9f - (0.05f * ((column + row) % 2));
                     var (dark, darker) = (1 - (0.35f * row / rows), 1 - (0.35f * (row + 1) / rows));
-                    AddFace(GetSide(column, row), GetSide(column + 1, row), GetSide(column + 1, row + 1), GetSide(column, row + 1), normal, color * band * dark, color * band * darker);
+                    AddFace(GetSide(column, row), GetSide(column + 1, row), GetSide(column + 1, row + 1), GetSide(column, row + 1), normal, color * band * dark, color * band
+                        * darker, isRock, new(column, row));
                 }
             }
 
@@ -668,7 +699,8 @@ public sealed class ZoneView : IDisposable
                 // runs a colored strip along the edge, so that the end of a deck is easy to see
                 var strip = block.Stuff == Stuff.Deck ? _zone.Look.Accent.ToVector3() * 0.85f : color * 1.25f;
                 var (low, high) = (new Vector3(0, max.Y - 0.32f, 0) + (normal * 0.07f), new Vector3(0, max.Y - 0.06f, 0) + (normal * 0.07f));
-                AddFace(center + (side * width / 2) + high, center - (side * width / 2) + high, center - (side * width / 2) + low, center + (side * width / 2) + low, normal, strip, strip * 0.8f);
+                AddFace(center + (side * width / 2) + high, center - (side * width / 2) + high, center - (side * width / 2) + low, center + (side * width / 2) + low, normal,
+                    strip, strip * 0.8f, false, null);
             }
         }
 
@@ -794,11 +826,28 @@ public sealed class ZoneView : IDisposable
         }
     }
 
-    private void AddFace(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal, Vector3 high, Vector3 low)
+    private void AddFace(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal, Vector3 high, Vector3 low, bool isRock, Point? plate)
     {
         var (first, second, third, fourth) = (Light(high, a, normal), Light(high, b, normal), Light(low, c, normal), Light(low, d, normal));
-        _ground.Add(a, first, b, second, c, third);
-        _ground.Add(a, first, c, third, d, fourth);
+        if (isRock)
+        {
+            AddSoil(a, first, b, second, c, third);
+            AddSoil(a, first, c, third, d, fourth);
+        }
+        else if (plate is { } cell)
+        {
+            // has two plates in each direction of the picture
+            var (left, top) = (cell.X / 2f, cell.Y / 2f);
+            var (nearLeft, nearRight, farRight, farLeft) = (new Vector2(left, top), new Vector2(left + 0.5f, top), new Vector2(left + 0.5f, top + 0.5f),
+                new Vector2(left, top + 0.5f));
+            _plates.Add(a, first, nearLeft, b, second, nearRight, c, third, farRight);
+            _plates.Add(a, first, nearLeft, c, third, farRight, d, fourth, farLeft);
+        }
+        else
+        {
+            _ground.Add(a, first, b, second, c, third);
+            _ground.Add(a, first, c, third, d, fourth);
+        }
     }
 
     private void AddBox(Vector3 foot, Vector3 size, Vector3 color, Vector3 topColor)
@@ -981,6 +1030,103 @@ public sealed class ZoneView : IDisposable
                 var foot = place + new Vector3(MathF.Cos(angle) * spread, -0.05f, MathF.Sin(angle) * spread);
                 AddBlade(foot, new Vector3(0.09f, 0.42f * size, 0.09f), _zone.Look.Ground.ToVector3() * (0.85f + (0.4f * random.NextSingle())), (random.NextSingle() - 0.5f) * 0.9f, angle);
             }
+        }
+    }
+
+    /// <summary>
+    /// Lays small stones, tufts and flowers along the way, where the hero sees the ground from near.
+    /// </summary>
+    private void BuildLitter()
+    {
+        if (_zone.Ground is null || _zone.Way.Count < 2)
+        {
+            return;
+        }
+
+        var random = new Random(21);
+        var (look, isSnow) = (_zone.Look, _zone.Weather == Weather.Snow);
+        var length = 0f;
+        for (var i = 0; i + 1 < _zone.Way.Count; i++)
+        {
+            length += Vector2.Distance(_zone.Way[i], _zone.Way[i + 1]);
+        }
+
+        var count = Math.Min(9000, (int)(length * 16));
+        for (var i = 0; i < count; i++)
+        {
+            var index = random.Next(_zone.Way.Count - 1);
+            var point = Vector2.Lerp(_zone.Way[index], _zone.Way[index + 1], random.NextSingle());
+            var (angle, distance) = (random.NextSingle() * MathHelper.TwoPi, 11 * MathF.Sqrt(random.NextSingle()));
+            var place = _zone.Drop(point.X + (MathF.Cos(angle) * distance), point.Y + (MathF.Sin(angle) * distance));
+            if (float.IsInfinity(place.Y) || place.Y < (_zone.Water?.LowLevel ?? -99) + 0.1f || _zone.Ice?.Invoke(place.X, place.Z) == true
+                || _zone.IsTooSteep(place, Vector3.Right, 0.8f) || _zone.IsTooSteep(place, Vector3.Forward, 0.8f)
+                || _zone.Blocks.Exists(block => block.Stuff != Stuff.Hidden && Vector3.Distance(Vector3.Clamp(place, block.Box.Min, block.Box.Max), place) < 0.2f))
+            {
+                continue;
+            }
+
+            var kind = random.NextSingle();
+            var isOnWay = Scenery.GetWayDistance(_zone, place) < 1.6f;
+            if (kind < 0.62f || isOnWay)
+            {
+                var size = 0.035f + (0.17f * MathF.Pow(random.NextSingle(), 4));
+                AddStone(place, isOnWay ? MathF.Min(size, 0.09f) : size, Vector3.Lerp(look.Slope.ToVector3(), new Vector3(0.62f, 0.6f, 0.62f), 0.2f
+                    + (0.4f * random.NextSingle())), random);
+            }
+            else if (kind < 0.93f || isSnow)
+            {
+                for (var blade = 0; blade < 5; blade++)
+                {
+                    var spread = new Vector3(random.NextSingle() - 0.5f, 0, random.NextSingle() - 0.5f) * 0.3f;
+                    AddBlade(place + spread, new Vector3(0.035f, 0.14f + (0.16f * random.NextSingle()), 0.035f), look.Ground.ToVector3()
+                        * (isSnow ? 0.62f : 0.9f + (0.35f * random.NextSingle())), (random.NextSingle() - 0.5f) * 1.2f, random.NextSingle() * MathHelper.Pi);
+                }
+            }
+            else
+            {
+                AddFlower(place, 0.07f + (0.05f * random.NextSingle()), Vector3.Lerp(look.Accent.ToVector3(), new Vector3(0.9f, 0.86f, 0.8f), random.NextSingle() * 0.7f));
+            }
+        }
+    }
+
+    private void AddStone(Vector3 place, float size, Vector3 color, Random random)
+    {
+        const int sides = 6;
+        var turn = random.NextSingle() * MathHelper.TwoPi;
+        var (wide, deep) = (size * (1 + (0.5f * random.NextSingle())), size * (1 + (0.8f * random.NextSingle())));
+        var top = place + new Vector3(0, size * 0.75f, 0);
+        for (var i = 0; i < sides; i++)
+        {
+            var (a, b) = (GetCorner(i), GetCorner(i + 1));
+            var (highA, highB) = (Vector3.Lerp(a, top, 0.38f) + new Vector3(0, size * 0.34f, 0), Vector3.Lerp(b, top, 0.38f) + new Vector3(0, size * 0.34f, 0));
+            var side = Vector3.Normalize((((a + b) / 2) - place) with { Y = size * 0.5f });
+            var (low, high, roof) = (new Color(Shade(color, side).ToVector3() * 0.72f), Shade(color, side), Shade(color * 1.06f, Vector3.Normalize(side + (Vector3.Up * 2))));
+            _ground.Add(a, low, b, low, highB, high);
+            _ground.Add(a, low, highB, high, highA, high);
+            _ground.Add(highA, roof, highB, roof, top, roof);
+        }
+
+        Vector3 GetCorner(int index)
+        {
+            var angle = turn + (index * MathHelper.TwoPi / sides);
+            return place + new Vector3(MathF.Cos(angle) * wide, -0.02f, MathF.Sin(angle) * deep);
+        }
+    }
+
+    private void AddFlower(Vector3 place, float size, Vector3 color)
+    {
+        var head = place + new Vector3(0, size * 2.2f, 0);
+        AddBlade(place, new Vector3(0.016f, size * 2.2f, 0.016f), new Vector3(0.36f, 0.5f, 0.34f), 0, 0);
+        for (var i = 0; i < 5; i++)
+        {
+            var (angle, wide) = (i * MathHelper.TwoPi / 5, 0.5f);
+            var (left, right) = (GetWay(angle - wide), GetWay(angle + wide));
+            _ground.Add(head, new Color(color * 0.6f), head + (left * size), Shade(color, Vector3.Up), head + (right * size), Shade(color, Vector3.Up));
+        }
+
+        static Vector3 GetWay(float angle)
+        {
+            return new Vector3(MathF.Cos(angle), 0.35f, MathF.Sin(angle));
         }
     }
 

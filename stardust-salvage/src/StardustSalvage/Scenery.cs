@@ -168,6 +168,12 @@ public static class Scenery
                 if (IsDry(zone, place) && !IsSteep(zone, place) && Vector3.Distance(place, zone.Arena) > zone.ArenaRadius * 0.92f && GetWayDistance(zone, place) > 1.3f && !IsInBlock(zone, place, 0.4f))
                 {
                     var kind = j % 3 == 0 ? second : first;
+                    if (kind.Model.StartsWith("crater", StringComparison.Ordinal) && GetWayDistance(zone, place) < 5)
+                    {
+                        // is too wide for the side of the way, where the hero would walk through its border
+                        continue;
+                    }
+
                     zone.Props.Add(new(kind.Model, place, random.NextSingle() * MathHelper.TwoPi, kind.Size * (0.75f + (0.5f * random.NextSingle()))));
                 }
             }

@@ -97,6 +97,9 @@ File                                    | Role
 `HeroBody.cs`                           | Mixes the animations of Tock, and points the arm at the target
 `Blow.cs`, `BlowPose.cs`                | Describe the three blows, and put the moves of another character on the body of Tock
 `Hammer.cs`                             | Draws the hammer
+`Ship.cs`                               | Draws the ship
+`Floors.cs`, `GroundMesh.cs`            | Compute and draw the matter of the ground: earth, sand, snow and metal plates
+`Wreck.cs`, `Shard.cs`                  | Break a beaten enemy into pieces of its own body, and move them
 `Shop.cs`                               | Holds the choices in the stall, and says what each press does
 `Hints.cs`                              | Decides when the advice about a button is shown
 `Creature.cs`                           | Bends the bones of the guardians, whose models have no animation
@@ -124,7 +127,7 @@ Dot, the soldiers, the beetles, the bees              | [GDQuest](https://github
 Tock, the large robots                                | Juan Linietsky and Fernando Miguel Calabró, [Godot TPS demo](https://github.com/godotengine/tps-demo)                                                                  | CC-BY 3.0
 The shark, the saucer, Grasp, the barrels             | [Babylon.js Assets](https://github.com/BabylonJS/Assets)                                                                                                               | CC-BY 4.0
 The moves of the hammer                               | Kay Lousberg, [KayKit Adventurers](https://kaylousberg.itch.io/kaykit-adventurers)                                                                                     | CC0 1.0
-The rocket, the mushrooms, the guardians, the animals | [Polygonal Mind](https://github.com/ToxSam/cc0-models-Polygonal-Mind)                                                                                                  | CC0 1.0
+The mushrooms, the guardians, the animals             | [Polygonal Mind](https://github.com/ToxSam/cc0-models-Polygonal-Mind)                                                                                                  | CC0 1.0
 The weapons, the sounds                               | [Kenney](https://kenney.nl), [Starter Kit FPS](https://github.com/KenneyNL/Starter-Kit-FPS) and [3D Platformer](https://github.com/KenneyNL/Starter-Kit-3D-Platformer) | CC0 1.0
 
 The scenery comes from the [Space Kit](https://kenney.nl/assets/space-kit) and the [Nature Kit](https://kenney.nl/assets/nature-kit) of Kenney, both CC0 1.0.

@@ -30,6 +30,7 @@ public sealed class StardustSalvageGame : SampleGame
     private Profile _profile;
     private Mission _mission = null!;
     private ZoneView _zone = null!;
+    private Ship _ship = null!;
     private WeatherView _weather = null!;
     private Traffic _traffic = null!;
     private Wildlife _wildlife = null!;
@@ -131,6 +132,7 @@ public sealed class StardustSalvageGame : SampleGame
     protected override void UnloadContent()
     {
         _zone.Dispose();
+        _ship.Dispose();
         _traffic.Dispose();
         _cast.Dispose();
         _hud.Dispose();
@@ -184,7 +186,7 @@ public sealed class StardustSalvageGame : SampleGame
                 break;
             case Screen.Ending:
                 _cast.Pose("Idle-cycle", "VictorySign", elapsed);
-                _camera.Orbit(GetShip() + new Vector3(0, 1.4f, 5.5f), 0.25f + (0.2f * MathF.Sin(_time * 0.2f)), 0.12f, 7.5f);
+                _camera.Orbit(_mission.Zone.Ship + new Vector3(0, 1.4f, 5.5f), 0.25f + (0.2f * MathF.Sin(_time * 0.2f)), 0.12f, 7.5f);
                 if (_sinceScreen > 1.5f && IsConfirmed())
                 {
                     ShowScreen(Screen.Title);
@@ -207,6 +209,7 @@ public sealed class StardustSalvageGame : SampleGame
         var projection = CreateProjection(62, 0.15f, 700);
         _zone.DrawSky(view, projection, _camera.Position);
         _zone.DrawGround(view, projection);
+        _ship.Draw(_mission.Zone.Ship, GetLift(), view, projection);
         _traffic.Draw(view, projection, _camera.Position, _time);
 
         Shapes.BlendState = BlendState.Opaque;
@@ -375,6 +378,8 @@ public sealed class StardustSalvageGame : SampleGame
         _zone?.Dispose();
         var props = Path.Combine(AppContext.BaseDirectory, "Assets");
         _zone = new ZoneView(GraphicsDevice, _mission.Zone, props);
+        _ship?.Dispose();
+        _ship = new Ship(GraphicsDevice, _mission.Zone.Look);
         _traffic?.Dispose();
         _traffic = new Traffic(GraphicsDevice, _mission.Zone, props, _profile.Chapter);
         _wildlife = new Wildlife(_mission.Zone, _profile.Chapter);
@@ -394,18 +399,6 @@ public sealed class StardustSalvageGame : SampleGame
         (_notice, _noticeColor, _noticeLeft) = (text, color, 2.6f);
     }
 
-    private Vector3 GetShip()
-    {
-        var zone = _mission.Zone;
-        return _mission.Chapter switch
-        {
-            0 => zone.Drop(0, 10, 0.25f),
-            1 => zone.Drop(0, 62, 0.25f) + new Vector3(-3.5f, 0, 1.5f),
-            > Chapters.Final => zone.Ship,
-            _ => new Vector3(-7, 0, 6.5f)
-        };
-    }
-
     /// <summary>
     /// Gets the hearths that are in their place now.
     /// </summary>
@@ -419,7 +412,7 @@ public sealed class StardustSalvageGame : SampleGame
     private void StepTitle(float elapsed)
     {
         _cast.Pose("Idle-cycle", "Idle", elapsed);
-        var ship = GetShip();
+        var ship = _mission.Zone.Ship;
         _camera.Orbit(ship + new Vector3(-2.2f, 2.6f, 2), 0.35f + (0.14f * MathF.Sin(_time * 0.13f)), 0.1f, 13);
         // waits a moment, because a key that is still down must not move to another line
         if (_sinceScreen > 0.1f)
@@ -745,7 +738,7 @@ public sealed class StardustSalvageGame : SampleGame
         }
 
         StartMission();
-        _camera.Orbit(GetShip() + new Vector3(0, 2, 4), 0.3f, 0.16f, 11);
+        _camera.Orbit(_mission.Zone.Ship + new Vector3(0, 2, 4), 0.3f, 0.16f, 11);
         Tell("ending", () => ShowScreen(Screen.Ending));
         _isDancing = true;
     }
@@ -863,7 +856,7 @@ public sealed class StardustSalvageGame : SampleGame
     {
         _cast.Pose("Idle-cycle", "Idle", elapsed);
         // goes to the ship first, because the fight ended far from it
-        _camera.Orbit(GetShip() + new Vector3(0, 3 + (GetLift() * 0.6f), 0), 0.5f + (_sinceScreen * 0.08f), 0.12f, 17);
+        _camera.Orbit(_mission.Zone.Ship + new Vector3(0, 3 + (GetLift() * 0.6f), 0), 0.5f + (_sinceScreen * 0.08f), 0.12f, 17);
         if (_sinceScreen > FlightTime)
         {
             StartMission();
@@ -879,8 +872,8 @@ public sealed class StardustSalvageGame : SampleGame
     private void DrawCast(Matrix view, Matrix projection, Look look)
     {
         _cast.Begin(view, projection, look);
-        var ship = GetShip();
-        _cast.DrawRocket(ship, 0.4f, GetLift());
+        var ship = _mission.Zone.Ship;
+        _cast.DrawWreck(view, projection, look);
         foreach (var beast in _wildlife.Beasts)
         {
             _cast.DrawAnimal(beast);

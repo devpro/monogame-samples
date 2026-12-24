@@ -14,6 +14,9 @@ public sealed class Cast : IDisposable
     private static readonly HashSet<string> s_glass = ["Glass"];
     private static readonly HashSet<string> s_titanHidden = ["Head"];
 
+    // is the time that a boss stands after its last hit
+    private const float BossStand = 1.1f;
+
     private readonly ModelRenderer _renderer;
     private readonly ConditionalWeakTable<Target, Animator> _animators = [];
     private readonly Rig _robot;
@@ -26,7 +29,6 @@ public sealed class Cast : IDisposable
     private readonly Rig _saucer;
     private readonly Rig _titan;
     private readonly Rig _grasp;
-    private readonly Rig _rocket;
     private readonly Rig _mushroom;
     private readonly Rig _barrel;
     private readonly Rig _blaster;
@@ -41,11 +43,15 @@ public sealed class Cast : IDisposable
     private readonly HeroBody _hero;
     private readonly Animator _friend;
     private readonly int _neck;
+    private readonly Wreck _wreck;
+    private readonly HashSet<Target> _broken = [];
+    private Mission? _mission;
     private bool _isStriking;
 
     public Cast(GraphicsDevice device, string folder)
     {
         _renderer = new ModelRenderer(device);
+        _wreck = new Wreck(device, _renderer.GetTexture);
         // reads the models together, because the bosses have large files
         Rig Load(string path, float size, bool isHeight = true, float turn = MathHelper.Pi, bool isCentered = false, string? pose = null, bool hasAxis = false)
         {
@@ -64,7 +70,6 @@ public sealed class Cast : IDisposable
             () => Load("babylon/ufo.glb", 8.4f, false, isCentered: true, pose: "hover", hasAxis: true),
             () => Load("robot/RobotExpressive.glb", 8.6f, pose: "Idle"),
             () => Load("babylon/alien.glb", 1),
-            () => Load("polygonal/Colony_Rocket_Art.glb", 8.5f),
             () => Load("polygonal/Colony_Mushroom_Art.glb", 1),
             () => Load("babylon/ExplodingBarrel.glb", 1.25f),
             () => Load("shooter/blaster.glb", 0.85f, false, isCentered: true),
@@ -84,18 +89,20 @@ public sealed class Cast : IDisposable
         };
         var rigs = tasks.AsParallel().AsOrdered().Select(task => task()).ToArray();
         (_robot, _dot, _grunt, _beetle, _bee, _brute, _shark, _saucer) = (rigs[0], rigs[1], rigs[2], rigs[3], rigs[4], rigs[5], rigs[6], rigs[7]);
-        (_titan, _grasp, _rocket, _mushroom, _barrel, _blaster, _repeater) = (rigs[8], rigs[9], rigs[10], rigs[11], rigs[12], rigs[13], rigs[14]);
-        (_crab, _snail, _bear, _dragon, _owl) = (new(rigs[15]), new(rigs[16]), new(rigs[17]), new(rigs[18]), new(rigs[19]));
-        _animals = rigs[20..26];
-        _hero = new HeroBody(device, _robot, rigs[26].Model, Path.Combine(folder, "godot", "textures"));
+        (_titan, _grasp, _mushroom, _barrel, _blaster, _repeater) = (rigs[8], rigs[9], rigs[10], rigs[11], rigs[12], rigs[13]);
+        (_crab, _snail, _bear, _dragon, _owl) = (new(rigs[14]), new(rigs[15]), new(rigs[16]), new(rigs[17]), new(rigs[18]));
+        _animals = rigs[19..25];
+        _hero = new HeroBody(device, _robot, rigs[25].Model, Path.Combine(folder, "godot", "textures"));
         _friend = new Animator(_dot.Model, "Idle");
         _neck = _titan.Model.FindNode("Neck");
+        _wreck.Prepare([_grunt.Model, _beetle.Model, _bee.Model, _brute.Model, _shark.Model, _saucer.Model, _titan.Model]);
     }
 
     public void Dispose()
     {
         _renderer.Dispose();
         _hero.Dispose();
+        _wreck.Dispose();
     }
 
     public void Begin(Matrix view, Matrix projection, Look look)
@@ -133,6 +140,8 @@ public sealed class Cast : IDisposable
             Choose(animator, boss);
             animator.Update(elapsed);
         }
+
+        BreakLosers(mission, elapsed);
     }
 
     /// <summary>
@@ -284,11 +293,6 @@ public sealed class Cast : IDisposable
         _renderer.Draw(_dot.Model, _friend.Matrices, _dot.GetWorld(place, heading));
     }
 
-    public void DrawRocket(Vector3 place, float heading, float lift = 0)
-    {
-        _renderer.Draw(_rocket.Model, _rocket.Model.RestMatrices, _rocket.GetWorld(place + new Vector3(0, lift, 0), heading));
-    }
-
     public void DrawMushroom(Vector3 place, float heading, float size)
     {
         _renderer.Draw(_mushroom.Model, _mushroom.Model.RestMatrices, _mushroom.GetWorld(place, heading, size));
@@ -301,7 +305,8 @@ public sealed class Cast : IDisposable
 
     public void DrawFoe(Foe foe, float time)
     {
-        if (foe.Kind == FoeKind.Target)
+        // lets the pieces of the body take its place
+        if (foe.Kind == FoeKind.Target || !foe.IsAlive)
         {
             return;
         }
@@ -309,31 +314,75 @@ public sealed class Cast : IDisposable
         var animator = _animators.GetValue(foe, _ => CreateAnimator(foe));
         // shows a hit by the shape of the body, because a flash is hard on the eyes
         var hit = MathF.Max(0, 1 - (foe.SinceHit * 7));
-        var gone = foe.IsAlive ? 1 : MathHelper.Clamp((1.3f - foe.DownTime) * 3, 0.01f, 1);
-        var size = new Vector3(1 + (0.13f * hit), 1 - (0.13f * hit), 1 + (0.13f * hit)) * gone;
+        var size = new Vector3(1 + (0.13f * hit), 1 - (0.13f * hit), 1 + (0.13f * hit));
         var dance = foe.DanceLeft > 0 ? MathF.Sin((time * 9) + foe.Phase) : 0;
         var world = Matrix.CreateScale(size) * Matrix.CreateRotationZ(dance * 0.22f)
-            * Matrix.CreateRotationY(foe.Heading + (dance * 0.7f)) * Matrix.CreateTranslation(foe.Position + new Vector3(0, (MathF.Abs(dance) * 0.35f) + (foe.Kind == FoeKind.Drone ? foe.Spec.Middle - (foe.DownTime * foe.DownTime * 3) : 0), 0));
+            * Matrix.CreateRotationY(foe.Heading + (dance * 0.7f)) * Matrix.CreateTranslation(GetFoot(foe) + new Vector3(0, MathF.Abs(dance) * 0.35f, 0));
         var rig = GetRig(foe.Kind);
-        if (foe.Kind == FoeKind.Brute)
-        {
-            _renderer.Paint = part => part.Color.X < 0.1f ? new Vector3(0.12f, 0.1f, 0.14f) : new Vector3(0.58f, 0.25f, 0.23f);
-        }
-        else if (foe.Kind == FoeKind.Grunt)
-        {
-            // gives the soldiers of the magnate a dress that is not the color of a friend
-            _renderer.Paint = part => part.Emissive != Vector3.Zero ? part.Color : new Vector3(0.86f, 0.56f, 0.52f);
-        }
-
+        _renderer.Paint = GetPaint(foe.Kind);
         _renderer.Draw(rig.Model, animator.Matrices, rig.GetWorld(world), s_glass);
         _renderer.Paint = null;
-        if (foe is { Kind: FoeKind.Grunt, IsAlive: true })
+        if (foe.Kind == FoeKind.Grunt)
         {
             var forward = foe.GetForward();
             var right = new Vector3(-forward.Z, 0, forward.X);
             var place = foe.Position + new Vector3(0, 0.85f, 0) + (forward * (0.45f - (0.12f * MathF.Max(0, 1 - (foe.SinceAttack * 5))))) + (right * 0.32f);
             _renderer.Draw(_blaster.Model, _blaster.Model.RestMatrices, _blaster.GetWorld(place, foe.Heading));
         }
+    }
+
+    private static Vector3 GetFoot(Foe foe)
+    {
+        return foe.Position + new Vector3(0, foe.Kind == FoeKind.Drone ? foe.Spec.Middle : 0, 0);
+    }
+
+    private static Func<ModelPart, Vector3>? GetPaint(FoeKind kind)
+    {
+        return kind switch
+        {
+            FoeKind.Brute => part => part.Color.X < 0.1f ? new Vector3(0.12f, 0.1f, 0.14f) : new Vector3(0.58f, 0.25f, 0.23f),
+            // gives the soldiers of the magnate a dress that is not the color of a friend
+            FoeKind.Grunt => part => part.Emissive != Vector3.Zero ? part.Color : new Vector3(0.86f, 0.56f, 0.52f),
+            _ => null
+        };
+    }
+
+    /// <summary>
+    /// Breaks the enemies that have just lost, each one once.
+    /// </summary>
+    private void BreakLosers(Mission mission, float elapsed)
+    {
+        if (_mission != mission)
+        {
+            _wreck.Clear();
+            _broken.Clear();
+            _mission = mission;
+        }
+
+        _wreck.Update(mission.Zone, elapsed);
+        // can break again after a defeat of the hero, which brings the enemies back
+        _broken.RemoveWhere(target => target.IsAlive);
+        foreach (var foe in mission.Foes.Where(foe => foe is { IsAlive: false, Kind: not FoeKind.Target } && _broken.Add(foe)))
+        {
+            var rig = GetRig(foe.Kind);
+            var world = rig.GetWorld(Matrix.CreateRotationY(foe.Heading) * Matrix.CreateTranslation(GetFoot(foe)));
+            _wreck.Break(rig.Model, _animators.GetValue(foe, _ => CreateAnimator(foe)).Matrices, world, GetPaint(foe.Kind), GetPush(mission, foe), foe.Kind == FoeKind.Brute
+                ? 4.6f : 4, s_glass);
+        }
+
+        // lets a boss stand for a moment before it falls apart
+        if (mission.Boss is { IsAlive: false, DownTime: > BossStand } boss and not Guardian && _broken.Add(boss))
+        {
+            var (rig, paint, world) = GetBoss(boss);
+            _wreck.Break(rig.Model, _animators.TryGetValue(boss, out var animator) ? animator.Matrices : rig.Model.RestMatrices, world, paint, GetPush(mission, boss) * 0.4f,
+                6.5f, boss is Titan ? s_titanHidden : null);
+        }
+    }
+
+    private static Vector3 GetPush(Mission mission, Target target)
+    {
+        var way = (target.Center - mission.Hero.Center) with { Y = 0 };
+        return way.LengthSquared() < 0.01f ? Vector3.Zero : Vector3.Normalize(way);
     }
 
     private void DrawGuardian(Guardian guardian, float time)
@@ -378,35 +427,61 @@ public sealed class Cast : IDisposable
 
         var animator = _animators.GetValue(boss, _ => new Animator(_titan.Model, "Walking"));
         var hit = MathF.Max(0, 1 - (boss.SinceHit * 7)) * 0.03f;
-        var gone = boss.IsAlive ? 1 : MathHelper.Clamp((3 - boss.DownTime) * 0.8f, 0.01f, 1);
-        var scale = Matrix.CreateScale((1 + hit) * gone, (1 - hit) * gone, (1 + hit) * gone);
+        var scale = Matrix.CreateScale(1 + hit, 1 - hit, 1 + hit);
+        var (rig, paint, world) = GetBoss(boss, scale, time);
+        var isBroken = _broken.Contains(boss);
+        if (!isBroken)
+        {
+            _renderer.Paint = paint;
+            _renderer.Draw(rig.Model, animator.Matrices, world, boss is Titan ? s_titanHidden : null);
+        }
+
+        if (boss is Titan)
+        {
+            _renderer.Paint = _ => new Vector3(1.9f, 1.85f, 1.8f);
+            var neck = Vector3.Transform(Vector3.Zero, animator.Matrices[_neck] * world) + new Vector3(0, -0.45f, 0);
+            if (isBroken)
+            {
+                // drops the magnate to the ground, where he sits without his machine
+                var since = boss.DownTime - BossStand;
+                neck.Y = MathF.Max(boss.Position.Y, neck.Y - (12 * since * since));
+            }
+
+            _renderer.Draw(_grasp.Model, _grasp.Model.RestMatrices, _grasp.GetWorld(scale * Matrix.CreateScale(3.3f) * Matrix.CreateRotationY(boss.Heading)
+                * Matrix.CreateTranslation(neck)));
+        }
+
+        _renderer.Paint = null;
+    }
+
+    private (Rig Rig, Func<ModelPart, Vector3> Paint, Matrix World) GetBoss(Boss boss, Matrix? size = null, float time = 0)
+    {
+        var scale = size ?? Matrix.Identity;
         switch (boss)
         {
             case SandShark shark:
                 // lets only the back and the fin out of the sand
                 var height = MathHelper.Lerp(1.3f, -0.55f, shark.Depth);
                 var roll = shark.State == SandShark.Mode.Stunned ? 0.5f + (0.12f * MathF.Sin(time * 5)) : 0;
-                _renderer.Paint = _ => new Vector3(1.35f, 1.16f, 1);
-                _renderer.Draw(_shark.Model, animator.Matrices, _shark.GetWorld(
+                return (_shark, _ => new Vector3(1.35f, 1.16f, 1), _shark.GetWorld(
                     scale * Matrix.CreateRotationZ(roll) * Matrix.CreateRotationX(shark.Pitch) * Matrix.CreateRotationY(shark.Heading) * Matrix.CreateTranslation(shark.Position + new Vector3(0, height, 0))));
-                break;
             case Saucer saucer:
                 var tilt = saucer.State == Saucer.Mode.Fallen ? 0.24f : 0.06f * MathF.Sin(time * 1.3f);
-                _renderer.Paint = _ => new Vector3(1.5f, 1.4f, 1.6f);
-                _renderer.Draw(_saucer.Model, animator.Matrices, _saucer.GetWorld(scale * Matrix.CreateRotationY(saucer.Heading) * Matrix.CreateRotationZ(tilt) * Matrix.CreateTranslation(saucer.Position)));
-                break;
+                return (_saucer, _ => new Vector3(1.5f, 1.4f, 1.6f), _saucer.GetWorld(scale * Matrix.CreateRotationY(saucer.Heading) * Matrix.CreateRotationZ(tilt)
+                    * Matrix.CreateTranslation(saucer.Position)));
             default:
-                var world = _titan.GetWorld(scale * Matrix.CreateRotationY(boss.Heading) * Matrix.CreateTranslation(boss.Position));
-                _renderer.Paint = part => part.Color.X > 0.5f ? new Vector3(0.36f, 0.27f, 0.47f) : part.Color.X > 0.2f ? new Vector3(0.68f, 0.55f, 0.32f) : new Vector3(0.08f, 0.07f, 0.1f);
-                _renderer.Draw(_titan.Model, animator.Matrices, world, s_titanHidden);
-                _renderer.Paint = null;
-                _renderer.Paint = _ => new Vector3(1.9f, 1.85f, 1.8f);
-                var neck = Vector3.Transform(Vector3.Zero, animator.Matrices[_neck] * world);
-                _renderer.Draw(_grasp.Model, _grasp.Model.RestMatrices, _grasp.GetWorld(scale * Matrix.CreateScale(3.3f) * Matrix.CreateRotationY(boss.Heading) * Matrix.CreateTranslation(neck + new Vector3(0, -0.45f, 0))));
-                break;
+                return (_titan, part => part.Color.X > 0.5f ? new Vector3(0.36f, 0.27f, 0.47f) : part.Color.X > 0.2f ? new Vector3(0.68f, 0.55f, 0.32f)
+                    : new Vector3(0.08f, 0.07f, 0.1f),
+                    _titan.GetWorld(scale * Matrix.CreateRotationY(boss.Heading) * Matrix.CreateTranslation(boss.Position)));
         }
+    }
 
-        _renderer.Paint = null;
+    /// <summary>
+    /// Draws the pieces of the enemies that lost.
+    /// </summary>
+    public void DrawWreck(Matrix view, Matrix projection, Look look)
+    {
+        _wreck.Draw(view, projection, look);
     }
 
     /// <summary>

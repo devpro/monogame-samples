@@ -90,6 +90,17 @@ public static partial class Chapters
             8 => CreateWoods(),
             _ => CreateFoundry()
         };
+        zone.Ship = chapter switch
+        {
+            // leaves the middle of the deck free, where the way goes
+            0 => zone.Drop(0, 10, 0.25f) - new Vector3(5.6f, 0, 0),
+            1 => zone.Drop(0, 62, 0.25f) + new Vector3(-3.5f, 0, 1.5f),
+            2 or 3 => new(-7, 0, 6.5f),
+            _ => zone.Ship
+        };
+        // makes the body and the engines of the ship solid, but lets the hero pass under the end of a wing
+        zone.AddBlock(zone.Ship + new Vector3(0.6f, 3.2f, 0), new(6.4f, 3.4f, 2.2f), Stuff.Hidden, Color.White);
+        zone.AddBlock(zone.Ship + new Vector3(-1.2f, 2.7f, 0), new(3, 2.9f, 5.8f), Stuff.Hidden, Color.White);
         Scenery.Fill(zone, chapter);
         foreach (var stall in zone.Stalls)
         {
@@ -107,7 +118,7 @@ public static partial class Chapters
             new(150, 116, 128), new(42, 44, 84), 40, 170, new(0.56f, 0.54f, 0.62f), new(0.46f, 0.38f, 0.32f), new(-0.5f, -0.75f, -0.45f),
             new(104, 122, 104), new(92, 82, 96), new(226, 162, 84), false, true);
         var zone = new Zone(GetName(0), look, 1, 1) { Ground = GetYardGround, Extent = (new(-48, -48), new(48, 48)) };
-        zone.AddBlock(zone.Drop(0, 10, 0.25f), new(13, 0.6f, 13), Stuff.Deck, s_steel);
+        zone.AddBlock(zone.Drop(0, 10, 0.25f) - new Vector3(3, 0, 0), new(19, 0.6f, 13), Stuff.Deck, s_steel);
         // builds the workshop, a home made of containers
         zone.AddBlock(zone.Drop(-14, 18, 4), new(8, 6, 7), Stuff.Wall, new(150, 96, 74));
         zone.AddBlock(zone.Drop(-14, 18, 6.6f), new(5, 2.6f, 5), Stuff.Wall, new(92, 122, 126));
@@ -120,7 +131,7 @@ public static partial class Chapters
         }
 
         zone.Stalls.Add(zone.Drop(9, 20));
-        zone.AddCrates(0, (14, 4), (15.6f, 5), (17, 3), (15, 1.5f), (18.4f, 5), (-10, 12), (-27, 20), (25, 20), (-20, -22), (22, -18));
+        zone.AddCrates(0, (14, 4), (15.6f, 5), (17, 3), (15, 1.5f), (18.4f, 5), (-5, 21), (-27, 20), (25, 20), (-20, -22), (22, -18));
         zone.Stars.Add(zone.Drop(-14, 18, 7.8f));
         zone.Stars.Add(zone.Drop(0, -40, 1));
 
@@ -288,7 +299,7 @@ public static partial class Chapters
         zone.Stalls.AddRange([new(8, 0, 4), new(-13, 12, -212), new(8, 23, -288)]);
         zone.Stars.AddRange([new(20, 4, -36), new(-7, 9, -80), new(18, 26, -292)]);
         zone.AddCrates(1, (-9, -29), (-7.5f, -28.5f), (9, -43), (18, -34), (22, -38));
-        zone.AddCrates(0, (-8, 6), (-9, 4.5f), (9, -8));
+        zone.AddCrates(0, (-8, -8), (-9, -9.5f), (9, -8));
         zone.AddCrates(5, (-9, -69), (9, -70), (0, -83));
         zone.AddCrates(12, (-15, -232), (-14, -234), (15, -232), (14, -234), (14, -210), (-20, -400), (20, -400), (-22, -440), (22, -440), (-22, -402), (22, -402));
         zone.AddCrates(23, (-9, -300), (-8, -301.5f), (-9, -287));
@@ -350,7 +361,7 @@ public static partial class Chapters
         zone.Treasure = new(-34, 14.2f, -92);
         zone.Stalls.AddRange([new(8, 0, 4), new(-10, 9, -86), new(-10, 21, -237)]);
         zone.Stars.AddRange([new(-14, 4, -62), new(12, 12.5f, -119), new(12, 22, -254)]);
-        zone.AddCrates(0, (-8, 5), (-9, 3.5f), (9, -7), (8, -8.5f));
+        zone.AddCrates(0, (-8, -7), (-9, -8.5f), (9, -7), (8, -8.5f));
         zone.AddCrates(1, (-11, -30), (11, -30), (11, -46), (-11, -46), (4.6f, -52), (-4.6f, -60), (4.6f, -72));
         zone.AddCrates(9, (12, -85), (11, -86.5f), (12, -107), (-12, -107), (-5, -117));
         zone.AddCrates(21, (12, -235), (11, -236.5f), (-12, -253), (12, -251), (-25, -274), (25, -274), (-26, -276), (26, -276), (-25, -322), (25, -322), (-26, -320), (26, -320));
