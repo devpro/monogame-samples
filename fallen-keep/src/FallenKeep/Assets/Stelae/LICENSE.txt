@@ -1,0 +1,5 @@
+stelae_knight.glb: "Stelae knight" by Muru (https://sketchfab.com/muru), under CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/), after a concept by Shuohan (https://www.artstation.com/artwork/KE3Yr):
+https://sketchfab.com/3d-models/stelae-knight-0a795ae613f2496e955974ca37bf1e94
+
+Changes: fallen-keep/scripts/build_foes.mjs makes the images smaller and replaces the animation with the moves of knight.glb.
+Those moves come from Stride, under the MIT License, and from Quaternius, under CC0 1.0: ../Knight/LICENSE.txt gives both.

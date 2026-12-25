@@ -1,0 +1,5 @@
+black_knight.glb: "Black Knight Walking" by HreshkoIvan (https://sketchfab.com/hreshko2), under CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+https://sketchfab.com/3d-models/black-knight-walking-fb7e7b1792154c51800c21ead60a5a31
+
+Changes: fallen-keep/scripts/build_foes.mjs makes the images smaller and replaces the animations with the moves of knight.glb.
+Those moves come from Stride, under the MIT License, and from Quaternius, under CC0 1.0: ../Knight/LICENSE.txt gives both.

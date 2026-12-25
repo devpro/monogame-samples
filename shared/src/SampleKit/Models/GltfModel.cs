@@ -31,6 +31,11 @@ public sealed record ModelPart(
     public byte[]? Shine { get; init; }
 
     /// <summary>
+    /// Gets the image of the small relief of the surface, or null.
+    /// </summary>
+    public byte[]? Relief { get; init; }
+
+    /// <summary>
     /// Gets how much varnish covers the surface, as on the paint of a car.
     /// </summary>
     public float Coat { get; init; }
@@ -348,6 +353,7 @@ public sealed class GltfModel
             Metallic = ReadNumber(surface, "metallicFactor", isOld ? 0 : 1),
             Roughness = ReadNumber(surface, "roughnessFactor", 1),
             Shine = surface.TryGetProperty("metallicRoughnessTexture", out var shine) ? ReadImage(shine.GetProperty("index").GetInt32()) : null,
+            Relief = material.TryGetProperty("normalTexture", out var relief) ? ReadImage(relief.GetProperty("index").GetInt32()) : null,
             Coat = ReadLayer(material, "KHR_materials_clearcoat", "clearcoatFactor"),
             Transmission = ReadLayer(material, "KHR_materials_transmission", "transmissionFactor")
         };

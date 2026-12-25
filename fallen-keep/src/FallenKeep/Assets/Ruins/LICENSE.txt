@@ -1,0 +1,9 @@
+The ruins are by Pigcraft (https://sketchfab.com/s8819296), under CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Their author says that they were made with the help of AI.
+
+chapel.glb: "Collapsed Gothic Chapel Ruin", https://sketchfab.com/3d-models/collapsed-gothic-chapel-ruin-993a5bada2bd4f34846051f497eb38b3
+aqueduct.glb: "Ruined Aqueduct Arches Segment", https://sketchfab.com/3d-models/ruined-aqueduct-arches-segment-4944acabd2c44767a03ba2620891393b
+gate.glb: "Ancient Stone Gate Ruin - Moss Covered", https://sketchfab.com/3d-models/ancient-stone-gate-ruin-moss-covered-bb1b8cefb79b45b3b3c771cc0c61bcd7
+crypt.glb: "Weathered Stone Crypt Entrance", https://sketchfab.com/3d-models/weathered-stone-crypt-entrance-9595297ceeb8487c847e6dba9f875d95
+watchtower.glb: "Crumbling Stone Watchtower", https://sketchfab.com/3d-models/crumbling-stone-watchtower-c6e5072e29e0400180edf5df7e116080
+
+Changes: fallen-keep/scripts/build_ruins.mjs takes most of the triangles away and makes the images smaller.

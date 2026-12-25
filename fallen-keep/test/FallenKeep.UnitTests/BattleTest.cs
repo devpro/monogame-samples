@@ -1,0 +1,381 @@
+using AwesomeAssertions;
+using Microsoft.Xna.Framework;
+using SampleKit.Models;
+using Xunit;
+
+namespace FallenKeep.UnitTests;
+
+public class BattleTest
+{
+    private const float Frame = 1 / 60f;
+
+    private static readonly Vector2 s_court = new(0, -62);
+    private static readonly KnightOrder s_nothing = default;
+    private static readonly KnightOrder s_strike = new(Vector2.Zero, false, true, false);
+    private static readonly KnightOrder s_heavy = new KnightOrder(Vector2.Zero, false, false, false) { IsHeavy = true };
+    private static readonly Travels s_travels = new(GltfModel.Load(Path.Combine(AppContext.BaseDirectory, "Assets/Knight/knight.glb")));
+
+    private readonly Battle _battle = new(new Obstacles(), new Random(3));
+
+    [Fact]
+    public void QuickStrikeHurtsOnceAndHeavyStrikeHurtsMore()
+    {
+        var quick = StrikeADummy(s_strike);
+        var heavy = StrikeADummy(s_heavy);
+
+        quick.Should().Be(24);
+        heavy.Should().BeApproximately(24 * 2.3f, 0.01f);
+    }
+
+    [Fact]
+    public void FoeBehindTheKnightIsNotHit()
+    {
+        var foe = Start(new Vector2(0, -1.4f), sight: 0);
+
+        // turns away first, because a strike without a direction helps itself to a foe ahead
+        Step(new KnightOrder(Vector2.UnitY, false, true, false), 1);
+
+        foe.Body.HealthShare.Should().Be(1);
+    }
+
+    [Fact]
+    public void FoeComesAndHurtsAKnightWhoDoesNothing()
+    {
+        Start(new Vector2(0, 8));
+
+        Step(s_nothing, 8);
+
+        _battle.Player.HealthShare.Should().BeLessThan(1);
+    }
+
+    [Fact]
+    public void KnightWhoStandsStillFalls_AndTheFoeGoesHome()
+    {
+        var foe = Start(new Vector2(0, 8));
+
+        Step(s_nothing, 60);
+
+        _battle.Player.IsDead.Should().BeTrue();
+        _battle.IsFighting.Should().BeFalse();
+        Vector2.Distance(foe.Body.Place, foe.Home).Should().BeLessThan(1.5f);
+    }
+
+    [Fact]
+    public void KnightWhoStrikesBeatsASoldier_ButNotTheGuardianWithoutCare()
+    {
+        Fight(Build.Soldier).Should().BeTrue();
+        Fight(Build.Guardian).Should().BeFalse();
+
+        bool Fight(Build build)
+        {
+            var foe = new Foe("Test", build, s_court + new Vector2(0, 6), MathHelper.Pi, 13, 24, s_travels.Get);
+            var player = new Knight(s_court, 0, s_travels.Get);
+            _battle.Start(player, [foe]);
+            for (var i = 0; i < 60 * 90 && !player.IsDead && !foe.Body.IsDead; i++)
+            {
+                // walks to the foe and strikes all the time, as a player does who does not know the game
+                var way = foe.Body.Place - player.Place;
+                _battle.Step(Frame, new KnightOrder(way.Length() > 1.8f ? Vector2.Normalize(way) : Vector2.Zero, false, way.Length() < 2.2f && i % 20 == 0, false));
+            }
+
+            return !player.IsDead;
+        }
+    }
+
+    [Fact]
+    public void RollPassesThroughABlow()
+    {
+        var knight = new Knight(s_court, 0, s_travels.Get);
+        knight.Step(Frame, new KnightOrder(Vector2.UnitY, false, false, true), new Obstacles());
+        for (var i = 0; i < 12; i++)
+        {
+            knight.Step(Frame, s_nothing, new Obstacles());
+        }
+
+        knight.TakeBlow(new Blow(1, 30, 2, false)).Should().BeFalse();
+        knight.HealthShare.Should().Be(1);
+    }
+
+    [Fact]
+    public void FoeGivesTimeToRollAwayFromEachFirstStrike()
+    {
+        var foe = Start(new Vector2(0, 1.6f));
+        var warnings = new List<float>();
+        var (raised, isCounted) = (0f, false);
+        for (var i = 0; i < 60 * 12 && !_battle.Player.IsDead; i++)
+        {
+            _battle.Step(Frame, s_nothing);
+            (raised, isCounted) = foe.Body.IsStriking ? (raised + Frame, isCounted) : (0, false);
+            if (foe.Body.Blow is not null && !isCounted)
+            {
+                warnings.Add(raised);
+                isCounted = true;
+            }
+        }
+
+        warnings.Should().NotBeEmpty();
+        warnings.Min().Should().BeGreaterThan(0.35f, "a player needs about a third of a second to answer");
+    }
+
+    [Fact]
+    public void OnlyOneFoeStrikesAtATime()
+    {
+        Start(new Vector2(0, 1.8f));
+        _battle.Foes.Add(CreateFoe(new Vector2(1.8f, 0), 13));
+        _battle.Foes.Add(CreateFoe(new Vector2(-1.8f, 0), 13));
+        for (var i = 0; i < 60 * 20 && !_battle.Player.IsDead; i++)
+        {
+            _battle.Step(Frame, s_nothing);
+            _battle.Foes.Count(foe => foe.Body.Blow is not null).Should().BeLessThanOrEqualTo(1);
+        }
+    }
+
+    [Fact]
+    public void StaminaRunsOutAndComesBack()
+    {
+        var knight = new Knight(s_court, 0, s_travels.Get);
+        for (var i = 0; i < 60 * 6; i++)
+        {
+            knight.Step(Frame, s_heavy, new Obstacles());
+        }
+
+        knight.StaminaShare.Should().BeLessThan(0.6f);
+        for (var i = 0; i < 60 * 4; i++)
+        {
+            knight.Step(Frame, s_nothing, new Obstacles());
+        }
+
+        knight.StaminaShare.Should().Be(1);
+    }
+
+    [Fact]
+    public void RunCostsNothingWithoutAFoe()
+    {
+        var knight = new Knight(s_court, 0, s_travels.Get);
+        for (var i = 0; i < 120; i++)
+        {
+            knight.Step(Frame, new KnightOrder(i < 60 ? Vector2.UnitX : -Vector2.UnitX, true, false, false), new Obstacles());
+        }
+
+        knight.StaminaShare.Should().Be(1);
+    }
+
+    [Fact]
+    public void DrinkHealsAndIsCounted()
+    {
+        var knight = new Knight(s_court, 0, s_travels.Get);
+        knight.TakeBlow(new Blow(1, 60, 2, false));
+        for (var i = 0; i < 60; i++)
+        {
+            knight.Step(Frame, s_nothing, new Obstacles());
+        }
+
+        knight.Step(Frame, new KnightOrder(Vector2.Zero, false, false, false) { IsDrinking = true }, new Obstacles());
+        for (var i = 0; i < 90; i++)
+        {
+            knight.Step(Frame, s_nothing, new Obstacles());
+        }
+
+        knight.HealthShare.Should().BeApproximately(0.95f, 0.001f);
+        knight.Drinks.Should().Be(Knight.MostDrinks - 1);
+    }
+
+    [Fact]
+    public void LockFindsTheFoeInTheMiddleOfTheView()
+    {
+        Start(new Vector2(0, 9), sight: 0);
+        var side = CreateFoe(new Vector2(7, 5), 0);
+        _battle.Foes.Add(side);
+
+        _battle.SwitchLock(Vector2.Normalize(new Vector2(7, 5)));
+        _battle.Target.Should().Be(side);
+
+        _battle.SwitchLock(Vector2.UnitY);
+        _battle.Target.Should().BeNull();
+    }
+
+    [Fact]
+    public void PostsOfTheGarrisonAreFree()
+    {
+        var assets = Path.Combine(AppContext.BaseDirectory, "Assets");
+        var castle = new Castle(assets);
+        _ = new Scenery(castle, assets, new Random(11));
+
+        foreach (var foe in Garrison.Create(s_travels.Get, false))
+        {
+            castle.Obstacles.Contains(foe.Home, Knight.Radius * foe.Body.Size).Should().BeFalse($"{foe.Name} at {foe.Home} needs a free place");
+            castle.Rests.Min(rest => Vector2.Distance(rest.Place, foe.Home)).Should().BeGreaterThan(14, "a rest must be safe");
+        }
+
+        Garrison.Create(s_travels.Get, true, true).Should().NotContain(foe => foe.IsGuardian || foe.IsBlackKnight);
+    }
+
+    [Fact]
+    public void ParryInTimeOpensTheFoe_AndTheStabBeatsHim()
+    {
+        var foe = Start(new Vector2(0, 1.6f));
+        var isStabSent = false;
+        for (var i = 0; i < 60 * 15 && !foe.Body.IsDead; i++)
+        {
+            // answers a little before the blade comes, as a player learns to do
+            var isComing = foe.Body is { IsStriking: true, Blow: null, Rate: < 0.5f } && IsAboutToHit(foe.Body);
+            var isOpen = foe.Body.IsOpen && _battle.Opening == foe;
+            _battle.Step(Frame, new KnightOrder(Vector2.Zero, false, isOpen && !isStabSent, false) { IsParrying = isComing && !_battle.Player.IsBusy });
+            isStabSent |= isOpen;
+        }
+
+        foe.Body.IsDead.Should().BeTrue();
+        _battle.Souls.Should().Be(Build.Soldier.Souls);
+        _battle.Player.HealthShare.Should().Be(1);
+    }
+
+    [Fact]
+    public void ParryTooEarlyDoesNotHelp()
+    {
+        var knight = new Knight(s_court, 0, s_travels.Get);
+        knight.Step(Frame, new KnightOrder(Vector2.Zero, false, false, false) { IsParrying = true }, new Obstacles());
+        for (var i = 0; i < 6; i++)
+        {
+            knight.Step(Frame, s_nothing, new Obstacles());
+        }
+
+        knight.IsParrying.Should().BeTrue();
+        for (var i = 0; i < 18; i++)
+        {
+            knight.Step(Frame, s_nothing, new Obstacles());
+        }
+
+        knight.IsParrying.Should().BeFalse();
+        knight.IsBusy.Should().BeTrue("a miss has its price");
+        knight.TakeBlow(new Blow(1, 16, 2, false)).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StrikeFromBehindBeatsASoldier_ButNotTheGuardian(bool isGuardian)
+    {
+        var foe = new Foe("Test", isGuardian ? Build.Guardian : Build.Soldier, s_court + new Vector2(0, 1.4f), 0, 0, 24, s_travels.Get);
+        _battle.Start(new Knight(s_court, 0, s_travels.Get), [foe]);
+
+        Step(s_strike, 0.8f);
+
+        foe.Body.IsDead.Should().Be(!isGuardian);
+    }
+
+    [Theory]
+    [InlineData(0.4f, false, true)]
+    [InlineData(1, false, true)]
+    [InlineData(1, true, false)]
+    public void KnightComesCloseFromBehind_UnlessHeRuns(float strength, bool isRunning, bool isStabbed)
+    {
+        var foe = new Foe("Test", Build.Soldier, s_court + new Vector2(0, 7), 0, 13, 24, s_travels.Get);
+        _battle.Start(new Knight(s_court, 0, s_travels.Get), [foe]);
+        for (var i = 0; i < 60 * 8 && !foe.Body.IsDead && !_battle.Player.IsStriking; i++)
+        {
+            // strikes when the help on the screen says so, or when it is too late
+            var isClose = _battle.Opening == foe || Vector2.Distance(foe.Body.Place, _battle.Player.Place) < 1.2f;
+            _battle.Step(Frame, new KnightOrder(new Vector2(0, strength), isRunning, isClose, false));
+        }
+
+        _battle.Player.IsStabbing.Should().Be(isStabbed);
+    }
+
+    [Fact]
+    public void CrouchedKnightIsNotHeard_ButSeenFromTheFront()
+    {
+        Sneak(0, false).Should().BeFalse();
+        Sneak(0, true).Should().BeFalse("speed costs stamina, not silence");
+        Sneak(MathHelper.Pi, false).Should().BeTrue();
+
+        bool Sneak(float heading, bool isRunning)
+        {
+            var foe = new Foe("Test", Build.Soldier, s_court + new Vector2(0, 5), heading, 13, 24, s_travels.Get);
+            _battle.Start(new Knight(s_court, 0, s_travels.Get), [foe]);
+            _battle.Step(Frame, new KnightOrder(Vector2.Zero, false, false, false) { IsCrouching = true });
+            for (var i = 0; i < 60 * 6; i++)
+            {
+                // stops at the length of an arm, because a push would wake anyone
+                var isClose = Vector2.Distance(foe.Body.Place, _battle.Player.Place) < 1.3f;
+                _battle.Step(Frame, new KnightOrder(isClose ? Vector2.Zero : Vector2.UnitY, isRunning, false, false));
+            }
+
+            return foe.IsAwake;
+        }
+    }
+
+    [Fact]
+    public void FastCrouchCostsStaminaOnlyNearAFoe()
+    {
+        Rush(new Vector2(0, 10)).Should().BeLessThan(1);
+        Rush(new Vector2(0, 40)).Should().Be(1);
+
+        float Rush(Vector2 way)
+        {
+            Start(way, sight: 0);
+            _battle.Step(Frame, new KnightOrder(Vector2.Zero, false, false, false) { IsCrouching = true });
+            for (var i = 0; i < 60; i++)
+            {
+                _battle.Step(Frame, new KnightOrder(Vector2.UnitY, true, false, false));
+            }
+
+            _battle.Player.IsCrouched.Should().BeTrue();
+            Vector2.Distance(_battle.Player.Place, s_court).Should().BeGreaterThan(3);
+            return _battle.Player.StaminaShare;
+        }
+    }
+
+    [Fact]
+    public void KnightStandsUpForAStrikeOrARoll()
+    {
+        IsCrouchedAfter(s_nothing).Should().BeTrue();
+        IsCrouchedAfter(new KnightOrder(Vector2.UnitY, false, false, false)).Should().BeTrue();
+        IsCrouchedAfter(new KnightOrder(Vector2.UnitY, false, false, true)).Should().BeFalse();
+        IsCrouchedAfter(s_strike).Should().BeFalse();
+        IsCrouchedAfter(new KnightOrder(Vector2.Zero, false, false, false) { IsCrouching = true }).Should().BeFalse();
+
+        static bool IsCrouchedAfter(KnightOrder order)
+        {
+            var knight = new Knight(s_court, 0, s_travels.Get);
+            knight.Step(Frame, new KnightOrder(Vector2.Zero, false, false, false) { IsCrouching = true }, new Obstacles());
+            knight.Step(Frame, order, new Obstacles());
+            return knight.IsCrouched;
+        }
+    }
+
+    // tells that the foe has raised his sword for almost as long as he does
+    private static bool IsAboutToHit(Knight foe)
+    {
+        var (from, length) = foe.Clip switch { "SlashA" => (0.17f, 0.43f), "SlashB" => (0.16f, 0.53f), "SlashC" => (0.10f, 1.5f), "Heavy" => (0.38f, 1.4f), _ => (0.23f, 1.25f) };
+        return foe.ActShare * length > from - 0.07f;
+    }
+
+    private static Foe CreateFoe(Vector2 way, float sight)
+    {
+        return new Foe("Test", Build.Soldier, s_court + way, MathF.Atan2(-way.X, -way.Y), sight, 24, s_travels.Get);
+    }
+
+    private float StrikeADummy(KnightOrder order)
+    {
+        var foe = Start(new Vector2(0, 1.7f), sight: 0);
+        var before = foe.Body.Health;
+        _battle.Step(Frame, order);
+        Step(s_nothing, 0.75f);
+        return before - foe.Body.Health;
+    }
+
+    private Foe Start(Vector2 way, float sight = 13)
+    {
+        var foe = CreateFoe(way, sight);
+        _battle.Start(new Knight(s_court, 0, s_travels.Get), [foe]);
+        return foe;
+    }
+
+    private void Step(KnightOrder order, float time)
+    {
+        for (var i = 0; i < MathF.Round(time / Frame); i++)
+        {
+            _battle.Step(Frame, i == 0 ? order : s_nothing);
+        }
+    }
+}

@@ -21,6 +21,7 @@
     <SampleProject Include="..\..\..\comet-karts\src\CometKarts\CometKarts.csproj" />
     <SampleProject Include="..\..\..\dungeon-shooter\src\DungeonShooter\DungeonShooter.csproj" />
     <SampleProject Include="..\..\..\dungeon-slime\src\DesktopApp\DesktopApp.csproj" />
+    <SampleProject Include="..\..\..\fallen-keep\src\FallenKeep\FallenKeep.csproj" />
     <SampleProject Include="..\..\..\night-shift\src\NightShift\NightShift.csproj" />
     <SampleProject Include="..\..\..\planet-hopper\src\PlanetHopper\PlanetHopper.csproj" />
     <SampleProject Include="..\..\..\quiet-vale\src\QuietVale\QuietVale.csproj" />
