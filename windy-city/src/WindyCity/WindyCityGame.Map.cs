@@ -279,7 +279,9 @@ public sealed partial class WindyCityGame
         Hud.CenteredText(
             isPad ? $"Stick: move   {help}RB: zoom   Back: close" : $"Arrows or mouse: move   {help}C or wheel: zoom   M: close", width / 2f, height - 36, Color.White, 1);
         Hud.CenteredText(
-            _mode == Mode.Free ? "Blue: a sight   Checkered: start of a race   Green: the way to the target" : "The race waits. A target is for the free drive", width / 2f, height - 20, new Color(176, 206, 222), 1);
+            // tells again what is known about a place that was found
+            _mode == Mode.Free && _tour.Sights.FirstOrDefault(sight => sight.Name == name && _tour.IsFound(sight)) is { } known ? known.Fact
+            : _mode == Mode.Free ? "Blue: a sight   Checkered: start of a race   Green: the way to the target" : "The race waits. A target is for the free drive", width / 2f, height - 20, new Color(176, 206, 222), 1);
 
         Vector2 GetSpot(Vector2 place)
         {

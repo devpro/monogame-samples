@@ -11,12 +11,16 @@ public sealed class BuildingKit
     // is how much a side of a model may be stretched against the two others, before its windows look wrong
     private const float LargestStretch = 1.42f;
 
+    private static readonly string[] s_names = ["Building", "Downtown", "Brownstone", "MidCity"];
+
     private readonly List<House> _houses = [];
     private readonly Dictionary<House, int> _uses = [];
 
     public BuildingKit(string folder)
     {
         AddSet(Path.Combine(folder, "downtown_buildings_set_-_low_poly_model.glb"));
+        AddSet(Path.Combine(folder, "brownstone_building_set_-_low_poly_model.glb"));
+        AddSet(Path.Combine(folder, "midcity_buildings_set_-_low_poly_model.glb"));
         AddSet(Path.Combine(folder, "chicago_buildings.glb"));
         AddSet(Path.Combine(folder, "realistic_chicago_buildings.glb"));
     }
@@ -27,7 +31,7 @@ public sealed class BuildingKit
     /// <returns>False when no model has a similar shape.</returns>
     public bool TryPlace(PropBuilder props, Building building, Vector2 road)
     {
-        if (building.Base > 0 || building.Height is < 9 or > 112 || FindBox(building.Outline) is not { } box)
+        if (IsInPark(building) || building.Base > 0 || building.Height is < 5 or > 112 || FindBox(building.Outline) is not { } box)
         {
             return false;
         }
@@ -57,6 +61,14 @@ public sealed class BuildingKit
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Tells if a building stands in Millennium Park or Grant Park, where only museums and small shops are, and no houses.
+    /// </summary>
+    public static bool IsInPark(Building building)
+    {
+        return building.Outline[0] is { X: > 236, Y: > -580 };
     }
 
     /// <summary>
@@ -102,7 +114,7 @@ public sealed class BuildingKit
         {
             // leaves out the pavement and the lamps, which belong to no house
             var name = model.Nodes[group.Key].Name;
-            if (!name.StartsWith("Building", StringComparison.Ordinal) && !name.StartsWith("Downtown", StringComparison.Ordinal))
+            if (!s_names.Any(start => name.StartsWith(start, StringComparison.Ordinal)))
             {
                 continue;
             }

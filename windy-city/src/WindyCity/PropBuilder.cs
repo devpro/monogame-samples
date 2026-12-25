@@ -33,21 +33,18 @@ public sealed partial class PropBuilder
     }
 
     /// <summary>
-    /// Gets the axle to which a part belongs, as "F" for the front one, or null.
-    /// </summary>
-    public static string? FindWheel(ModelPart part)
-    {
-        var match = WheelName().Match(part.Name);
-        return match.Success ? match.Groups[1].Value[..1] : null;
-    }
-
-    /// <summary>
     /// Gets the wheel to which a part belongs, as "FL" for the front left one, or null.
     /// </summary>
     public static string? FindWheel(ModelPart part, GltfModel model)
     {
-        // looks at the place for the side, because some models give both rear wheels the same name
-        return FindWheel(part) is not { } axle ? null : GetBox(part, model) is var box && box.Min.Z + box.Max.Z < 0 ? $"{axle}L" : $"{axle}R";
+        if (!WheelName().IsMatch(part.Name))
+        {
+            return null;
+        }
+
+        // looks at the place, because some models name a wheel after another one
+        var box = GetBox(part, model);
+        return (box.Min.X + box.Max.X > 0 ? "F" : "R") + (box.Min.Z + box.Max.Z < 0 ? "L" : "R");
     }
 
     public static BoundingBox GetBox(ModelPart part, GltfModel model)
@@ -89,6 +86,6 @@ public sealed partial class PropBuilder
         group.Mesh.Add(part, world, new Color(MathF.Pow(color.X, 1 / 2.2f), MathF.Pow(color.Y, 1 / 2.2f), MathF.Pow(color.Z, 1 / 2.2f)), style);
     }
 
-    [GeneratedRegex("_(?:Wheel|Caliper)[A-Za-z]*_(FL|FR|RL|RR)_")]
+    [GeneratedRegex("_(?:Wheel|Caliper)[A-Za-z]*_(?:FL|FR|RL|RR)[0-9]*_")]
     private static partial Regex WheelName();
 }

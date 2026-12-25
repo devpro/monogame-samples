@@ -3,3 +3,5 @@ All the models are under CC-BY 4.0: https://creativecommons.org/licenses/by/4.0/
 downtown_buildings_set_-_low_poly_model.glb, by Daniel Zhabotinsky: https://sketchfab.com/3d-models/downtown-buildings-set-low-poly-model-7378e7fb9c914c39880d9913a6f4e1d6
 chicago_buildings.glb, by 99.Miles: https://sketchfab.com/3d-models/chicago-buildings-950b3d8a998c41ecb06e6ba85da3e1f6
 realistic_chicago_buildings.glb, by 99.Miles: https://sketchfab.com/3d-models/realistic-chicago-buildings-c4a3993ef1e84e6d9d5a15c78da88aae
+brownstone_building_set_-_low_poly_model.glb, by Daniel Zhabotinsky: https://sketchfab.com/3d-models/brownstone-building-set-low-poly-model-b15e6344acd844eabc823e1cc8332574
+midcity_buildings_set_-_low_poly_model.glb, by Daniel Zhabotinsky: https://sketchfab.com/3d-models/midcity-buildings-set-low-poly-model-d5cbc471d20c4c9da31c3df656648916

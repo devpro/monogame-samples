@@ -17,7 +17,7 @@ public sealed class CarView : IDisposable
     {
         _device = device;
         // finds the axle in the middle of each tyre
-        var boxes = model.Parts.Where(part => part.Name.Contains("_Wheel", StringComparison.Ordinal) && PropBuilder.FindWheel(part) is not null)
+        var boxes = model.Parts.Where(part => part.Name.Contains("_Wheel", StringComparison.Ordinal) && PropBuilder.FindWheel(part, model) is not null)
             .ToDictionary(part => PropBuilder.FindWheel(part, model)!, part => PropBuilder.GetBox(part, model));
         var centers = boxes.ToDictionary(box => box.Key, box => (box.Value.Min + box.Value.Max) / 2);
         WheelRadius = boxes.Values.Average(box => box.Max.Y - box.Min.Y) / 2;

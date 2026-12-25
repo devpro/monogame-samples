@@ -14,19 +14,26 @@ namespace WindyCity;
 public sealed record VehicleKind(string Name, float HalfLength, float Mass, float Share, float Pace, string? File = null, bool HasPaint = false, bool IsBig = false)
 {
     public static readonly VehicleKind Taxi = new("Taxi", 2.5f, 1800, 0.26f, 1.08f, "canyon_75_taxi");
-    public static readonly VehicleKind Coupe = new("Coupe", 2.4f, 1420, 0.13f, 1, "exterminator_00", true);
-    public static readonly VehicleKind Sedan = new("Sedan", 2.3f, 1230, 0.13f, 1, "kiri_94_racemod", true);
-    public static readonly VehicleKind Muscle = new("Muscle car", 2.45f, 1640, 0.1f, 1.02f, "phoenix_455_71", true);
-    public static readonly VehicleKind Hatchback = new("Hatchback", 2.1f, 1080, 0.1f, 1, "tiara_gt_83_tuned", true);
-    public static readonly VehicleKind Mini = new("Mini", 1.6f, 700, 0.07f, 0.96f, "lasley_67", true);
-    public static readonly VehicleKind Police = new("Police", 2.4f, 1500, 0.05f, 0.95f, "exterminator_00_interceptor");
+    public static readonly VehicleKind Coupe = new("Coupe", 2.4f, 1420, 0.07f, 1, "exterminator_00", true);
+    public static readonly VehicleKind Sedan = new("Sedan", 2.3f, 1230, 0.07f, 1, "kiri_94_racemod", true);
+    public static readonly VehicleKind Muscle = new("Muscle car", 2.45f, 1640, 0.07f, 1.02f, "phoenix_455_71", true);
+    public static readonly VehicleKind Hatchback = new("Hatchback", 2.1f, 1080, 0.08f, 1, "tiara_gt_83_tuned", true);
+    public static readonly VehicleKind Mini = new("Mini", 1.6f, 700, 0.05f, 0.96f, "lasley_67", true);
+    public static readonly VehicleKind Police = new("Police", 2.4f, 1500, 0.02f, 0.95f, "exterminator_00_interceptor");
     public static readonly VehicleKind Truck = new("Truck", 3, 3200, 0.08f, 0.9f, "lct_3000_95", true, true);
     public static readonly VehicleKind FamilyVan = new("Family van", 2.45f, 2000, 0.1f, 0.96f, "shvan_92", true, true);
     public static readonly VehicleKind Ambulance = new("Ambulance", 2.55f, 2400, 0.03f, 1, "shvan_92_ambulance", false, true);
+    public static readonly VehicleKind Cruiser = new("Police cruiser", 2.5f, 1720, 0.06f, 0.95f, "fairheaven_lt_80_cop_cruiser");
+    public static readonly VehicleKind Saloon = new("Saloon", 2.5f, 1700, 0.13f, 0.98f, "fairheaven_lt_80", true);
+    public static readonly VehicleKind Estate = new("Estate", 2.5f, 1750, 0.09f, 0.96f, "fairheaven_sw_84", true);
+    public static readonly VehicleKind Limousine = new("Limousine", 2.45f, 1650, 0.1f, 1, "negotiator_80", true);
+    public static readonly VehicleKind BigCoupe = new("Big coupe", 2.45f, 1560, 0.08f, 1, "riverside_88", true);
+    public static readonly VehicleKind Pickup = new("Pickup", 2.45f, 1900, 0.07f, 0.97f, "lightbody_lifted_85", true, true);
+    public static readonly VehicleKind Armored = new("Armored truck", 3.15f, 5200, 0.03f, 0.88f, "md_84_armored", false, true);
     public static readonly VehicleKind Van = new("Van", 3.1f, 2600, 0.05f, 0.92f, IsBig: true);
     public static readonly VehicleKind Bus = new("Bus", 6, 12_000, 0.09f, 0.8f, IsBig: true);
 
-    public static readonly VehicleKind[] All = [Taxi, Coupe, Sedan, Muscle, Hatchback, Mini, Police, Truck, FamilyVan, Ambulance, Van, Bus];
+    public static readonly VehicleKind[] All = [Taxi, Coupe, Sedan, Muscle, Hatchback, Mini, Police, Cruiser, Saloon, Estate, Limousine, BigCoupe, Pickup, Truck, FamilyVan, Armored, Ambulance, Van, Bus];
 
     /// <summary>
     /// Gets how far the last circle that stops other cars is from the middle.

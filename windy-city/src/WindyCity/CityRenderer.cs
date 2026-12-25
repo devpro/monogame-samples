@@ -223,10 +223,11 @@ public sealed class CityRenderer : IDisposable
         _device.RasterizerState = RasterizerState.CullNone;
 
         // draws the simple models first and near things before far ones, because the windows and the leaves cost much for a pixel that is hidden later
-        foreach (var (image, meshes) in _props)
+        var props = _props.SelectMany(prop => See(prop.Meshes).Select(mesh => (prop.Image, Mesh: mesh, Ring: (int)(GetDistance(mesh.Bounds, eye) / 150))));
+        foreach (var group in props.GroupBy(prop => (prop.Ring, prop.Image)).OrderBy(group => group.Key.Ring))
         {
-            _effect.Parameters["ColorMap"].SetValue(image);
-            Draw("Prop", See(meshes), Matrix.Identity);
+            _effect.Parameters["ColorMap"].SetValue(group.Key.Image);
+            Draw("Prop", group.Select(prop => prop.Mesh), Matrix.Identity);
         }
 
         foreach (var (material, meshes) in _walls)
@@ -404,6 +405,11 @@ public sealed class CityRenderer : IDisposable
 
         _effect.Parameters["ColorMap"].SetValue(_images["leaves"]);
         Draw("LeafDepth", _leaves.Where(mesh => frustum.Intersects(mesh.Bounds)), Matrix.Identity);
+    }
+
+    private static float GetDistance(BoundingBox box, Vector3 place)
+    {
+        return Vector3.Distance(Vector3.Clamp(place, box.Min, box.Max), place);
     }
 
     private void Draw(string technique, IEnumerable<Mesh> meshes, Matrix world)

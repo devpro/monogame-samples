@@ -11,3 +11,13 @@ coupe_33_hot_rod_2_-_low_poly_model.glb: https://sketchfab.com/3d-models/coupe-3
 lct_3000_95_-_low_poly_model.glb: https://sketchfab.com/3d-models/lct-3000-95-low-poly-model-663a0953c038434a918cb85725c88ffa
 shvan_92_-_low_poly_model.glb: https://sketchfab.com/3d-models/shvan-92-low-poly-model-09d718c9cf72401b8534d265a06a803f
 shvan_92_ambulance_-_low_poly_model.glb: https://sketchfab.com/3d-models/shvan-92-ambulance-low-poly-model-2856dd3c61f940909dced9a5c0379484
+riverside_88_-_low_poly_model.glb: https://sketchfab.com/3d-models/riverside-88-low-poly-model-8509a7f82665442592627940b7a1cfab
+bokaroo_67_-_low_poly_model.glb: https://sketchfab.com/3d-models/bokaroo-67-low-poly-model-22015d1863d6455aa31cfd738b972c50
+doutrive_78_-_low_poly_model.glb: https://sketchfab.com/3d-models/doutrive-78-low-poly-model-30700a84311c4bea9ef722f0773ce92a
+kiri_86_-_low_poly_model.glb: https://sketchfab.com/3d-models/kiri-86-low-poly-model-5c17c582ef9549798f694b660feea42a
+lightbody_lifted_85_-_low_poly_model.glb: https://sketchfab.com/3d-models/lightbody-lifted-85-low-poly-model-67beae18c3d24be68f9c8f0ec382d8e3
+fairheaven_lt_80_-_low_poly_model.glb: https://sketchfab.com/3d-models/fairheaven-lt-80-low-poly-model-e2678da920cc4be68dbc193727919ffb
+fairheaven_sw_84_-_low_poly_model.glb: https://sketchfab.com/3d-models/fairheaven-sw-84-low-poly-model-aa0becb6e854422596cac6b21bf79787
+fairheaven_lt_80_cop_cruiser_-_low_poly_model.glb: https://sketchfab.com/3d-models/fairheaven-lt-80-cop-cruiser-low-poly-model-61766c1e6e1e4b2b803c174f33433a74
+negotiator_80_-_low_poly_model.glb: https://sketchfab.com/3d-models/negotiator-80-low-poly-model-892b2684fb37442299bfad9222cf331c
+md_84_armored_-_low_poly_model.glb: https://sketchfab.com/3d-models/md-84-armored-low-poly-model-26e809cce40e4359a3199649f12ef295

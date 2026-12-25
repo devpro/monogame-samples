@@ -50,7 +50,13 @@ public sealed record CarSpec(
         new("Phoenix 455 '71", "phoenix_455_71", Drive.Rear, 290_000, 1640, 0.55f, 1.22f, 0.00003f, 1.2f, 6200, 4, "Muscle car: wild and heavy", HalfLength: 2.35f),
         new("Tiara GT '83 Tuned", "tiara_gt_83_tuned", Drive.Rear, 205_000, 1080, 0.52f, 1.3f, 0.00006f, 1.3f, 8200, 5, "Light: slides early", HalfLength: 2.05f),
         new("Coupe '33 Hot Rod", "coupe_33_hot_rod_2", Drive.Rear, 260_000, 1120, 0.48f, 1.14f, 0, 1.1f, 6400, 4, "Much power on old tyres", HalfLength: 2.1f),
-        new("Lasley '67", "lasley_67", Drive.Front, 88_000, 700, 0.62f, 1.24f, 0, 1.22f, 7200, 4, "Tiny: slow, but quick to turn", HalfLength: 1.6f)
+        new("Lasley '67", "lasley_67", Drive.Front, 88_000, 700, 0.62f, 1.24f, 0, 1.22f, 7200, 4, "Tiny: slow, but quick to turn", HalfLength: 1.6f),
+        new("Riverside '88", "riverside_88", Drive.Rear, 245_000, 1560, 0.57f, 1.22f, 0.00003f, 1.2f, 6000, 4, "Big coupe: steady and strong", HalfLength: 2.4f),
+        new("Doutrive '78", "doutrive_78", Drive.Rear, 215_000, 1290, 0.52f, 1.27f, 0.00004f, 1.25f, 7200, 5, "Fine balance: a joy in the corners", HalfLength: 2.3f),
+        new("Kiri '86", "kiri_86", Drive.Front, 160_000, 1040, 0.6f, 1.28f, 0.00004f, 1.26f, 7600, 5, "Pulls itself through a corner", HalfLength: 2.1f),
+        new("Lightbody Lifted '85", "lightbody_lifted_85", Drive.All, 170_000, 1900, 0.55f, 1.08f, 0, 1.08f, 5200, 4, "High pickup: climbs every kerb", HalfLength: 2.4f),
+        new("Bokaroo '67", "bokaroo_67", Drive.All, 150_000, 1650, 0.53f, 1.06f, 0, 1.06f, 5000, 4, "Old and rough", HalfLength: 2.25f),
+        new("Fairheaven '80 Police", "fairheaven_lt_80_cop_cruiser", Drive.Rear, 190_000, 1720, 0.56f, 1.14f, 0.00001f, 1.15f, 5400, 4, "Police sedan: heavy and soft", false, 2.5f)
     ];
 
     /// <summary>

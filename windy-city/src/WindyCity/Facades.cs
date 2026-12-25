@@ -47,7 +47,26 @@ public static class Facades
         ("St. Regis", new(new(96, 130, 138), 1.5f, 3.2f, 0.92f, 0.84f)),
         ("Chase Tower", new(new(158, 152, 140), 6, 3.9f, 0.86f, 0.6f, WallMaterial.Granite)),
         ("Prudential", new(new(160, 158, 154), 2.4f, 3.8f, 0.52f, 0.8f, WallMaterial.Stone)),
-        ("311 South Wacker", new(new(166, 128, 112), 3, 3.9f, 0.56f, 0.6f, WallMaterial.Granite))
+        ("311 South Wacker", new(new(166, 128, 112), 3, 3.9f, 0.56f, 0.6f, WallMaterial.Granite)),
+        ("Macy's", new(new(168, 162, 150), 5, 4.6f, 0.6f, 0.62f, WallMaterial.Granite)),
+        ("Rookery", new(new(112, 62, 50), 3.4f, 4.4f, 0.62f, 0.62f, WallMaterial.Brick)),
+        ("Monadnock", new(new(84, 58, 50), 3.2f, 3.7f, 0.42f, 0.56f, WallMaterial.Brick)),
+        ("Chicago Theatre", new(new(204, 194, 172), 4.6f, 6, 0.4f, 0.5f, WallMaterial.Stone)),
+        ("Harold Washington Library", new(new(134, 62, 50), 9, 10, 0.5f, 0.76f, WallMaterial.Brick)),
+        ("Chicago Union Station", new(new(176, 168, 150), 5, 6, 0.4f, 0.6f, WallMaterial.Stone)),
+        ("City Hall", new(new(168, 162, 148), 5, 4.6f, 0.46f, 0.62f, WallMaterial.Stone)),
+        ("Civic Opera", new(new(172, 164, 146), 3.4f, 3.8f, 0.42f, 0.62f, WallMaterial.Stone)),
+        ("Old Chicago Post Office", new(new(178, 170, 154), 4, 4.4f, 0.44f, 0.72f, WallMaterial.Stone)),
+        ("Auditorium Building", new(new(160, 152, 136), 4.2f, 4.6f, 0.44f, 0.62f, WallMaterial.Granite)),
+        ("Reliance", new(new(208, 204, 192), 3.4f, 3.9f, 0.82f, 0.66f, WallMaterial.Stone)),
+        ("Field Museum", new(new(206, 202, 190), 5, 8, 0.3f, 0.5f, WallMaterial.Stone)),
+        ("Shedd Aquarium", new(new(206, 202, 190), 5, 8, 0.3f, 0.5f, WallMaterial.Stone)),
+        ("Daley Center", new(new(92, 62, 50), 7, 5.4f, 0.9f, 0.7f)),
+        ("Kluczynski", new(new(38, 38, 40), 1.5f, 3.7f, 0.86f, 0.74f)),
+        ("Dirksen", new(new(38, 38, 40), 1.5f, 3.7f, 0.86f, 0.74f)),
+        ("Chicago Loop Post Office", new(new(38, 38, 40), 1.5f, 5.7f, 0.9f, 0.86f)),
+        ("Pritzker", new(new(158, 116, 80), 3, 6, 0.3f, 0.4f, WallMaterial.Concrete)),
+        ("Crown Fountain", new(new(96, 108, 118), 1.2f, 1.2f, 0.92f, 0.92f))
     ];
 
     private static readonly Color[] s_brick = [new(118, 76, 62), new(130, 90, 70), new(104, 68, 58), new(140, 116, 92), new(112, 92, 78)];
@@ -55,6 +74,11 @@ public static class Facades
 
     private static readonly Color[] s_modern = [new(52, 50, 50), new(74, 76, 80), new(150, 148, 142), new(110, 116, 122), new(92, 78, 66)];
     private static readonly Color[] s_glass = [new(92, 108, 122), new(78, 96, 104), new(112, 122, 130), new(70, 82, 96)];
+
+    /// <summary>
+    /// Gets the names of the buildings that have their own look.
+    /// </summary>
+    public static IEnumerable<string> FamousNames => s_famous.Select(famous => famous.Name);
 
     /// <summary>
     /// Tells if a building has its own look, which no model may take away.

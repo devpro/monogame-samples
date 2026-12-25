@@ -100,6 +100,7 @@ public sealed class CityBuilder
         AddFountain();
         AddBean();
         NavyPier.Build(this);
+        Landmarks.Build(this);
         AddBanks();
         AddBorder();
         AddStreetLamps();
@@ -227,6 +228,30 @@ public sealed class CityBuilder
         return builder;
     }
 
+    /// <summary>
+    /// Finds the place on a street that a house looks to, or null when it stands in a yard.
+    /// </summary>
+    private static Vector2? FindRoad(Vector2[] outline, Street[] streets)
+    {
+        var middle = outline.Aggregate(Vector2.Zero, (sum, point) => sum + point) / outline.Length;
+        var reach = outline.Max(point => Vector2.Distance(point, middle)) + 24;
+        var (best, found) = (reach * reach, (Vector2?)null);
+        foreach (var street in streets)
+        {
+            for (var i = 0; i < street.Points.Length - 1; i++)
+            {
+                var place = Vector2.Lerp(street.Points[i], street.Points[i + 1], RoutePlanner.GetShare(street.Points[i], street.Points[i + 1], middle));
+                var distance = Vector2.DistanceSquared(place, middle);
+                if (distance < best)
+                {
+                    (best, found) = (distance, place);
+                }
+            }
+        }
+
+        return found;
+    }
+
     private void AddBuildings(BuildingKit? kit)
     {
         var models = new List<Building>();
@@ -240,6 +265,20 @@ public sealed class CityBuilder
                 models.Add(building);
             }
         }
+
+        // goes on with the other streets, where the free drive passes
+        var streets = _map.Streets.Where(street => street.Width > 5 && !street.IsBridge).ToArray();
+        var others = kit is null ? [] : _map.Buildings.Where(building => building.Base == 0 && !Facades.IsFamous(building) && !models.Contains(building) && IsInside(building.Outline[0], 0))
+            .AsParallel().AsOrdered().Select(building => (Building: building, Road: FindRoad(building.Outline, streets))).ToArray();
+        foreach (var (building, road) in others)
+        {
+            // keeps the plain house when the box of the model would stand on the road
+            if (road is { } place && BuildingKit.FindBox(building.Outline) is { } box && !GetCorners(box).Any(corner => IsOnRoad(corner, 1)) && kit!.TryPlace(Props, building, place))
+            {
+                models.Add(building);
+            }
+        }
+
 
         var drawn = new List<Building>();
         foreach (var building in _map.Buildings)
@@ -916,7 +955,8 @@ public sealed class CityBuilder
         // takes numbers of its own, so that the rest of the city does not change with the cars
         var random = new Random(11);
         VehicleKind[] kinds = [
-            VehicleKind.Coupe, VehicleKind.Sedan, VehicleKind.Muscle, VehicleKind.Hatchback, VehicleKind.Mini, VehicleKind.Taxi, VehicleKind.FamilyVan, VehicleKind.FamilyVan, VehicleKind.Truck, VehicleKind.Van
+            VehicleKind.Coupe, VehicleKind.Sedan, VehicleKind.Muscle, VehicleKind.Hatchback, VehicleKind.Mini, VehicleKind.Taxi, VehicleKind.FamilyVan, VehicleKind.Truck, VehicleKind.Van,
+            VehicleKind.Saloon, VehicleKind.Saloon, VehicleKind.Estate, VehicleKind.Limousine, VehicleKind.BigCoupe, VehicleKind.Pickup
         ];
         foreach (var way in new StreetGraph(_map.Streets, _ => true).Ways.Where(way => way.Street is { IsOneWay: true, IsBridge: false, Name: not null } && way is { Lanes: 3 or 4, Length: > 45 }))
         {

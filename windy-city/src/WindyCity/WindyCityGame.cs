@@ -47,6 +47,7 @@ public sealed partial class WindyCityGame : SampleGame
     private Car _car;
     private LapClock _clock;
     private Race? _race;
+    private readonly TourFile? _tourFile;
     private Tour _tour = new(Tour.Chicago);
     private Obstacles _obstacles = null!;
     private Pavement _pavement = null!;
@@ -102,6 +103,9 @@ public sealed partial class WindyCityGame : SampleGame
         : base("Windy City", options)
     {
         _isScripted = options.IsScripted;
+        // starts an empty visit for a picture, or two runs would differ
+        _tourFile = _isScripted ? null : TourFile.CreateDefault();
+        _tour = new Tour(Tour.Chicago, _tourFile?.Load() ?? []);
         _built = _track;
         _circuits = CreateCircuits(_track);
         _circuit = _circuits[0];
@@ -384,6 +388,7 @@ public sealed partial class WindyCityGame : SampleGame
         if (_tour.Visit(_car.Position) is { } sight)
         {
             (_sight, _message) = (sight, 9);
+            _tourFile?.Save(_tour.Found);
         }
 
         StepGuide(elapsed);
@@ -834,9 +839,11 @@ public sealed partial class WindyCityGame : SampleGame
 
     private void DrawTour(int width, int height)
     {
-        Hud.Rectangle(24, 24, 330, 84, s_back * 0.8f);
+        var goal = _tour.FindNext(_car.Position);
+        // grows with a long name, such as Marshall Field's Clock
+        Hud.Rectangle(24, 24, MathF.Max(330, 28 + Hud.Measure($"Next: {goal?.Name}", 2)), 84, s_back * 0.8f);
         Hud.Text($"Sights: {_tour.Count} of {_tour.Sights.Count}", 38, 36, new Color(236, 200, 120), 2);
-        if (_tour.FindNext(_car.Position) is { } next)
+        if (goal is { } next)
         {
             var way = next.Place - _car.Position;
             var turn = MathHelper.WrapAngle(_car.Heading - Car.GetHeading(way));
@@ -937,7 +944,6 @@ public sealed partial class WindyCityGame : SampleGame
     {
         (_progress, _isOver, _message, _wrongWay, _sight) = (StartPlace, false, 0, 0, null);
         _clock = new LapClock(_circuit.Count, StartPlace);
-        _tour = new Tour(Tour.Chicago);
         _guide?.Clear();
         _arrival = 0;
         CloseMap();

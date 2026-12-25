@@ -21,9 +21,10 @@ A checkered flag marks the start, and the dots after it go the way of the race.
 ## Ways to play
 
 - **Race**: four cars, from one to five laps, and three levels for the rivals.
-  The player chooses between eight cars: race cars, a muscle car, a hot rod, a tiny Lasley, a police car and a slow taxi. The rivals take the fast ones.
+  The player chooses between fourteen cars, from race cars to a pickup, a tiny Lasley, two police cars and a slow taxi. The rivals take the fast ones.
 - **Time trial**: alone against the clock.
-- **Free drive**: the walls of the race are away, and the whole center is open. Thirteen sights wait there, and the panel always names the next one.
+- **Free drive**: the walls of the race are away, and the whole center is open. Thirty-three sights wait there, and the panel always names the next one.
+  The visit goes on another day, and the map tells again what is known about a sight that was found.
   The map also shows the start of each race: L, or X on the pad, begins the race there.
   M, or Back on the pad, opens the large map. A target on it gives a green way on the map and on the road, and the panel names the next turn.
 
@@ -61,7 +62,8 @@ At night, the street lamps, the windows and the cars give the light.
 
 The buildings stand where they do in the city, with their real outlines.
 Their heights are real where the map knows them, and guessed for the small ones.
-Some houses beside the road are models, stretched a little to the shape of the real ones.
+Many houses beside the streets are models, stretched a little to the shape of the real ones.
+The Flamingo, the Picasso, the Bean, the lions of the Art Institute and the clocks of Marshall Field stand at their real places.
 The blocks around the center are invented.
 Navy Pier goes a kilometer into the lake, with a road around it, and its big wheel turns.
 
@@ -106,7 +108,7 @@ File                                             | Role
 `Boats.cs`, `CityLife.cs`                        | Sail the boats, and step all the life together
 `Pavement.cs`                                    | Knows the roads, and the kerbs beside them
 `Rumble.cs`                                      | Makes the pad shake with the tyres, the brakes, the kerbs and the hits
-`Tour.cs`                                        | Holds the sights of the free drive
+`Tour.cs`, `TourFile.cs`                         | Hold the sights of the free drive, and remember those that were found
 `RoutePlanner.cs`                                | Finds the way to a target, and its next turn
 `MapCursor.cs`, `MapPainter.cs`                  | Move over the large map, and paint it
 `EngineMix.cs`, `CarSounds.cs`                   | Mix the recordings of the engine, and play the sounds of the car
@@ -116,6 +118,7 @@ File                                             | Role
 `CityBuilder.cs`, `Facades.cs`                   | Raise the city, and choose the look of each building
 `SharedWalls.cs`                                 | Leaves out the walls that two parts of a building have in common
 `NavyPier.cs`, `StreetFurniture.cs`              | Build the pier with its wheel, and the small things on the pavements and roofs
+`Landmarks.cs`                                   | Builds the statues and the signs of the famous places
 `BuildingKit.cs`, `PropBuilder.cs`               | Put models on the houses of the map, and park cars
 `MeshBuilder.cs`, `Images.cs`                    | Join the shapes into blocks, and load the images
 `CityRenderer.cs`, `CarView.cs`, `CarPose.cs`    | Draw the city, the shadows and the cars
@@ -147,8 +150,19 @@ The cars and the [downtown buildings](https://sketchfab.com/3d-models/downtown-b
 [Coupe '33 Hot Rod #2](https://sketchfab.com/3d-models/coupe-33-hot-rod-2-low-poly-model-c880d700b7ec445ea9718e1b73f97e3e),
 [Lasley '67](https://sketchfab.com/3d-models/lasley-67-low-poly-model-1269720ec7b84c899eac77c1d325141e),
 [LCT 3000 '95](https://sketchfab.com/3d-models/lct-3000-95-low-poly-model-663a0953c038434a918cb85725c88ffa),
-[Shvan '92](https://sketchfab.com/3d-models/shvan-92-low-poly-model-09d718c9cf72401b8534d265a06a803f)
-and [Shvan '92 Ambulance](https://sketchfab.com/3d-models/shvan-92-ambulance-low-poly-model-2856dd3c61f940909dced9a5c0379484).
+[Shvan '92](https://sketchfab.com/3d-models/shvan-92-low-poly-model-09d718c9cf72401b8534d265a06a803f),
+[Shvan '92 Ambulance](https://sketchfab.com/3d-models/shvan-92-ambulance-low-poly-model-2856dd3c61f940909dced9a5c0379484),
+[Riverside '88](https://sketchfab.com/3d-models/riverside-88-low-poly-model-8509a7f82665442592627940b7a1cfab),
+[Bokaroo '67](https://sketchfab.com/3d-models/bokaroo-67-low-poly-model-22015d1863d6455aa31cfd738b972c50),
+[Doutrive '78](https://sketchfab.com/3d-models/doutrive-78-low-poly-model-30700a84311c4bea9ef722f0773ce92a),
+[Kiri '86](https://sketchfab.com/3d-models/kiri-86-low-poly-model-5c17c582ef9549798f694b660feea42a),
+[Lightbody Lifted '85](https://sketchfab.com/3d-models/lightbody-lifted-85-low-poly-model-67beae18c3d24be68f9c8f0ec382d8e3),
+[Fairheaven LT '80](https://sketchfab.com/3d-models/fairheaven-lt-80-low-poly-model-e2678da920cc4be68dbc193727919ffb),
+[Fairheaven LT '80 Cop Cruiser](https://sketchfab.com/3d-models/fairheaven-lt-80-cop-cruiser-low-poly-model-61766c1e6e1e4b2b803c174f33433a74),
+[Fairheaven SW '84](https://sketchfab.com/3d-models/fairheaven-sw-84-low-poly-model-aa0becb6e854422596cac6b21bf79787),
+[Negotiator '80](https://sketchfab.com/3d-models/negotiator-80-low-poly-model-892b2684fb37442299bfad9222cf331c),
+and [MD '84 Armored](https://sketchfab.com/3d-models/md-84-armored-low-poly-model-26e809cce40e4359a3199649f12ef295).
+The [brownstones](https://sketchfab.com/3d-models/brownstone-building-set-low-poly-model-b15e6344acd844eabc823e1cc8332574) and the [small shops](https://sketchfab.com/3d-models/midcity-buildings-set-low-poly-model-d5cbc471d20c4c9da31c3df656648916) are also made by Daniel Zhabotinsky.
 Two more sets of [Chicago](https://sketchfab.com/3d-models/chicago-buildings-950b3d8a998c41ecb06e6ba85da3e1f6)
 [buildings](https://sketchfab.com/3d-models/realistic-chicago-buildings-c4a3993ef1e84e6d9d5a15c78da88aae) are made by [99.Miles](https://sketchfab.com/Mazen220).
 All these models are under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/). The game gives another paint to the cars without a livery.
