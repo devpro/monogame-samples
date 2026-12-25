@@ -45,7 +45,8 @@ public enum Deed
     FirstFlask,
     SecondFlask,
     Root,
-    BeastSlain
+    BeastSlain,
+    VeilFallen
 }
 
 /// <summary>

@@ -1,14 +1,15 @@
 namespace FallenKeep;
 
 /// <summary>
-/// The animals, which bite and leap instead of a fight with a sword.
+/// Those who fight in their own way, and not with the moves of a knight.
 /// </summary>
 public enum Beast
 {
     None,
     Wolf,
     Spider,
-    Werewolf
+    Werewolf,
+    Queen
 }
 
 /// <summary>
@@ -98,6 +99,21 @@ public sealed record Build(
     /// Gets the strength of the keeper of the crypt, whose hammer is slow and heavy.
     /// </summary>
     public static Build Keeper { get; } = new(520, 1000, 27, 0.38f, 0.8f, 150, 0, 1.6f, 3.5f, 5.6f, 1.36f) { Souls = 1500, Reach = 0.1f };
+
+    /// <summary>
+    /// Gets the strength of the Veiled Queen, who glides over the floor and strikes from far.
+    /// </summary>
+    public static Build Queen { get; } = new(680, 1000, 24, 0.55f, 0.9f, 120, 0, 1.6f, 3.9f, 6.4f, 1.3f) { Souls = 3000, Reach = 0.4f, Beast = Beast.Queen, Tall = 1.9f };
+
+    /// <summary>
+    /// Gets the Queen after half of her life, who is quicker.
+    /// </summary>
+    public static Build Unveiled { get; } = Queen with { WindUp = 0.68f, Pace = 1, JogSpeed = 4.6f };
+
+    /// <summary>
+    /// Gets the strength of a knight who guards the throne, and who moves only when the Queen calls.
+    /// </summary>
+    public static Build Sentinel { get; } = Soldier with { Health = 120, Souls = 90, Size = 1.08f };
 
     public static Build Guardian { get; } = new(560, 1000, 20, 0.45f, 0.85f, 130, 0, 1.7f, 3.8f, 6, 1.28f) { Souls = 1200 };
 }

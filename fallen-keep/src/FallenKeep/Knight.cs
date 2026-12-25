@@ -105,6 +105,21 @@ public sealed class Knight(Vector2 place, float heading, Func<string, float, flo
         new("ClawB", 1, 0.62f, 0.9f, "", 0, new Swing(0.34f, 0.50f, 1, 2)) { Step = 0.6f, StepFrom = 0.30f, StepTo = 0.48f },
         s_slam
     ];
+    private static readonly Act s_glide = new("Thrust", 1, 1.25f, 1.6f, "", 0, new Swing(0.62f, 0.92f, 1.4f, 2.2f))
+    {
+        Step = 4.6f,
+        StepFrom = 0.56f,
+        StepTo = 0.94f,
+        IsHeavy = true
+    };
+    private static readonly Act s_spin = new("Spin", 1, 1.3f, 1.6f, "", 0, new Swing(0.52f, 0.98f, 1.7f, 2.3f)) { Step = 1.2f, StepFrom = 0.46f, StepTo = 0.95f, IsHeavy = true };
+    private static readonly Act s_rise = new("Rise", 1, 2.4f, 2.4f, "", 0);
+    private static readonly Act[] s_sweeps =
+    [
+        new("SweepA", 1, 0.74f, 1.1f, "", 0, new Swing(0.42f, 0.60f, 1, 2.2f)) { Step = 0.9f, StepFrom = 0.36f, StepTo = 0.56f },
+        new("SweepB", 1, 0.74f, 1.1f, "", 0, new Swing(0.42f, 0.60f, 1, 2.2f)) { Step = 0.9f, StepFrom = 0.36f, StepTo = 0.56f },
+        s_spin
+    ];
     private static readonly Act[] s_strikes =
     [
         new("SlashA", 1, 0.40f, 0.43f, "SlashARest", 15, new Swing(0.17f, 0.36f, 1, 2.3f)),
@@ -364,13 +379,13 @@ public sealed class Knight(Vector2 place, float heading, Func<string, float, flo
     }
 
     /// <summary>
-    /// Lets a beast roar at the one who comes.
+    /// Lets a beast roar at the one who comes, or the Queen call her knights.
     /// </summary>
     public void Roar()
     {
         if (!IsBusy)
         {
-            Show(s_roar);
+            Show(Beast == Beast.Queen ? s_rise : s_roar);
         }
     }
 
@@ -597,14 +612,17 @@ public sealed class Knight(Vector2 place, float heading, Func<string, float, flo
         if ((_wantsHeavy > 0 || _wantsStrike > 0) && Stamina > 0)
         {
             // goes on with the next strike when the last one has just ended
-            var strikes = Beast == Beast.Werewolf ? s_claws : s_strikes;
+            var (strikes, lunge, heavy) = Beast switch
+            {
+                Beast.Wolf or Beast.Spider => ([s_bite], s_pounce, s_bite),
+                Beast.Werewolf => (s_claws, s_leap, s_slam),
+                Beast.Queen => (s_sweeps, s_glide, s_spin),
+                _ => (s_strikes, s_thrust, s_heavy)
+            };
             var isNext = (_act is not null && strikes.Contains(_act)) || _restTime > 0;
             var isQuick = _wantsHeavy <= 0 && !_wantsLunge;
             _strike = isQuick && isNext ? (_strike + 1) % strikes.Length : 0;
-            var act = Beast is Beast.Wolf or Beast.Spider ? (_wantsLunge ? s_pounce : s_bite)
-                : _wantsLunge ? (Beast == Beast.Werewolf ? s_leap : s_thrust)
-                : isQuick ? strikes[_strike]
-                : Beast == Beast.Werewolf ? s_slam : s_heavy;
+            var act = _wantsLunge ? lunge : isQuick ? strikes[_strike] : heavy;
             (_wantsStrike, _wantsHeavy, _wantsLunge, _calm) = (0, 0, false, 0);
             Begin(act, order.Aim ?? order.Move, act.Clip);
             return true;

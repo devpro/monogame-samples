@@ -41,7 +41,8 @@ public readonly record struct Room(float Left, float Top, float Right, float Bot
 public sealed record Passage(string Name, string Title, (Vector2 Place, float Heading) Outside, (Vector2 Place, float Heading) Inside);
 
 /// <summary>
-/// Knows the crypt and the cave, which are two places without a way between them. They lie far beside the land, because the ground there has only one height for each place.
+/// Knows the crypt, the cave and the hall of the Queen, which are three places without a way between them.
+/// They lie far beside the land, because the ground there has only one height for each place.
 /// </summary>
 public static class Depths
 {
@@ -62,6 +63,20 @@ public static class Depths
     /// </summary>
     public const float CaveSide = Middle - 10;
 
+    /// <summary>
+    /// Is the middle of the hall of the Queen along X.
+    /// </summary>
+    public const float Throne = Middle + 150;
+
+    /// <summary>
+    /// Is how high the throne stands over the hall.
+    /// </summary>
+    public const float DaisHeight = DaisSteps * DaisRise;
+
+    private const int DaisSteps = 6;
+    private const float DaisRise = 0.17f;
+    private const float DaisFront = -16;
+    private const float ThroneSide = Middle + 100;
     private const float StairsTop = 91;
     private const float StairsBottom = 80;
     private const float Edge = 250;
@@ -103,7 +118,10 @@ public static class Depths
         new(Middle - 13, -16, Middle + 13, 15, Deep, 5, 4),
         // the ossuary, east of the great hall, and the way to it
         new(Middle + 9, 38.5f, Middle + 18, 41.5f, Deep, -1.2f, 1),
-        new(Middle + 17, 29, Middle + 33.5f, 51, Deep, 1, 2.8f)
+        new(Middle + 17, 29, Middle + 33.5f, 51, Deep, 1, 2.8f),
+        // the hall of the Queen, and the room in front of it
+        new(Throne - 13, -32, Throne + 13, 37, Deep, 13, 8),
+        new(Throne - 5, 36, Throne + 5, 50, Deep, 1.5f, 2.4f)
     ];
 
     public static IReadOnlyList<Passage> Passages { get; } =
@@ -111,7 +129,8 @@ public static class Depths
         new("the crypt", "The Silent Crypt", (Ruins.Graveyard + new Vector2(5.6f, 0), -MathHelper.PiOver2), (new(Middle, 102), MathHelper.Pi)),
         new("the cave", "The Weeping Hollow", (Ruins.CaveMouth + new Vector2(2.6f, 0), MathHelper.PiOver2), (new(Middle - 24, 111), MathHelper.Pi)),
         // is the stair behind the keeper, which spares the long way back
-        new("the graves", "The Silent Crypt", (Ruins.Graveyard + new Vector2(5.6f, 0), -MathHelper.PiOver2), (new(Middle + 10.6f, -14.2f), 0))
+        new("the graves", "The Silent Crypt", (Ruins.Graveyard + new Vector2(5.6f, 0), -MathHelper.PiOver2), (new(Middle + 10.6f, -14.2f), 0)),
+        new("the hall of the Queen", "Hall of the Veil", (new(0, Castle.GateZ - 57.2f), 0), (new(Throne, 48), MathHelper.Pi))
     ];
 
     /// <summary>
@@ -136,6 +155,11 @@ public static class Depths
     public static bool IsCave(Vector2 place)
     {
         return place.X < CaveSide && Contains(place) && !Rooms.Any(room => room.Contains(place));
+    }
+
+    public static bool IsThrone(Vector2 place)
+    {
+        return place.X > ThroneSide;
     }
 
     /// <summary>
@@ -164,6 +188,12 @@ public static class Depths
 
     public static float GetFloor(float x, float z)
     {
+        if (x > ThroneSide)
+        {
+            // leads up to the throne by steps of half a meter, on the grid of the rooms
+            return Deep + (DaisRise * MathHelper.Clamp(MathF.Floor((DaisFront - z) * 2) + 1, 0, DaisSteps));
+        }
+
         if (x > CaveSide)
         {
             return MathHelper.Lerp(Deep, 0, MathHelper.Clamp((z - StairsBottom) / (StairsTop - StairsBottom), 0, 1));

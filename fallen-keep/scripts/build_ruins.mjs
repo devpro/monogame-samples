@@ -1,14 +1,14 @@
 // Makes the light copies of the ruins that the game draws. An original has two million triangles and is too large for git.
 // The result is in git, so this script only runs again to change a size or to add a ruin:
 //   npm install --prefix <packages> @gltf-transform/core@4 @gltf-transform/extensions@4 @gltf-transform/functions@4 meshoptimizer sharp
-//   node fallen-keep/scripts/build_ruins.mjs <packages> <original .glb> <name in the game> <triangles>
+//   node fallen-keep/scripts/build_ruins.mjs <packages> <original .glb> <name in the game> <triangles> [<folder of the assets, or Ruins>]
 
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const [packages, source, name, triangles] = process.argv.slice(2);
+const [packages, source, name, triangles, home = 'Ruins'] = process.argv.slice(2);
 const require = createRequire(path.join(path.resolve(packages), 'package.json'));
 const load = async id => {
   const module = await import(pathToFileURL(require.resolve(id)));
@@ -16,7 +16,7 @@ const load = async id => {
 };
 const { Document, NodeIO } = await load('@gltf-transform/core');
 const { ALL_EXTENSIONS } = await load('@gltf-transform/extensions');
-const { dedup, join, simplify, weld } = await load('@gltf-transform/functions');
+const { dedup, join, metalRough, simplify, weld } = await load('@gltf-transform/functions');
 const { MeshoptSimplifier } = await load('meshoptimizer');
 const sharp = require('sharp');
 
@@ -29,6 +29,9 @@ for (const primitive of root.listMeshes().flatMap(mesh => mesh.listPrimitives())
   // drops the normals too, because corners that differ by their normal only would keep the triangles apart
   ['NORMAL', 'TANGENT', 'TEXCOORD_1', 'TEXCOORD_2'].forEach(semantic => primitive.setAttribute(semantic, null));
 }
+
+// knows the older way to describe a surface too, which the throne has
+await document.transform(metalRough());
 
 const count = () => root.listMeshes().flatMap(mesh => mesh.listPrimitives()).reduce((sum, primitive) => sum + primitive.getIndices().getCount() / 3, 0);
 await document.transform(dedup({ propertyTypes: ['Material', 'Mesh'] }), join({ keepNamed: false }), weld());
@@ -105,7 +108,7 @@ for (let first = 0; first < indices.length;) {
     .setIndices(result.createAccessor().setType('SCALAR').setArray(new Uint16Array(part)).setBuffer(buffer)))));
 }
 
-const target = path.join(import.meta.dirname, `../src/FallenKeep/Assets/Ruins/${name}.glb`);
+const target = path.join(import.meta.dirname, `../src/FallenKeep/Assets/${home}/${name}.glb`);
 fs.mkdirSync(path.dirname(target), { recursive: true });
 await new NodeIO().write(target, result);
 console.log(`${name}: ${before} to ${count()} triangles, ${places.length / 3} corners, ${(fs.statSync(target).size / 1e6).toFixed(1)} MB`);

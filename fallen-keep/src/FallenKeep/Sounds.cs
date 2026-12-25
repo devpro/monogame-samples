@@ -18,7 +18,8 @@ public sealed class Sounds : IDisposable
         ["keeper"] = 0.16f,
         ["crypt"] = 0.12f,
         ["beast"] = 0.20f,
-        ["cave"] = 0.34f
+        ["cave"] = 0.34f,
+        ["queen"] = 0.16f
     };
 
     private readonly Dictionary<string, List<SoundEffect>> _effects = [];

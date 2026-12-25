@@ -65,6 +65,7 @@ public class BattleTest
     {
         Fight(Build.Soldier).Should().BeTrue();
         Fight(Build.Guardian).Should().BeFalse();
+        Fight(Build.Queen).Should().BeFalse();
 
         bool Fight(Build build)
         {
@@ -80,6 +81,46 @@ public class BattleTest
 
             return !player.IsDead;
         }
+    }
+
+    [Fact]
+    public void QueenCallsHerKnightsAtHalfOfHerLife_AndTheyFallWithHer()
+    {
+        var queen = Start(new Vector2(0, 9), build: Build.Queen, heading: MathHelper.Pi);
+        var sentinel = CreateFoe(new Vector2(12, 9), 0, Build.Sentinel);
+        _battle.Foes.Add(sentinel);
+        Step(s_nothing, 0.5f);
+        sentinel.IsAwake.Should().BeFalse("she has not called yet");
+
+        queen.Body.TakeBlow(new Blow(-1, Build.Queen.Health * 0.6f, 2, false));
+        Step(s_nothing, 3);
+        sentinel.IsAwake.Should().BeTrue();
+
+        queen.Body.TakeBlow(new Blow(-2, Build.Queen.Health, 2, false));
+        Step(s_nothing, 0.2f);
+        sentinel.Body.IsDead.Should().BeTrue();
+    }
+
+    [Fact]
+    public void QueenStrikesWithEachOfHerMoves()
+    {
+        var clips = new HashSet<string>();
+        for (var seed = 1; seed < 7; seed++)
+        {
+            var battle = new Battle(new Obstacles(), new Random(seed));
+            var queen = CreateFoe(new Vector2(0, 7), 13, Build.Queen, MathHelper.Pi);
+            battle.Start(new Knight(s_court, 0, s_travels.Get), [queen]);
+            for (var i = 0; i < 60 * 20 && !battle.Player.IsDead; i++)
+            {
+                battle.Step(Frame, s_nothing);
+                if (queen.Body.Blow is not null)
+                {
+                    clips.Add(queen.Body.Clip);
+                }
+            }
+        }
+
+        clips.Should().BeEquivalentTo("SweepA", "SweepB", "Spin", "Thrust");
     }
 
     [Fact]

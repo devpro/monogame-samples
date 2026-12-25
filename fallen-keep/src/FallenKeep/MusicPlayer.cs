@@ -10,7 +10,7 @@ namespace FallenKeep;
 public sealed class MusicPlayer(string folder) : IDisposable
 {
     // begins these pieces anew each time, while the piece of an area goes on where a boss has cut it
-    private static readonly string[] s_fights = ["guardian", "duel", "keeper", "beast"];
+    private static readonly string[] s_fights = ["guardian", "duel", "keeper", "beast", "queen"];
 
     // opens every piece at the start, so that the first fight does not stop the picture
     private readonly Dictionary<string, Voice> _voices = Directory.GetFiles(folder, "*.ogg")

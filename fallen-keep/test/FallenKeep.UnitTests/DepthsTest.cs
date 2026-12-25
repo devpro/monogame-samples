@@ -87,6 +87,17 @@ public class DepthsTest
     }
 
     [Fact]
+    public void KnightWalksFromTheCourtDoorToTheThrone()
+    {
+        const float throne = Depths.Throne;
+        var knight = Walk(Depths.Passages[3].Inside.Place, new(throne, 36), new(throne, 0), new(throne, -15), new(throne, -24));
+
+        knight.Place.Y.Should().BeLessThan(-23);
+        Land.GetFloor(knight.Place.X, knight.Place.Y).Should().BeApproximately(Depths.Deep + Depths.DaisHeight, 0.001f);
+        Depths.IsThrone(knight.Place).Should().BeTrue();
+    }
+
+    [Fact]
     public void NobodyLeavesTheRoomsThroughAWall()
     {
         for (var i = 0; i < 16; i++)

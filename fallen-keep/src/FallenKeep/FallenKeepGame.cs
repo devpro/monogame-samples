@@ -42,7 +42,7 @@ public sealed class FallenKeepGame : SampleGame
     private static readonly string[] s_notes =
     [
         "The meadow, where the way begins", "The fallen wall, halfway to the gorge", "The last fire before the bridge", "In front of the keep, behind the gate",
-        "An empty chapel in the west", "Under the graves, beside the corridor", "In the cave under the cliff, close to its mouth"
+        "An empty chapel in the west", "Under the graves, beside the corridor", "In the cave under the cliff, close to its mouth", "Behind the court, before the throne"
     ];
 
     private static readonly Vector3 s_steel = new(0.50f, 0.49f, 0.48f);
@@ -56,6 +56,7 @@ public sealed class FallenKeepGame : SampleGame
     private static readonly Vector3 s_shell = new(0.42f, 0.34f, 0.30f);
     private static readonly Vector3 s_north = new(0.74f, 0.72f, 0.70f);
     private static readonly Vector3 s_pelt = new(0.62f, 0.62f, 0.68f);
+    private static readonly Vector3 s_veil = new(0.86f, 0.83f, 0.80f);
     private static readonly Vector3 s_fur = new(0.82f, 0.82f, 0.86f);
     private static readonly Vector3 s_oldFur = new(0.52f, 0.52f, 0.56f);
 
@@ -82,6 +83,7 @@ public sealed class FallenKeepGame : SampleGame
     private GltfModel _guardian = null!;
     private GltfModel _blackKnight = null!;
     private GltfModel _hollow = null!;
+    private GltfModel _queen = null!;
     private Travels _travels = null!;
     private Battle _battle = null!;
     private Actor _hero = null!;
@@ -184,10 +186,11 @@ public sealed class FallenKeepGame : SampleGame
         _spider = GltfModel.Load(Path.Combine(assets, "Spider/spider.glb"));
         _viking = GltfModel.Load(Path.Combine(assets, "Viking/viking.glb"));
         _werewolf = GltfModel.Load(Path.Combine(assets, "Werewolf/werewolf.glb"));
+        _queen = GltfModel.Load(Path.Combine(assets, "Queen/queen.glb"));
         var friends = People.All.Select(person => GltfModel.Load(Path.Combine(assets, s_friends[person.Friend]))).ToList();
         _friends = [.. People.All.Zip(friends, (person, model) => (person, new Animator(model, "Idle"), person.Heading))];
         _renderer = new WorldRenderer(
-            GraphicsDevice, assets, _castle, scenery, [_model, _guardian, _blackKnight, _hollow, _wolf, _spider, _viking, _werewolf, .. friends], _video);
+            GraphicsDevice, assets, _castle, scenery, [_model, _guardian, _blackKnight, _hollow, _wolf, _spider, _viking, _werewolf, _queen, .. friends], _video);
         _travels = new Travels(_model);
         _lettering = new Lettering(GraphicsDevice, assets);
         _sounds = new Sounds(assets);
@@ -332,10 +335,12 @@ public sealed class FallenKeepGame : SampleGame
 
         if (FindPassage() is { } way)
         {
-            return way == Depths.Passages[2] && !_journey.IsKeeperBeaten ? "This door stays shut while the keeper lives"
+            return IsShut(way)
+                ? way == Depths.Passages[2] ? "This door stays shut while the keeper lives"
+                    : way == Depths.Passages[3] ? "Aldric guards the door of the hall" : "The Black Knight guards the door of the crypt"
+                : way == Depths.Passages[3] ? $"{ActName}: {(IsDeep ? "go out to the court" : $"go into {way.Name}")}"
                 : IsDeep ? $"{ActName}: go up to the open land"
-                : way == Depths.Passages[1] ? $"{ActName}: go into {way.Name}"
-                : _journey.IsBlackKnightBeaten ? $"{ActName}: go down into {way.Name}" : "The Black Knight guards the door of the crypt";
+                : $"{ActName}: go {(way == Depths.Passages[1] ? "" : "down ")}into {way.Name}";
         }
 
         if (Vector2.Distance(Depths.FarEnd, Player.Place) < 5)
@@ -451,7 +456,8 @@ public sealed class FallenKeepGame : SampleGame
     {
         var knight = new Knight(place, heading, _travels.Get, _journey.Build);
         var foes = Garrison.Create(
-            _travels.Get, _journey.IsGuardianBeaten, _journey.IsBlackKnightBeaten, _journey.IsKeeperBeaten, _journey.Has(Deed.HammerFound), _journey.Has(Deed.BeastSlain));
+            _travels.Get, _journey.IsGuardianBeaten, _journey.IsBlackKnightBeaten, _journey.IsKeeperBeaten, _journey.Has(Deed.HammerFound), _journey.Has(Deed.BeastSlain),
+            _journey.Has(Deed.VeilFallen));
         for (var i = 0; i < (_journey.IsBlackKnightBeaten ? 1 : 0) + (_journey.IsEmpty(1) ? 1 : 0) + _journey.Flasks; i++)
         {
             knight.AddDrink();
@@ -459,12 +465,13 @@ public sealed class FallenKeepGame : SampleGame
 
         _battle.Start(knight, foes);
         _hero = new Actor(_model, knight, s_steel, s_blade);
-        _foes = [.. foes.Select(foe => (foe, foe.IsGuardian ? new Actor(_guardian, foe.Body, Vector3.One, Vector3.One)
+        _foes = [.. foes.Select(foe => (foe, foe.IsGuardian || foe.IsSentinel ? new Actor(_guardian, foe.Body, Vector3.One, Vector3.One)
             : foe.IsBlackKnight ? new Actor(_blackKnight, foe.Body, Vector3.One, Vector3.One)
             : foe.IsKeeper ? new Actor(_hollow, foe.Body, s_keeper, Vector3.One, "Hammer")
             : foe.Body.Beast == Beast.Wolf ? new Actor(_wolf, foe.Body, foe.Body.Size > 1.1f ? s_oldFur : s_fur, Vector3.One)
             : foe.Body.Beast == Beast.Spider ? new Actor(_spider, foe.Body, s_shell, Vector3.One)
             : foe.IsWerewolf ? new Actor(_werewolf, foe.Body, s_pelt, Vector3.One)
+            : foe.IsQueen ? new Actor(_queen, foe.Body, s_veil, Vector3.One)
             : foe.IsNorthman ? new Actor(_viking, foe.Body, s_north, Vector3.One)
             : foe.IsSquire ? new Actor(_hollow, foe.Body, s_squire, Vector3.One, "Dagger")
             : foe.IsHollow ? new Actor(_hollow, foe.Body, s_hollow, Vector3.One)
@@ -604,7 +611,8 @@ public sealed class FallenKeepGame : SampleGame
 
         foreach (var actor in _foes.Select(entry => entry.Actor).Prepend(_hero))
         {
-            if (actor.Step(elapsed, _battle.Pace, actor != _hero || (!_isResting && _chest is null)))
+            // hears no step from the Queen, who does not touch the floor
+            if (actor.Step(elapsed, _battle.Pace, actor != _hero || (!_isResting && _chest is null)) && actor.Knight.Beast != Beast.Queen)
             {
                 var isStone = actor.Knight.Place.Y < Land.BridgeStart || Depths.Contains(actor.Knight.Place);
                 PlayAt(isStone ? "stone" : "grass", actor.Knight.Place, actor.Knight.Beast != Beast.None ? 0.05f : actor != _hero ? 0.12f : Player.IsCrouched ? 0.05f : 0.16f);
@@ -635,6 +643,7 @@ public sealed class FallenKeepGame : SampleGame
             {
                 Happening.Swing => ("swing", 0.32f),
                 Happening.Roll => ("roll", 0.22f),
+                Happening.Call => ("bell", 0.5f),
                 Happening.Drink => ("drink", 0.4f),
                 Happening.Hit => ("hit", 0.5f),
                 Happening.HeavyHit => ("heavy", 0.75f),
@@ -737,6 +746,12 @@ public sealed class FallenKeepGame : SampleGame
             {
                 _journey.Do(Deed.BeastSlain);
                 ShowTitle("The beast is a man again");
+            }
+
+            if (foe.IsQueen)
+            {
+                _journey.Do(Deed.VeilFallen);
+                ShowTitle("The veil has fallen");
             }
 
             if (foe.Body.Beast != Beast.Wolf)
@@ -848,16 +863,23 @@ public sealed class FallenKeepGame : SampleGame
         return Depths.Passages.FirstOrDefault(way => Vector2.Distance(IsDeep ? way.Inside.Place : way.Outside.Place, Player.Place) < DoorReach);
     }
 
+    private bool IsShut(Passage way)
+    {
+        return way == Depths.Passages[2] ? !_journey.IsKeeperBeaten
+            : !IsDeep && (way == Depths.Passages[0] ? !_journey.IsBlackKnightBeaten : way == Depths.Passages[3] && !_journey.IsGuardianBeaten);
+    }
+
     private void GoThrough(Passage way)
     {
-        var isCave = way == Depths.Passages[1];
-        if (way == Depths.Passages[2] ? !_journey.IsKeeperBeaten : !IsDeep && !isCave && !_journey.IsBlackKnightBeaten)
+        if (IsShut(way))
         {
             return;
         }
 
         _sounds?.Play("door", 0.5f);
-        _goal = IsDeep ? (way.Outside.Place, way.Outside.Heading, isCave ? "The Golden March" : "The Graveyard") : (way.Inside.Place, way.Inside.Heading, way.Title);
+        _goal = IsDeep
+            ? (way.Outside.Place, way.Outside.Heading, way == Depths.Passages[1] ? "The Golden March" : way == Depths.Passages[3] ? "Court of the Veiled Queen" : "The Graveyard")
+            : (way.Inside.Place, way.Inside.Heading, way.Title);
     }
 
     /// <summary>

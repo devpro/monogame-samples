@@ -4,7 +4,7 @@ using SampleKit.Models;
 namespace FallenKeep;
 
 /// <summary>
-/// Builds the crypt under the graveyard: its walls and vaults, its pillars, its tombs and its fires.
+/// Builds the masonry of the depths, and the crypt under the graveyard: its pillars, its tombs and its fires.
 /// </summary>
 public static class Crypt
 {
@@ -186,7 +186,7 @@ public static class Crypt
         (int Room, float[] Rows)[] list =
         [
             (0, [94.5f, 98, 101.5f]), (2, [54.5f, 59, 64, 68, 72.5f, 77]), (5, [29, 34, 40, 46, 51]), (6, [18, 22.5f]), (9, [31, 36, 44, 49]),
-            (7, [-12.5f, -7.5f, -0.5f, 6.5f, 12.5f])
+            (7, [-12.5f, -7.5f, -0.5f, 6.5f, 12.5f]), (10, [-26, -18, -10, -2, 6, 14, 22, 30]), (11, [38.5f, 43, 47.5f])
         ];
         var wall = castle.Shapes[Stone.Crypt];
         (wall.Place, wall.Tint) = (Matrix.Identity, s_rib);
@@ -379,7 +379,7 @@ public static class Crypt
         castle.Lamps.Add(new Lamp(foot + new Vector3(0, height * 0.55f, 0), new Vector3(1.5f, 1.65f, 1.75f), height * 1.35f));
     }
 
-    private static void AddPillar(Castle castle, Room room, float x, float z, float radius)
+    public static void AddPillar(Castle castle, Room room, float x, float z, float radius)
     {
         var wall = castle.Shapes[Stone.Crypt];
         (wall.Place, wall.Tint) = (Matrix.CreateTranslation(x, room.Floor, z), s_rib);
@@ -422,7 +422,7 @@ public static class Crypt
         }
     }
 
-    private static void AddCandles(Castle castle, Vector3 place, int count)
+    public static void AddCandles(Castle castle, Vector3 place, int count)
     {
         var (wax, flame) = (castle.Shapes[Stone.Wall], castle.Shapes[Stone.Glow]);
         var tint = wax.Tint;

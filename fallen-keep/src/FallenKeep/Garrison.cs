@@ -47,9 +47,10 @@ public static class Garrison
     /// <param name="isKeeperBeaten">Tells the same for the keeper of the crypt.</param>
     /// <param name="isBroodmotherBeaten">Tells the same for the mother of the spiders.</param>
     /// <param name="isWerewolfBeaten">Tells the same for the beast of the watchtower.</param>
+    /// <param name="isQueenBeaten">Tells the same for the Queen and the knights of her throne.</param>
     public static List<Foe> Create(
         Func<string, float, float> getTravel, bool isGuardianBeaten, bool isBlackKnightBeaten = false, bool isKeeperBeaten = false, bool isBroodmotherBeaten = false,
-        bool isWerewolfBeaten = false)
+        bool isWerewolfBeaten = false, bool isQueenBeaten = false)
     {
         var foes = s_posts.Select(post => new Foe(
             GetName(post.Build), post.Build, new Vector2(Land.GetPath(post.Z) + post.Side, post.Z), post.Heading, 15, 26, getTravel)
@@ -86,6 +87,14 @@ public static class Garrison
             foes.Add(new Foe("Morvane, Keeper of the Silent Crypt", Build.Keeper, new Vector2(Depths.Middle, -6), 0, 13.5f, 25, getTravel));
         }
 
+        if (!isQueenBeaten)
+        {
+            // waits before the throne, and sees the knight when he has come through half of the hall
+            foes.Add(new Foe("Ysolde, the Veiled Queen", Build.Queen, new Vector2(Depths.Throne, -21.5f), 0, 22, 56, getTravel));
+            foes.AddRange(new[] { -1, 1 }.Select(side => new Foe(
+                GetName(Build.Sentinel), Build.Sentinel, new Vector2(Depths.Throne + (side * 5.5f), -22.5f), 0, 0, 56, getTravel)));
+        }
+
         return foes;
     }
 
@@ -95,6 +104,7 @@ public static class Garrison
             : build.Beast == Beast.Wolf ? "Wolf"
             : build.Beast == Beast.Spider ? "Cave spider"
             : build == Build.Northman ? "Northman"
+            : build == Build.Sentinel ? "Sentinel of the throne"
             : build == Build.Squire ? "Hollow squire" : build == Build.Hollow ? "Hollow warrior" : "Fallen soldier";
     }
 }

@@ -18,7 +18,8 @@ public enum Happening
     Growl,
     Bark,
     Yelp,
-    Hiss
+    Hiss,
+    Call
 }
 
 /// <summary>
@@ -38,6 +39,7 @@ public sealed class Battle(Obstacles obstacles, Random random)
     private float _freeze;
     private Foe? _victim;
     private float _thud;
+    private bool _hasCalled;
 
     public Knight Player { get; private set; } = null!;
 
@@ -84,7 +86,7 @@ public sealed class Battle(Obstacles obstacles, Random random)
 
     public void Start(Knight player, IEnumerable<Foe> foes)
     {
-        (Player, Target, Opening, Souls, _freeze, _victim, _thud) = (player, null, null, 0, 0, null, 0);
+        (Player, Target, Opening, Souls, _freeze, _victim, _thud, _hasCalled) = (player, null, null, 0, 0, null, 0, false);
         Foes.Clear();
         Foes.AddRange(foes);
         _hits.Clear();
@@ -162,6 +164,7 @@ public sealed class Battle(Obstacles obstacles, Random random)
         }
 
         WakePacks();
+        FollowQueen();
         FinishStab(elapsed);
         KeepApart();
         foreach (var foe in Foes)
@@ -181,7 +184,7 @@ public sealed class Battle(Obstacles obstacles, Random random)
     /// </summary>
     private void WakePacks()
     {
-        foreach (var foe in Foes.Where(foe => foe.IsBeast))
+        foreach (var foe in Foes.Where(foe => foe is { IsBeast: true, IsQueen: false }))
         {
             if (!foe.IsAwake)
             {
@@ -200,6 +203,40 @@ public sealed class Battle(Obstacles obstacles, Random random)
                     Foes.FindAll(other => other.Body.Beast == Beast.Wolf && Vector2.Distance(other.Body.Place, foe.Body.Place) < PackReach).ForEach(other => other.Wake());
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Lets the Queen call the knights of the throne at half of her life, and frees them when she falls.
+    /// </summary>
+    private void FollowQueen()
+    {
+        if (Foes.Find(foe => foe.IsQueen) is not { } queen)
+        {
+            return;
+        }
+
+        var sentinels = Foes.Where(foe => foe.IsSentinel && !foe.Body.IsDead).ToList();
+        if (queen.Body.IsDead)
+        {
+            foreach (var sentinel in sentinels)
+            {
+                sentinel.Body.TakeBlow(new Blow(0, float.MaxValue, 0, false));
+                Happenings.Add((Happening.Fall, sentinel.Body.Place, false));
+            }
+        }
+        else if (!queen.IsAwake)
+        {
+            _hasCalled = false;
+            queen.Body.Equip(Build.Queen);
+        }
+        else if (!_hasCalled && !queen.Body.IsBusy && queen.Body.HealthShare < 0.5f)
+        {
+            _hasCalled = true;
+            queen.Body.Equip(Build.Unveiled);
+            queen.Body.Roar();
+            Happenings.Add((Happening.Call, queen.Body.Place, false));
+            sentinels.ForEach(sentinel => sentinel.Wake());
         }
     }
 

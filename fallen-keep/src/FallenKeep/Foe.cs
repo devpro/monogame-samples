@@ -54,8 +54,8 @@ public sealed class Foe(string name, Build build, Vector2 home, float heading, f
     // strikes and leaves again, so that the others of his group have their turn
     private bool IsSwift => IsSquire || IsAnimal;
 
-    // leaves out the werewolf, who fights as a boss does
-    private bool IsAnimal => IsBeast && !IsWerewolf;
+    // leaves out the werewolf and the Queen, who fight as a boss does
+    private bool IsAnimal => IsBeast && !IsWerewolf && !IsQueen;
 
     public bool IsHollow => build == Build.Hollow;
 
@@ -72,7 +72,17 @@ public sealed class Foe(string name, Build build, Vector2 home, float heading, f
     /// <summary>
     /// Tells if he has a fight of his own, in which nobody surprises him.
     /// </summary>
-    public bool IsBoss => IsGuardian || IsKeeper || IsWerewolf;
+    public bool IsBoss => IsGuardian || IsKeeper || IsWerewolf || IsQueen;
+
+    /// <summary>
+    /// Tells if this is the Veiled Queen, who falls once.
+    /// </summary>
+    public bool IsQueen => build == Build.Queen;
+
+    /// <summary>
+    /// Tells if he guards the throne, and waits for the call of the Queen.
+    /// </summary>
+    public bool IsSentinel => build == Build.Sentinel;
 
     /// <summary>
     /// Tells if this is the knight of the graveyard, who falls once and leaves a drink.
@@ -126,7 +136,8 @@ public sealed class Foe(string name, Build build, Vector2 home, float heading, f
         var order = new KnightOrder(Vector2.Zero, false, false, false) { Aim = way, IsWatching = true };
         // bites from close, because an animal has no blade
         var reach = (IsAnimal ? 1.75f : 2) * Body.Size;
-        if (_pause <= 0 && mayStrike && (distance < reach || (IsBoss && distance is > 3.8f and < 6) || (IsAnimal && distance > 2.9f && distance < 4.4f * Body.Size)))
+        var leap = IsQueen ? 8 : 6;
+        if (_pause <= 0 && mayStrike && (distance < reach || (IsBoss && distance > 3.8f && distance < leap) || (IsAnimal && distance > 2.9f && distance < 4.4f * Body.Size)))
         {
             _pause = 0.7f + (random.NextSingle() * (IsBoss ? 0.8f : 1.3f));
             _retreat = 1.1f;

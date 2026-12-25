@@ -66,6 +66,7 @@ public sealed class Castle
         Ruins.Build(this, assets);
         Crypt.Build(this, assets);
         Cave.Build(this, assets);
+        ThroneHall.Build(this, assets);
         foreach (var person in People.All)
         {
             // keeps the trees and the rocks away from him too
@@ -558,9 +559,10 @@ public sealed class Castle
         }
 
         Wall.AddBox(-26.4f, 28.4f, -44.4f, 26.4f, 30, 0.6f);
-        // closes the hall for now, with a gate that is too deep to be seen well
+        // sets the door of the hall deep into its arch, where only its foot catches the light
         Wall.AddArch(3.3f, 11, 2.5f, 5.2f, 3.4f, 0, 3.6f);
         Shapes[Stone.Night].AddSide(new(-2.6f, 0, 0.1f), new(2.6f, 0, 0.1f), new(2.6f, 9, 0.1f), new(-2.6f, 9, 0.1f));
+        AddModel(Door, Matrix.CreateScale(2.05f) * Matrix.CreateTranslation(0, Base + 0.02f, front + 0.35f), new Color(0.62f, 0.58f, 0.55f, 0f));
         Wall.Tint = s_wall;
         AddTeeth(-26, 26, 30, -0.4f, 0.6f);
         foreach (var x in new[] { -17.6f, -8.8f, 8.8f, 17.6f })

@@ -10,6 +10,7 @@ A knight walks through a windy meadow, over a gorge and into a ruined castle, ag
 2. **The Broken Arch**: the ruin of an outer wall.
 3. **Gorge of Mist**: a bridge leads to the gate, which the knight opens.
 4. **Court of the Veiled Queen**: a statue waits in front of the keep.
+5. **Hall of the Veil**: the door behind the court opens after the fall of Aldric, and Queen Ysolde waits before her throne.
 
 Ruins stand beside the path:
 
@@ -46,7 +47,7 @@ Friend                    | Place             | Favour                        | 
 
 An old sword stands in each fire where the knight can rest.
 It stays dark until the knight comes: the first press lights it, and each rest saves the journey, heals the knight and fills his drinks.
-A rest also brings the foes back to their posts, except the guardian of the court, the Black Knight, the keeper of the crypt, the mother of the spiders and the werewolf, who fall once.
+A rest also brings the foes back to their posts, except the guardian of the court, the Black Knight, the keeper of the crypt, the mother of the spiders, the werewolf and the Queen, who fall once.
 The knight travels from one lit fire to another, and wakes at the last one when he falls.
 
 ## Souls
@@ -96,9 +97,11 @@ He raises his sword slowly, which leaves time to roll away, and only one foe str
 - **Cave spider**: quick and weak, it bites and steps back.
   The **Broodmother** is slower, far stronger, and falls once.
 - **Harrow**: the werewolf of the watchtower roars, tears with both claws and leaps from afar.
-- **Black Knight, Aldric, Morvane and Harrow**: they fall once, and each has his own music.
+- **Ysolde, the Veiled Queen**: glides over the floor, and strikes from far with a long sword.
+  At half of her life she becomes quicker, and calls the two sentinels of her throne, who fall with her.
+- **Black Knight, Aldric, Morvane, Harrow and Ysolde**: they fall once, and each fight has its own music.
 
-An animal can be parried, but not stabbed.
+An animal and the Queen can be parried, but not stabbed.
 Most foes look at the way that leads to them, and a few turn their back.
 
 ## Controls
@@ -157,6 +160,7 @@ File                            | Role
 `Ruins.cs`                      | Places the aqueduct, the chapel, the graveyard and the watchtower
 `Depths.cs`                     | Gives the rooms, the floors and the ceilings under the ground, and their doors
 `Crypt.cs`, `Cave.cs`           | Build the crypt and the cave
+`ThroneHall.cs`                 | Fills the hall of the Queen
 `Scenery.cs`                    | Makes the ground, the rocks, the trees, the grass and the swords of an old battle
 `MeshBuilder.cs`, `Mesh.cs`     | Join the shapes, and draw many copies of one shape
 `WorldRenderer.cs`, `Images.cs` | Draw the shadows, the land, the sky, the mist and the glow, and load the images
@@ -184,16 +188,17 @@ The files of the knights and of the ruins are made by scripts, whose first lines
 - `scripts/split_viking.mjs` takes the spear and the shield off the back of the Northman.
 - `scripts/build_werewolf.mjs` makes the moves of the werewolf.
 - `scripts/rig_hollow.mjs` gives a skeleton to the hollow warrior, whose model has none.
+- `scripts/build_queen.mjs` gives a skeleton to the Queen, with bones for her gown, and makes her moves.
 - `scripts/build_beasts.mjs` makes light copies of the wolf and the spider, with their moves.
 - `scripts/build_friends.mjs` makes light copies of the friends, who breathe and look around.
-- `scripts/build_ruins.mjs` makes a light copy of a ruin, because an original is larger than what GitHub accepts.
+- `scripts/build_ruins.mjs` makes a light copy of a ruin or of the throne, because an original is larger than what GitHub accepts.
 
 ## Credits
 
 The knight comes from [Stride](https://github.com/stride3d/stride), under the [MIT License](src/FallenKeep/Assets/Knight/LICENSE.txt).
 Most of his moves come from the [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) 1 and 2
 of [Quaternius](https://quaternius.com), under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
-The statue, the door, the arches, the rocks, the fire pit, the shields, the crates, the lanterns, the hammer, the dagger and the images of the ground and the walls
+The statue, the door, the arches, the rocks, the fire pit, the shields, the crates, the lanterns, the sword of the Queen, the hammer, the dagger and the images of the ground and the walls
 come from [Poly Haven](https://polyhaven.com), under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 The guardian is the [Stelae knight](https://sketchfab.com/3d-models/stelae-knight-0a795ae613f2496e955974ca37bf1e94) of Muru, after a concept by Shuohan,
 and the Black Knight is the [Black Knight Walking](https://sketchfab.com/3d-models/black-knight-walking-fb7e7b1792154c51800c21ead60a5a31) of HreshkoIvan, both under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/),
@@ -204,6 +209,8 @@ The wolf is the [Gray Wolf](https://sketchfab.com/3d-models/gray-wolf-northweste
 and the spider is the [Wolf Spider](https://sketchfab.com/3d-models/wolf-spider-rigged-rabidosa-rabida-6392e4cfb64d407182fdad2cea9e0abe) of Dreaming In Alternation 27, both under CC-BY 4.0, with other moves.
 The Northman is the [Viking](https://sketchfab.com/3d-models/viking-rigged-for-animation-79321179bafb4d558f0cd6a4a014ba9a) of Andy Woodhead,
 and the werewolf is the [Werewolf](https://sketchfab.com/3d-models/werewolf-idle-meshy-c616d39804b44de8a020d631916e1f76) of EthanFromEngland, both under CC-BY 4.0, with other moves.
+The Queen is [The Faceless Queen](https://sketchfab.com/3d-models/ivorae-the-faceless-queen-aa8b7dd2a24540728e7c8bcdd47926cb) of [6](https://sketchfab.com/Atahan3D), with a skeleton and moves,
+and her throne is the [Medieval Gothic Wooden Throne](https://sketchfab.com/3d-models/medieval-gothic-wooden-throne-b85a9e4ca9e64e6b95c33c1ed628d21f) of Galaxy Abundant, both under CC-BY 4.0, as lighter copies.
 Osric is the [Fantasy Villager](https://sketchfab.com/3d-models/fantasy-villager-1154cacb04ef4057ba379138532bcb51) of Galaxy Abundant,
 Brannoc is the [Blacksmith](https://sketchfab.com/3d-models/blacksmith-312d59262c3b4477abf4ef046f7b5706) of Vaibhav Nigam,
 and Ser Edric is [The Forgotten Knight](https://sketchfab.com/3d-models/the-forgotten-knight-d14eb14d83bd4e7ba7cbe443d76a10fd) of dark_igorek, all under CC-BY 4.0, as lighter copies.
@@ -214,7 +221,8 @@ and [Blackmoor Colossus](https://opengameart.org/content/colossal-boss-battle-th
 and [Dark Descent](https://opengameart.org/content/dark-descent) by Matthew Pablo, under [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 The music of the cave is [Sirens in Darkness](https://opengameart.org/content/sirens-in-darkness) by The Cynic Project,
 and the one of the werewolf is [Medieval: Battle](https://opengameart.org/content/medieval-battle) by RandomMind, both under CC0 1.0.
-The one of the Black Knight is [Darkness March](https://opengameart.org/content/darkness-march) by Alexandr Zhelanov, under CC-BY 4.0.
+The one of the Black Knight is [Darkness March](https://opengameart.org/content/darkness-march) by Alexandr Zhelanov,
+and the one of the Queen is [Final Confrontation](https://opengameart.org/content/final-confrontation) by tcarisland, both under CC-BY 4.0.
 The hits are by [Will Leamon](https://opengameart.org/content/fleshy-fight-sounds), under OGA-BY 3.0.
 The other sounds are under CC0 1.0, and [their list](src/FallenKeep/Assets/Sounds/LICENSE.txt) names each pack.
 The letters are [Cinzel](https://github.com/NDISCOVER/Cinzel), under the [SIL Open Font License 1.1](src/FallenKeep/Assets/Fonts/LICENSE.txt).

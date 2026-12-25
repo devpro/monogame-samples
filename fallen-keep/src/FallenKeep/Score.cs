@@ -17,7 +17,7 @@ public sealed class Score
     {
         if (Depths.Contains(place))
         {
-            _piece = Depths.IsCave(place) ? "cave" : "crypt";
+            _piece = Depths.IsThrone(place) ? "keep" : Depths.IsCave(place) ? "cave" : "crypt";
         }
         else if (place.Y < Land.BridgeStart - Border)
         {
@@ -32,6 +32,7 @@ public sealed class Score
         {
             { IsKeeper: true } => "keeper",
             { IsGuardian: true } => "guardian",
+            { IsQueen: true } => "queen",
             { IsWerewolf: true } => "beast",
             { IsBlackKnight: true } => "duel",
             _ => _piece

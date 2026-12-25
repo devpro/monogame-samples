@@ -53,8 +53,11 @@ public static class Talk
         topics.Add(journey.Has(Deed.BeastSlain)
             ? new Topic("The watchtower", "You killed it? I heard the howl stop.\nIt was a man once. He wore the Queen's colours.\nLet us say no more about him.")
             : new Topic("The watchtower", "Do not go near it. It stands by the gorge, west\nof the road. A beast lives there, on two legs.\nThe wolves are afraid of it too."));
-        topics.Add(new Topic("The keep",
-            "The Veiled Queen shut its gates one winter night.\nHer soldiers still stand where she left them.\nNobody told them that the war is over."));
+        topics.Add(journey.Has(Deed.VeilFallen)
+            ? new Topic("The Queen",
+                "So it is done. The bells are silent tonight.\nThey say that she took the veil to hide her tears.\nI will tell her story, and I will tell yours.")
+            : new Topic("The keep",
+                "Queen Ysolde shut its gates one winter night.\nHer soldiers still stand where she left them.\nNobody told them that the war is over."));
         topics.Add(journey.Has(Deed.SecondFlask) ? new Topic("A flask", "I have no more. You carry all that I had.", "Sold", null, false)
             : Offer(journey, "A flask",
                 "One more drink after each rest.", journey.Has(Deed.FirstFlask) ? 1200 : 500, journey.Has(Deed.FirstFlask) ? Deed.SecondFlask : Deed.FirstFlask));
@@ -88,7 +91,11 @@ public static class Talk
                     $"Each strike hurts a tenth more. Now {level} of {Journey.MostBlade}.\n{GetPurse(journey, journey.BladePrice)}", $"{journey.BladePrice} souls",
                     () => journey.Sharpen(), journey.Souls >= journey.BladePrice));
         topics.Add(new Topic("Who are you?", "Brannoc. I forged half of the swords that stand\nin this grass. I know each one by its edge.\nI do not count them any more."));
-        topics.Add(new Topic("The guardian", "Aldric holds the court behind the gate.\nHe strikes slowly, but far. Roll through it,\nand never away from it."));
+        topics.Add(journey.IsGuardianBeaten
+            ? journey.Has(Deed.VeilFallen)
+                ? new Topic("The Queen", "I made her crown. It weighed almost nothing.\nShe said that it was the heaviest thing she had.\nLeave it where it lies.")
+                : new Topic("The Queen", "The hall behind the court is open now.\nAt half of her life she calls her two knights.\nHer blade is long. Stay close, or stay far.")
+            : new Topic("The guardian", "Aldric holds the court behind the gate.\nHe strikes slowly, but far. Roll through it,\nand never away from it."));
         return topics;
     }
 
@@ -114,7 +121,9 @@ public static class Talk
         }
 
         topics.Add(new Topic("Who are you?", "Ser Edric, of the Rose. We were two who swore.\nI kept the oath. He kept the sword."));
-        topics.Add(new Topic("The roses", "They grew in the year when she took the veil.\nI stood still for a long time.\nThey took me for a stone."));
+        topics.Add(journey.Has(Deed.VeilFallen)
+            ? new Topic("The roses", "Look, the first one has fallen.\nShe is free, and so is my brother.\nI think that I will learn to walk again.")
+            : new Topic("The roses", "They grew in the year when she took the veil.\nHer child had died, and she would see no face.\nSince that day, nobody has seen hers."));
         return topics;
     }
 

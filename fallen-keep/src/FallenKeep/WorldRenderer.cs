@@ -290,9 +290,10 @@ public sealed class WorldRenderer : IDisposable
             DrawGrass(frustum, camera.Eye);
             _effect.Parameters["ColorMap"].SetValue(_images["leaves"]);
             Draw("Leaves", _leaves.Where(mesh => frustum.Intersects(mesh.Bounds)), Matrix.Identity);
-            Set("ColorMap", _images["banner"]);
-            Draw("Leaves", _cloth.Where(mesh => frustum.Intersects(mesh.Bounds)), Matrix.Identity);
         }
+
+        Set("ColorMap", _images["banner"]);
+        Draw("Leaves", _cloth.Where(mesh => IsHere(mesh) && frustum.Intersects(mesh.Bounds)), Matrix.Identity);
 
         _device.BlendState = s_veil;
         _device.DepthStencilState = DepthStencilState.DepthRead;
