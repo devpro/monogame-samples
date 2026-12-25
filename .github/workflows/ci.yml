@@ -21,10 +21,10 @@ permissions:
 jobs:
   markup-lint:
     name: Markup
-    uses: devpro/github-workflow-parts/.github/workflows/reusable-markup-lint.yml@cab5721c896a7929bb84381a391df161e70facc9
+    uses: devpro/github-workflow-parts/.github/workflows/reusable-markup-lint.yml@1aff051c0cb2a678cd2e05146f1cf38aca084f5d
 
   code-quality:
     name: Code
-    uses: devpro/github-workflow-parts/.github/workflows/reusable-dotnet-quality.yml@cab5721c896a7929bb84381a391df161e70facc9
+    uses: devpro/github-workflow-parts/.github/workflows/reusable-dotnet-quality.yml@1aff051c0cb2a678cd2e05146f1cf38aca084f5d
     with:
       dotnet-test-args: "--report-xunit-trx --coverage --coverage-output-format cobertura"

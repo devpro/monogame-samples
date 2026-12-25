@@ -7,7 +7,7 @@ Races on the real streets of the center of Chicago.
 ## Circuits
 
 Circuit           | Lap    | Way
-------------------|--------|--------------------------------------------------------------------------------------------------
+------------------|--------|-----------------------------------------------------------------------------------------------
 The Loop          | 5.2 km | Michigan Avenue, the river, the Willis Tower, under the elevated train, and Grant Park
 Magnificent Mile  | 2.5 km | South over the DuSable Bridge, along the river, and back over the bridge of LaSalle Street
 Lakefront         | 4.0 km | Lake Shore Drive beside the lake, and the long straight of Michigan Avenue: wide and very fast
@@ -74,7 +74,7 @@ In a race and in the time trial, the blue line on the road shows the fast way, a
 ## Controls
 
 Key                 | Xbox game pad        | Action
---------------------|----------------------|----------------------------
+--------------------|----------------------|---------------------------------------------------------------------------------------
 Enter               | Start, or A in menus | Choose, then pause and continue
 Up, W or Left Shift | Right trigger        | Accelerate
 Down or S           | Left trigger         | Brake, then drive back after a short stand
@@ -91,7 +91,7 @@ Escape              | Start                | Pause and continue
 ## Code
 
 File                                             | Role
--------------------------------------------------|-----------------------------------------------------------------------------
+-------------------------------------------------|-------------------------------------------------------------------------------
 `Track.cs`                                       | Lists the races, with the bends of each lap
 `Circuit.cs`                                     | Holds the lap, its walls, and the fast line
 `Car.cs`, `CarSpec.cs`                           | Move the car from the forces of its tyres
@@ -140,7 +140,8 @@ dotnet tool install dotnet-mgfxc --version 3.8.4.1 --tool-path <folder>
 ## Credits
 
 The city is made from [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
-The cars and the [downtown buildings](https://sketchfab.com/3d-models/downtown-buildings-set-low-poly-model-7378e7fb9c914c39880d9913a6f4e1d6) are made by [Daniel Zhabotinsky](https://sketchfab.com/DanielZhabotinsky):
+The cars and the [downtown buildings](https://sketchfab.com/3d-models/downtown-buildings-set-low-poly-model-7378e7fb9c914c39880d9913a6f4e1d6)
+are made by [Daniel Zhabotinsky](https://sketchfab.com/DanielZhabotinsky):
 [Exterminator '00](https://sketchfab.com/3d-models/exterminator-00-low-poly-model-857f048c4bbb40b4be4fb0b765a52116),
 [Kiri '94 Racemod](https://sketchfab.com/3d-models/kiri-94-racemod-low-poly-model-64d5d6f074a84717ac6d764f35c95285),
 [Canyon '75 Taxi](https://sketchfab.com/3d-models/canyon-75-taxi-low-poly-model-9e8f92a215784f3d8aaaaeab1bef54c4),
@@ -162,7 +163,8 @@ The cars and the [downtown buildings](https://sketchfab.com/3d-models/downtown-b
 [Fairheaven SW '84](https://sketchfab.com/3d-models/fairheaven-sw-84-low-poly-model-aa0becb6e854422596cac6b21bf79787),
 [Negotiator '80](https://sketchfab.com/3d-models/negotiator-80-low-poly-model-892b2684fb37442299bfad9222cf331c),
 and [MD '84 Armored](https://sketchfab.com/3d-models/md-84-armored-low-poly-model-26e809cce40e4359a3199649f12ef295).
-The [brownstones](https://sketchfab.com/3d-models/brownstone-building-set-low-poly-model-b15e6344acd844eabc823e1cc8332574) and the [small shops](https://sketchfab.com/3d-models/midcity-buildings-set-low-poly-model-d5cbc471d20c4c9da31c3df656648916) are also made by Daniel Zhabotinsky.
+The [brownstones](https://sketchfab.com/3d-models/brownstone-building-set-low-poly-model-b15e6344acd844eabc823e1cc8332574)
+and the [small shops](https://sketchfab.com/3d-models/midcity-buildings-set-low-poly-model-d5cbc471d20c4c9da31c3df656648916) are also made by Daniel Zhabotinsky.
 Two more sets of [Chicago](https://sketchfab.com/3d-models/chicago-buildings-950b3d8a998c41ecb06e6ba85da3e1f6)
 [buildings](https://sketchfab.com/3d-models/realistic-chicago-buildings-c4a3993ef1e84e6d9d5a15c78da88aae) are made by [99.Miles](https://sketchfab.com/Mazen220).
 All these models are under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/). The game gives another paint to the cars without a livery.
@@ -175,4 +177,5 @@ under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 The [train](https://opengameart.org/content/freight-train-passing-by-with-fast-whooshes) is by Soundsnap, under [GPL 3.0](https://www.gnu.org/licenses/gpl-3.0.html).
 The [applause](https://opengameart.org/content/applause-in-a-large-hall-or-church) by eXpl0it3r and the [street](https://opengameart.org/content/high-traffic-road-sounds) by IgnasD
 are under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). These three are cut into loops.
-The [tyres](https://opengameart.org/content/car-tire-squeal-skid-loop) are by qubodup, from a recording of [Tom Haigh](https://freesound.org/people/audible-edge/sounds/71739/), under [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+The [tyres](https://opengameart.org/content/car-tire-squeal-skid-loop) are by qubodup, from a recording of [Tom Haigh](https://freesound.org/people/audible-edge/sounds/71739/),
+under [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/).
