@@ -23,8 +23,8 @@ const { Matrix4, Quaternion, Vector3 } = THREE;
 
 // lists the moves: the name in the game, the library, the name there, if the sword stays on the back, and the first and the last frame
 const moves = [
-  ['Walk', library1, 'Walk_Loop'],
-  ['WalkCalm', library1, 'Walk_Loop', true],
+  ['Walk', library1, 'Walk_Formal_Loop'],
+  ['WalkCalm', library1, 'Walk_Formal_Loop', true],
   ['Jog', library1, 'Jog_Fwd_Loop'],
   ['Sprint', library1, 'Sprint_Loop'],
   ['SprintCalm', library1, 'Sprint_Loop', true],
@@ -196,8 +196,8 @@ function holdSword() {
   const weapon = split(bind.get('weapon'));
   const heights = sword.filter((_, i) => i % 3 === 1);
   const [low, high] = [Math.min(...heights) / centimeter, Math.max(...heights) / centimeter];
-  // is the middle of the handle, between the guard and the spike at its end
-  const grip = new Vector3(weapon.position.x, low + (high - low) * 0.66, weapon.position.z);
+  // is close to the spike at the end of the handle, because a hand in its middle gives away the length of the blade
+  const grip = new Vector3(weapon.position.x, low + (high - low) * 0.80, weapon.position.z);
   const up = at('RightIndexFingerA').clone().sub(at('RightPinkyFingerA')).normalize();
   const knuckles = at('RightMiddleFingerA').clone().sub(at('RightHand'));
   const edge = knuckles.addScaledVector(up, -knuckles.dot(up)).normalize();
@@ -422,6 +422,151 @@ function drink(stand, fist) {
   });
 }
 
+/** Goes from one pose to another. Each bone turns around its own place, so that no arm gets shorter on the way. */
+function mix(from, to, amount) {
+  const pose = new Map();
+  const waiting = names.map((_, i) => i);
+  while (waiting.length > 0) {
+    const i = waiting.shift();
+    const parent = names[parents[i]];
+    if (parent && !pose.has(parent)) {
+      waiting.push(i);
+      continue;
+    }
+    const [a, b] = [from, to].map(side => split(parent ? side.get(parent).clone().invert().multiply(side.get(names[i])) : side.get(names[i])));
+    const local = new Matrix4().compose(a.position.lerp(b.position, amount), a.rotation.slerp(b.rotation, amount), new Vector3(1, 1, 1));
+    pose.set(names[i], parent ? pose.get(parent).clone().multiply(local) : local);
+  }
+  return pose;
+}
+
+const place = (pose, name) => split(pose.get(name)).position;
+const around = (axis, angle) => new Quaternion().setFromAxisAngle(new Vector3(...axis), angle);
+
+/** Changes a copy of a pose with a list of turns: the bone, the axis and the angle. */
+function bendBody(pose, turns, move = [0, 0, 0]) {
+  const copy = new Map([...pose].map(([name, matrix]) => [name, matrix.clone()]));
+  turns.forEach(([bone, axis, angle]) => turnBone(copy, bone, around(axis, angle)));
+  const shift = new Matrix4().makeTranslation(...move);
+  copy.forEach(matrix => matrix.premultiply(shift));
+  return copy;
+}
+
+/** Brings a hand to a place, with the elbow on the side of a hint. */
+function reach(pose, side, goal, hint) {
+  const [shoulder, elbow, hand] = ['Shoulder', 'Elbow', 'Hand'].map(joint => place(pose, side + joint));
+  const [upper, lower] = [elbow.distanceTo(shoulder), hand.distanceTo(elbow)];
+  const way = new Vector3(...goal).sub(shoulder);
+  const length = Math.min(way.length(), (upper + lower) * 0.99);
+  way.normalize();
+  const along = (upper * upper - lower * lower + length * length) / (2 * length);
+  const aside = new Vector3(...hint);
+  aside.addScaledVector(way, -aside.dot(way)).normalize();
+  const bend = shoulder.clone().addScaledVector(way, along).addScaledVector(aside, Math.sqrt(Math.max(0, upper * upper - along * along)));
+  const end = shoulder.clone().addScaledVector(way, length);
+  turnBone(pose, `${side}Shoulder`, new Quaternion().setFromUnitVectors(elbow.clone().sub(shoulder).normalize(), bend.clone().sub(shoulder).normalize()));
+  const now = place(pose, `${side}Hand`).sub(place(pose, `${side}Elbow`)).normalize();
+  turnBone(pose, `${side}Elbow`, new Quaternion().setFromUnitVectors(now, end.sub(place(pose, `${side}Elbow`)).normalize()));
+}
+
+/** Turns the right hand until the blade points along a way. */
+function pointBlade(pose, way) {
+  // is the way of the blade in its own file, where it hangs down
+  const own = split(bind.get('weapon')).rotation.invert();
+  const now = new Vector3(0, -1, 0).applyQuaternion(own).applyQuaternion(split(pose.get('RightHand').clone().multiply(swordInHand)).rotation);
+  turnBone(pose, 'RightHand', new Quaternion().setFromUnitVectors(now.normalize(), new Vector3(...way).normalize()));
+  pose.set('weapon', pose.get('RightHand').clone().multiply(swordInHand));
+}
+
+/** Brings the grip of the sword to a place, with the blade along a way. The hand is beside the grip, so it comes closer in a few steps. */
+function holdBlade(pose, goal, way, hint) {
+  const corners = parts.find(([name]) => name === 'Sword')[1].positions;
+  const heights = corners.filter((_, i) => i % 3 === 1);
+  const tip = heights.indexOf(Math.min(...heights)) * 3;
+  const reachOfBlade = 1.25;
+  const grip = new Vector3(corners[tip], corners[tip + 1] + reachOfBlade, corners[tip + 2]).divideScalar(centimeter).applyMatrix4(bind.get('weapon').clone().invert());
+  const hand = new Vector3(...goal);
+  for (let i = 0; i < 8; i++) {
+    reach(pose, 'Right', hand.toArray(), hint);
+    pointBlade(pose, way);
+    hand.add(new Vector3(...goal).sub(grip.clone().applyMatrix4(pose.get('weapon'))));
+  }
+}
+
+/** Shows a list of poses one after the other, each one at its time. */
+function playPoses(list) {
+  const last = list.at(-1)[0];
+  return Array.from({ length: Math.round(last * framesPerSecond) + 1 }, (_, frame) => {
+    const time = frame / framesPerSecond;
+    const next = Math.max(1, list.findIndex(([at]) => at >= time - 1e-6));
+    const [[from, a], [to, b]] = [list[next - 1], list[next]];
+    const amount = Math.min(1, (time - from) / (to - from));
+    const pose = mix(a, b, amount * amount * (3 - 2 * amount));
+    // keeps the body over the ground, where a straight way between two poses goes through it
+    const least = Math.min(...names.filter(name => !/weapon|Cloth|Flask/.test(name)).map(name => place(pose, name).y));
+    return hideFlask(least < 6 ? bendBody(pose, [], [0, 6 - least, 0]) : pose);
+  });
+}
+
+/**
+ * Makes the stab that goes through a foe: the blade goes into the middle of his body up to its guard, and out again.
+ * The game brings the knight closer for the thrust, and takes him back with the blade.
+ */
+function stabThrough(ready, lunge) {
+  const wind = bendBody(ready, [['CenterSpineA', [0, 1, 0], -0.45], ['CenterHead', [0, 1, 0], 0.4]], [0, -3, 4]);
+  holdBlade(wind, [-30, 116, 2], [0.2, 0, 1], [-0.6, -0.2, -1]);
+  reach(wind, 'Left', [14, 128, 44], [0.6, -1, 0]);
+
+  const strike = lean => {
+    const pose = bendBody(lunge, [['CenterSpineA', [1, 0, 0], lean], ['CenterHead', [1, 0, 0], -lean]]);
+    holdBlade(pose, [0, 114, 62], [0, 0.04, 1], [-0.7, -1, 0]);
+    // pushes with the other hand on the end of the handle
+    reach(pose, 'Left', [7, 112, 42], [0.8, -1, 0]);
+    return pose;
+  };
+  const [hit, hold] = [strike(0.05), strike(0.2)];
+  const out = bendBody(ready, [['CenterSpineA', [0, 1, 0], -0.55], ['CenterHead', [0, 1, 0], 0.5]], [0, -4, -4]);
+  holdBlade(out, [-26, 112, -2], [0.17, 0.02, 1], [-0.6, -0.2, -1]);
+  reach(out, 'Left', [16, 126, 44], [0.6, -1, 0]);
+  return playPoses([[0, ready], [0.3, wind], [0.43, hit], [1.1, hold], [1.32, out], [1.55, out], [2.1, ready]]);
+}
+
+/** Makes the other half: the foe who takes the blade from behind or from the front, and stands up again or falls. */
+function takeStab(ready, stand, kneel, isBehind, isFatal) {
+  // hangs both arms down, with the hands a little open to the sides
+  const loose = (pose, spread, front) => {
+    for (const [side, sign] of [['Left', 1], ['Right', -1]]) {
+      const shoulder = place(pose, `${side}Shoulder`);
+      reach(pose, side, [shoulder.x + sign * spread, shoulder.y - 46, shoulder.z + front], [sign, 0, -0.6]);
+    }
+    pose.set('weapon', pose.get('RightHand').clone().multiply(swordInHand));
+    return pose;
+  };
+  const bent = (spine, head, forward, low) => bendBody(ready, [
+    ['CenterSpineA', [1, 0, 0], spine * 0.5], ['CenterSpineB', [1, 0, 0], spine * 0.5], ['CenterNeck', [1, 0, 0], head * 0.4], ['CenterHead', [1, 0, 0], head * 0.6]
+    // brings the chest in front of the blade, because the body stands a little beside its feet
+  ], [-8, low, forward]);
+  // throws the chest out when the blade comes from behind, and folds over it when it comes from the front
+  const hit = isBehind ? loose(bent(-0.8, -0.75, 9, -2), 40, -18) : loose(bent(0.6, 0.35, -6, -4), 20, 22);
+  const hold = isBehind ? loose(bent(-0.6, -0.45, 10, -5), 32, -12) : loose(bent(0.72, 0.5, -5, -7), 14, 20);
+  const free = isBehind ? loose(bent(0.55, 0.55, 16, -7), 16, 14) : loose(bent(0.35, 0.3, -14, -7), 24, 14);
+  const list = [[0, ready], [0.38, ready], [0.52, hit], [1.1, hold], [1.36, free]];
+  if (!isFatal) {
+    return playPoses([...list, [2.2, ready]]);
+  }
+  const knees = loose(bendBody(kneel, [['CenterSpineA', [1, 0, 0], 0.15], ['CenterHead', [1, 0, 0], 0.5]], [0, 0, isBehind ? 14 : -14]), 18, 8);
+  // lays the standing body down on its face, with the head to one side and an arm ahead
+  const down = bendBody(stand, [['CenterHead', [0, 1, 0], 0.9], ['LeftHip', [0, 0, 1], 0.12], ['RightHip', [0, 0, 1], -0.16]]);
+  reach(down, 'Left', [44, 178, 4], [1, 0, 0]);
+  reach(down, 'Right', [-46, 100, 6], [-1, 0, 0]);
+  const hips = place(down, 'CenterRoot');
+  const fall = new Matrix4().makeTranslation(0, 17, isBehind ? 62 : 40).multiply(new Matrix4().makeRotationX(Math.PI / 2)).multiply(new Matrix4().makeTranslation(0, -hips.y, -hips.z));
+  down.forEach(matrix => matrix.premultiply(fall));
+  // lays the blade down beside the body
+  pointBlade(down, [-0.45, 0, 1]);
+  return playPoses([...list, [1.85, knees], [2.05, knees], [2.6, down], [2.7, down]]);
+}
+
 /** Takes the steps out of a strike, so that the game moves the knight itself and always knows where he stands. */
 function takeTravel(frames) {
   const start = rest.get('CenterRoot').position.z;
@@ -437,8 +582,18 @@ const libraries = new Map([[library1, [readLibrary(library1), 1]], [library2, [r
 const idle = readOwn('he00_normal_idle.fbx');
 const swordOnBack = idle[0].get('CenterSpineB').clone().invert().multiply(idle[0].get('weapon'));
 const rest2 = new Map([...rest].map(([name, { position, rotation }]) => [name, new Matrix4().compose(position, rotation, new Vector3(1, 1, 1))]));
+const show = (file, original, frame, isCalm) => {
+  const [library, column] = libraries.get(file);
+  return hideFlask(transfer(library, column, library.play(original)[frame], isCalm));
+};
+const ready = show(library1, 'Sword_Idle', 0);
+const takeStabs = (name, isBehind) => [[name, false], [`${name}Fall`, true]]
+  .map(([clip, isFatal]) => [clip, takeStab(ready, idle[0], show(library1, 'Fixing_Kneeling', 40), isBehind, isFatal)]);
 const clips = [
   ['Idle', idle],
+  ['Stab', stabThrough(ready, show(library1, 'Punch_Cross', 10))],
+  ...takeStabs('Stabbed', true),
+  ...takeStabs('Pierced', false),
   ['Drink', drink(idle[0], transfer(libraries.get(library1)[0], 1, libraries.get(library1)[0].play('Jog_Fwd_Loop')[0], true))],
   ['Run', readOwn('he03_run.fbx')],
   ...moves.map(([name, file, original, isCalm, first, last]) => {

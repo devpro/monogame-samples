@@ -6,7 +6,7 @@ namespace FallenKeep;
 /// <summary>
 /// Shows a knight of the rules: plays his animations, and keeps his feet on the ground.
 /// </summary>
-public sealed class Actor(GltfModel model, Knight knight, Vector3 armour, Vector3 blade)
+public sealed class Actor(GltfModel model, Knight knight, Vector3 armour, Vector3 blade, string weapon = "Sword")
 {
     // is how far a step goes, for the sound of the feet
     private const float ShortStep = 1;
@@ -21,7 +21,15 @@ public sealed class Actor(GltfModel model, Knight knight, Vector3 armour, Vector
 
     public Vector3 Place => new(Knight.Place.X, _height, Knight.Place.Y);
 
-    public Figure Figure => new(model, Place, Knight.Heading, Knight.Size, _animator.Matrices, armour, blade);
+    public Figure Figure => new(model, Place, Knight.Heading, Knight.Size, _animator.Matrices, armour, blade, weapon);
+
+    /// <summary>
+    /// Stands on the ground at once, after the knight has gone through a door.
+    /// </summary>
+    public void Settle()
+    {
+        _height = Land.GetFloor(Knight.Place.X, Knight.Place.Y);
+    }
 
     /// <summary>
     /// Shows an animation that the rules do not know, such as a rest at a fire.

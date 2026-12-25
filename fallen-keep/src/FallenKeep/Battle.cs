@@ -13,7 +13,11 @@ public enum Happening
     Hit,
     HeavyHit,
     Parry,
-    Fall
+    Fall,
+    Growl,
+    Bark,
+    Yelp,
+    Hiss
 }
 
 /// <summary>
@@ -21,13 +25,18 @@ public enum Happening
 /// </summary>
 public sealed class Battle(Obstacles obstacles, Random random)
 {
-    private const float LockReach = 22;
+    private const float LockReach = 60;
+    private const float AimReach = 8;
     private const float DangerReach = 16;
+    private const float PackReach = 14;
 
     private readonly HashSet<(Knight Striker, int Swing, Knight Body)> _hits = [];
     private readonly Dictionary<Knight, int> _acts = [];
     private readonly Dictionary<Knight, int> _swings = [];
+    private readonly HashSet<Foe> _calls = [];
     private float _freeze;
+    private Foe? _victim;
+    private float _thud;
 
     public Knight Player { get; private set; } = null!;
 
@@ -48,14 +57,24 @@ public sealed class Battle(Obstacles obstacles, Random random)
     /// </summary>
     public int Souls { get; private set; }
 
+    /// <summary>
+    /// Gets the foes who have fallen in this step.
+    /// </summary>
+    public List<Foe> Fallen { get; } = [];
+
     public List<(Happening Kind, Vector2 Place, bool IsPlayer)> Happenings { get; } = [];
 
     public bool IsFighting => Foes.Any(foe => foe.IsAwake);
 
     /// <summary>
-    /// Gets the guardian while he fights.
+    /// Gets the guardian or the keeper while he fights.
     /// </summary>
-    public Foe? Guardian => Foes.Find(foe => foe is { IsGuardian: true, IsAwake: true });
+    public Foe? Boss => Foes.Find(foe => foe is { IsBoss: true, IsAwake: true });
+
+    /// <summary>
+    /// Gets the one whose fight has its own music, who is a boss or the knight of the graveyard.
+    /// </summary>
+    public Foe? Champion => Boss ?? Foes.Find(foe => foe is { IsBlackKnight: true, IsAwake: true });
 
     /// <summary>
     /// Gets the pace of the animations, which is zero for a very short time after a hit, so that the blade feels heavy.
@@ -64,26 +83,52 @@ public sealed class Battle(Obstacles obstacles, Random random)
 
     public void Start(Knight player, IEnumerable<Foe> foes)
     {
-        (Player, Target, Opening, Souls, _freeze) = (player, null, null, 0, 0);
+        (Player, Target, Opening, Souls, _freeze, _victim, _thud) = (player, null, null, 0, 0, null, 0);
         Foes.Clear();
         Foes.AddRange(foes);
         _hits.Clear();
         _acts.Clear();
         _swings.Clear();
+        _calls.Clear();
     }
 
     /// <summary>
-    /// Looks at the foe closest to the middle of the view, or lets him go.
+    /// Looks at the foe closest to the middle of the view, even far away and before he knows it, or lets him go.
     /// </summary>
     public void SwitchLock(Vector2 view)
     {
-        Target = Target is null ? FindFoe(view, LockReach, 0.7f) : null;
+        Target = Target is null ? FindFoe(view, LockReach, 0.7f, true) : null;
+    }
+
+    /// <summary>
+    /// Goes from the foe in view to the next one beside him.
+    /// </summary>
+    /// <param name="side">A positive number for the right, and a negative one for the left.</param>
+    public void MoveLock(float side)
+    {
+        if (Target is not { } target || target.Body.Place == Player.Place)
+        {
+            return;
+        }
+
+        var view = target.Body.Place - Player.Place;
+        // leaves out the far ones during a fight, or the view would jump over the hills
+        var reach = view.Length() < 20 ? 26 : LockReach;
+        view.Normalize();
+        var right = new Vector2(-view.Y, view.X) * MathF.Sign(side);
+        Target = Foes.Where(foe => foe != target && !foe.Body.IsDead && Vector2.Distance(foe.Body.Place, Player.Place) < reach)
+            .Select(foe => (Foe: foe, Way: foe.Body.Place - Player.Place))
+            .Select(entry => (entry.Foe, Angle: MathF.Atan2(Vector2.Dot(entry.Way, right), Vector2.Dot(entry.Way, view)), Length: entry.Way.Length()))
+            .Where(entry => entry.Angle is > 0.01f and < 2.4f)
+            .OrderBy(entry => entry.Angle + (entry.Length * 0.02f))
+            .Select(entry => entry.Foe).FirstOrDefault(foe => !obstacles.IsHidden(Player.Place, foe.Body.Place)) ?? target;
     }
 
     public void Step(float elapsed, KnightOrder order)
     {
         Happenings.Clear();
         Souls = 0;
+        Fallen.Clear();
         if (_freeze > 0)
         {
             _freeze -= elapsed;
@@ -92,7 +137,7 @@ public sealed class Battle(Obstacles obstacles, Random random)
             return;
         }
 
-        if (Target is { } target && (target.Body.IsDead || Player.IsDead || Vector2.Distance(target.Body.Place, Player.Place) > LockReach + 4))
+        if (Target is { } target && ((target.Body.IsDead && !Player.IsStabbing) || Player.IsDead || Vector2.Distance(target.Body.Place, Player.Place) > LockReach + 4))
         {
             // goes on to the next foe who fights, so that the view does not get lost
             Target = target.Body.IsDead && !Player.IsDead ? Foes.Where(foe => foe.IsAwake).MinBy(foe => Vector2.Distance(foe.Body.Place, Player.Place)) : null;
@@ -103,18 +148,20 @@ public sealed class Battle(Obstacles obstacles, Random random)
         Opening = FindOpening();
         var acts = Player.Acts;
         Player.Step(elapsed, order with { Aim = GetAim(order), IsWatching = Target is not null, Opening = Opening?.Body.Place - Player.Place }, obstacles);
-        if (Player.IsStabbing && Player.Acts != acts && Opening is { Body.IsOpen: false } victim)
+        if (Player.IsStabbing && Player.Acts != acts && Opening is { } victim)
         {
-            // holds him in his place, so that the stab does not miss
-            victim.Body.Break();
+            Stab(victim);
         }
 
         foreach (var foe in Foes)
         {
-            var mayStrike = !Foes.Exists(other => other != foe && other.Body.IsStriking);
-            foe.Body.Step(elapsed, foe.Think(elapsed, Player, mayStrike, random), obstacles);
+            // lets nobody strike during a stab, which the player cannot stop
+            var mayStrike = !Player.IsStabbing && !Foes.Exists(other => other != foe && other.Body.IsStriking);
+            foe.Body.Step(elapsed, foe.Think(elapsed, Player, mayStrike, obstacles, random), obstacles);
         }
 
+        WakePacks();
+        FinishStab(elapsed);
         KeepApart();
         foreach (var foe in Foes)
         {
@@ -128,16 +175,88 @@ public sealed class Battle(Obstacles obstacles, Random random)
         }
     }
 
+    /// <summary>
+    /// Lets an animal that wakes call those around it.
+    /// </summary>
+    private void WakePacks()
+    {
+        foreach (var foe in Foes.Where(foe => foe.IsBeast))
+        {
+            if (!foe.IsAwake)
+            {
+                _calls.Remove(foe);
+            }
+            else if (_calls.Add(foe))
+            {
+                Happenings.Add((foe.Body.Beast == Beast.Wolf ? Happening.Growl : Happening.Hiss, foe.Body.Place, false));
+                if (foe.Body.Beast == Beast.Wolf)
+                {
+                    Foes.FindAll(other => other.Body.Beast == Beast.Wolf && Vector2.Distance(other.Body.Place, foe.Body.Place) < PackReach).ForEach(other => other.Wake());
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Brings the two bodies together, so that the blade goes through the foe in the picture too.
+    /// </summary>
+    private void Stab(Foe victim)
+    {
+        const float distance = 1.19f;
+        var face = Knight.ToDirection(victim.Body.Heading);
+        var isBehind = Vector2.Dot(victim.Body.Place - Player.Place, face) > 0;
+        var way = isBehind ? face : -face;
+        Player.HoldStab(victim.Body.Place - (way * distance * (1 + victim.Body.Size) / 2), way);
+        victim.Body.TakeStab(Player.StabDamage, isBehind);
+        _victim = victim;
+        Happenings.Add((Happening.Swing, Player.Place, true));
+    }
+
+    /// <summary>
+    /// Counts the stab at the moment when the blade goes in, and lets the body fall later.
+    /// </summary>
+    private void FinishStab(float elapsed)
+    {
+        // is the time from the blade to the ground in the animation
+        const float fall = 1.9f;
+        if (_thud > 0)
+        {
+            _thud -= elapsed;
+            if (_thud <= 0 && _victim is { } fallen)
+            {
+                Happenings.Add((Happening.Fall, fallen.Body.Place, false));
+            }
+        }
+
+        if (_victim is not { Body.IsPierced: true } victim)
+        {
+            return;
+        }
+
+        _freeze = 0.09f;
+        Happenings.Add((Happening.HeavyHit, victim.Body.Place, false));
+        if (victim.Body.IsDead)
+        {
+            Souls += victim.Souls;
+            Fallen.Add(victim);
+            _thud = fall;
+        }
+        else
+        {
+            victim.Wake();
+        }
+    }
+
     private Vector2? GetAim(KnightOrder order)
     {
-        if (Target is { } target)
+        if (Target is { } target && Vector2.Distance(target.Body.Place, Player.Place) < AimReach)
         {
             return target.Body.Place - Player.Place;
         }
 
         // helps a strike that goes almost to a foe
         var way = order.Move.LengthSquared() > 0.01f ? Vector2.Normalize(order.Move) : Knight.ToDirection(Player.Heading);
-        return FindFoe(way, 4, 0.55f) is { } foe ? foe.Body.Place - Player.Place : null;
+        return (FindFoe(way, 4, 0.55f) ?? Target) is { } foe ? foe.Body.Place - Player.Place : null;
     }
 
     private Foe? FindOpening()
@@ -154,19 +273,22 @@ public sealed class Battle(Obstacles obstacles, Random random)
                 return false;
             }
 
-            // lets nobody surprise the guardian, whose fight would be too short
-            return foe.Body.IsOpen || (!foe.IsGuardian && distance < 1.7f && Vector2.Dot(Vector2.Normalize(way), Knight.ToDirection(foe.Body.Heading)) > 0.7f);
+            // lets nobody surprise a guardian, whose fight would be too short
+            // leaves the animals out, because the stab of the two bodies is made for one who stands
+            return !foe.IsBeast && (foe.Body.IsOpen || (!foe.IsBoss && !foe.Body.IsStabbed && distance < 1.7f
+                && Vector2.Dot(Vector2.Normalize(way), Knight.ToDirection(foe.Body.Heading)) > 0.7f));
         }
     }
 
-    private Foe? FindFoe(Vector2 view, float reach, float least)
+    /// <param name="mustBeSeen">Leaves out the foes behind a wall or a hill.</param>
+    private Foe? FindFoe(Vector2 view, float reach, float least, bool mustBeSeen = false)
     {
         return Foes.Where(foe => !foe.Body.IsDead && Vector2.Distance(foe.Body.Place, Player.Place) < reach)
             .Select(foe => (Foe: foe, Way: foe.Body.Place - Player.Place))
             .Where(entry => Vector2.Dot(Vector2.Normalize(entry.Way), view) > least)
-            // prefers the middle of the view, then the closest one
-            .OrderBy(entry => (1 - Vector2.Dot(Vector2.Normalize(entry.Way), view)) + (entry.Way.Length() * 0.03f))
-            .Select(entry => entry.Foe).FirstOrDefault();
+            // prefers the middle of the view, but a close foe before a far one behind him
+            .OrderBy(entry => MathF.Acos(MathF.Min(1, Vector2.Dot(Vector2.Normalize(entry.Way), view))) + (entry.Way.Length() * 0.03f))
+            .Select(entry => entry.Foe).FirstOrDefault(foe => !mustBeSeen || !obstacles.IsHidden(Player.Place, foe.Body.Place));
     }
 
     private void Strike(Knight striker, Knight body, Foe? foe)
@@ -202,9 +324,15 @@ public sealed class Battle(Obstacles obstacles, Random random)
         foe?.Wake();
         _freeze = blow.IsHeavy ? 0.09f : 0.045f;
         Happenings.Add((blow.IsHeavy ? Happening.HeavyHit : Happening.Hit, body.Place, body == Player));
+        if (body.Beast == Beast.Wolf)
+        {
+            Happenings.Add((Happening.Yelp, body.Place, false));
+        }
+
         if (body.IsDead)
         {
             Souls += foe?.Souls ?? 0;
+            Fallen.AddRange(Foes.Where(other => other == foe));
             Happenings.Add((Happening.Fall, body.Place, body == Player));
         }
     }
@@ -227,10 +355,10 @@ public sealed class Battle(Obstacles obstacles, Random random)
 
                 var push = (way.Length() > 0.01f ? Vector2.Normalize(way) : Vector2.UnitX) * (least - way.Length());
                 // moves a heavy guardian less, and the player instead
-                foe.Body.Push(push * (foe.IsGuardian ? 0.2f : 0.7f), obstacles);
+                foe.Body.Push(push * (foe.IsBoss ? 0.2f : 0.7f), obstacles);
                 if (other == Player)
                 {
-                    Player.Push(-push * (foe.IsGuardian ? 0.8f : 0.3f), obstacles);
+                    Player.Push(-push * (foe.IsBoss ? 0.8f : 0.3f), obstacles);
                 }
             }
         }
@@ -241,7 +369,8 @@ public sealed class Battle(Obstacles obstacles, Random random)
         if (knight.Blow is { } blow && _swings.GetValueOrDefault(knight) != blow.Number)
         {
             _swings[knight] = blow.Number;
-            Happenings.Add((Happening.Swing, knight.Place, knight == Player));
+            var kind = knight.Beast switch { Beast.Wolf => Happening.Bark, Beast.Spider => Happening.Hiss, _ => Happening.Swing };
+            Happenings.Add((kind, knight.Place, knight == Player));
         }
 
         if (_acts.GetValueOrDefault(knight) == knight.Acts)

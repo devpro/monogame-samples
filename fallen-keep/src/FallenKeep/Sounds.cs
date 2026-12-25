@@ -9,12 +9,23 @@ namespace FallenKeep;
 public sealed class Sounds : IDisposable
 {
     // makes the pieces equally loud, because each one was recorded in its own way
-    private static readonly Dictionary<string, float> s_volumes = new() { ["march"] = 0.34f, ["keep"] = 0.46f, ["guardian"] = 0.17f, ["fight"] = 0.20f };
+    private static readonly Dictionary<string, float> s_volumes = new()
+    {
+        ["march"] = 0.34f,
+        ["keep"] = 0.46f,
+        ["guardian"] = 0.17f,
+        ["duel"] = 0.13f,
+        ["keeper"] = 0.16f,
+        ["crypt"] = 0.12f,
+        ["cave"] = 0.18f
+    };
 
     private readonly Dictionary<string, List<SoundEffect>> _effects = [];
     private readonly Random _random = new(1);
     private readonly WindSound? _wind = WindSound.TryStart();
     private readonly MusicPlayer? _music;
+    private SoundEffectInstance? _burn;
+    private float _crow = 20;
 
     public Sounds(string assets)
     {
@@ -37,9 +48,36 @@ public sealed class Sounds : IDisposable
         }
     }
 
-    public void Step(float elapsed, float time, float z, string? piece)
+    /// <param name="fire">The distance to the nearest fire.</param>
+    /// <param name="isDeep">Tells if the knight is under the ground, where the wind is only a breath.</param>
+    /// <param name="graves">The distance to the graveyard, where the crows sit.</param>
+    public void Step(float elapsed, float time, float z, string? piece, float fire, bool isDeep, float graves)
     {
-        _wind?.Step(time, z);
+        _wind?.Step(time, z, isDeep ? 0.22f : 1);
+        if (_burn is null && _effects.TryGetValue("burn", out var burn))
+        {
+            _burn = burn[0].CreateInstance();
+            (_burn.IsLooped, _burn.Volume) = (true, 0);
+            _burn.Play();
+        }
+
+        if (_burn is not null)
+        {
+            // follows softly, because the nearest fire can change at once
+            var near = Land.Ease(9, 1.5f, fire) * 0.2f;
+            _burn.Volume += (near - _burn.Volume) * (1 - MathF.Exp(-elapsed * 3));
+        }
+
+        _crow -= elapsed;
+        if (_crow <= 0)
+        {
+            _crow = 14 + (_random.NextSingle() * 26);
+            if (!isDeep)
+            {
+                Play("crow", 0.34f * Land.Ease(55, 12, graves), (_random.NextSingle() - 0.5f) * 1.2f, -0.1f);
+            }
+        }
+
         _music?.Step(elapsed, piece, piece is null ? 0 : s_volumes[piece]);
     }
 
@@ -57,6 +95,7 @@ public sealed class Sounds : IDisposable
 
     public void Dispose()
     {
+        _burn?.Dispose();
         _wind?.Dispose();
         _music?.Dispose();
         foreach (var effect in _effects.Values.SelectMany(versions => versions))

@@ -109,6 +109,11 @@ public static class Land
     /// </summary>
     public static float GetFloor(float x, float z)
     {
+        if (Depths.Contains(x))
+        {
+            return Depths.GetFloor(x, z);
+        }
+
         var isOnBridge = MathF.Abs(x) <= BridgeHalfWidth && z is <= BridgeStart and >= BridgeEnd;
         return isOnBridge ? MathF.Max(KeepHeight, GetHeight(x, z)) : GetHeight(x, z);
     }
@@ -131,7 +136,8 @@ public static class Land
     /// </summary>
     public static bool CanStep(Vector2 from, Vector2 to)
     {
-        if (to.X is < West or > East || to.Y is < North or > South)
+        // leaves the borders of the depths to their walls
+        if (!Depths.Contains(to) && (to.X is < West or > East || to.Y is < North or > South))
         {
             return false;
         }

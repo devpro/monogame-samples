@@ -1,14 +1,14 @@
 // Gives the moves of knight.glb to another knight, whose bones have other names and whose arms rest in another pose.
 // The result is in git, so this script only runs again to change a move or to add a foe:
 //   npm install --prefix <packages> @gltf-transform/core@4 three@0.180.0 sharp
-//   node fallen-keep/scripts/build_foes.mjs <packages> <original .glb> <stelae or black>
+//   node fallen-keep/scripts/build_foes.mjs <packages> <original .glb> <stelae, black or hollow>
 
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const [packages, source, kind] = process.argv.slice(2);
+const [packages, source, kind, hammerFolder, daggerFolder] = process.argv.slice(2);
 const folder = path.resolve(packages);
 const require = createRequire(path.join(folder, 'package.json'));
 const { Document, NodeIO } = await import(pathToFileURL(require.resolve('@gltf-transform/core')));
@@ -51,12 +51,27 @@ const foes = {
     front: ['Skirt_M', 'Belt_M'],
     back: ['BackSkirt_M'],
     size: 1024
+  },
+  // comes from rig_hollow.mjs, and takes the war hammer of Poly Haven too, which his master carries
+  hollow: {
+    file: 'Hollow/hollow_warrior.glb',
+    bones: [
+      ['CenterRoot', 'Hips'], ['CenterSpineA', 'Spine'], ['CenterSpineB', 'Chest'], ['CenterNeck', 'Neck'], ['CenterHead', 'Head'],
+      ...['Left', 'Right'].flatMap(side => [
+        [`${side}Collar`, `${side}Collar`], [`${side}Shoulder`, `${side}Arm`, `${side}Elbow`], [`${side}Elbow`, `${side}ForeArm`, `${side}Hand`],
+        [`${side}Hand`, `${side}Hand`], [`${side}Hip`, `${side}UpLeg`, `${side}Knee`], [`${side}Knee`, `${side}Leg`, `${side}Foot`],
+        [`${side}Foot`, `${side}Foot`], [`${side}MiddleToe`, `${side}Toe`]
+      ])
+    ],
+    isSword: mesh => mesh.getName() === 'Sword',
+    holder: 'RightHand',
+    size: 2048
   }
 };
 const foe = foes[kind];
 
 // leaves out the moves that only the player makes
-const playerMoves = ['Roll', 'RollCalm', 'KneelDown', 'Kneel', 'Drink', 'Block', 'Crouch', 'CrouchWalk'];
+const playerMoves = ['Stab', 'Roll', 'RollCalm', 'KneelDown', 'Kneel', 'Drink', 'Block', 'Crouch', 'CrouchWalk'];
 
 const simplify = name => name.replace(/^QuickRigCharacter_/, '').replace(/_0\d+$/, '');
 const toMatrix = values => new Matrix4().fromArray(values);
@@ -172,16 +187,16 @@ const ready = play(animations.get('Ready')).frames[0];
 const idle = play(animations.get('Idle')).frames[0];
 
 /** Ties the sword to a bone, so that it points as the sword of the knight does. */
-function tie(pose, bone, getPlace) {
+function tie(pose, bone, getPlace, tool = sword, toolSize = swordSize) {
   const turn = split(pose.get(bone)).rotation.invert().multiply(split(pose.get('weapon')).rotation).multiply(restWeapon.rotation.clone().invert());
   const back = align(bone).multiply(restOf(bone).rotation).invert().multiply(knightRest.get(bone).rotation).multiply(turn);
   // knows that the sword of the knight points down in its file, with its edges to the left and to the right
   const [blade, edge] = [new Vector3(0, -1, 0).applyQuaternion(back), new Vector3(1, 0, 0).applyQuaternion(back)];
   const to = new Matrix4().makeBasis(edge, blade, edge.clone().cross(blade));
-  const from = new Matrix4().makeBasis(sword.edge, sword.blade, sword.edge.clone().cross(sword.blade));
+  const from = new Matrix4().makeBasis(tool.edge, tool.blade, tool.edge.clone().cross(tool.blade));
   const place = getPlace(blade);
   return new Matrix4().makeTranslation(place.x, place.y, place.z).multiply(to).multiply(from.invert())
-    .multiply(new Matrix4().makeScale(swordSize, swordSize, swordSize)).multiply(new Matrix4().makeTranslation(-sword.grip.x, -sword.grip.y, -sword.grip.z));
+    .multiply(new Matrix4().makeScale(toolSize, toolSize, toolSize)).multiply(new Matrix4().makeTranslation(-tool.grip.x, -tool.grip.y, -tool.grip.z));
 }
 
 const intoBone = (from, place) => place.clone().sub(restOf(from).position).applyQuaternion(restOf(from).rotation.clone().invert());
@@ -294,6 +309,16 @@ for (const [i, node] of bodyNodes.entries()) {
   await addPart(`Body${i}`, node.getMesh().listPrimitives()[0], toKnightSize, false);
 }
 await addPart('Sword', sword.primitive, restWorld.at(-1).clone().multiply(inHand), true);
+for (const [name, toolFolder, file, length] of [['Hammer', hammerFolder, 'ornate_war_hammer_1k.gltf', 1.25], ['Dagger', daggerFolder, 'ornate_medieval_dagger_1k.gltf', 0.62]]) {
+  if (!toolFolder) {
+    continue;
+  }
+  const hammer = (await io.read(path.join(toolFolder, file))).getRoot().listMeshes()[0].listPrimitives()[0];
+  const [from, to] = [hammer.getAttribute('POSITION').getMin([]), hammer.getAttribute('POSITION').getMax([])];
+  // stands upright in its file, with the beak along X
+  const tool = { grip: new Vector3(0, from[1] + (to[1] - from[1]) * 0.2, 0), blade: new Vector3(0, 1, 0), edge: new Vector3(1, 0, 0) };
+  await addPart(name, hammer, restWorld.at(-1).clone().multiply(tie(ready, 'RightHand', () => intoBone('RightHand', palm), tool, length / (to[1] - from[1]))), true);
+}
 
 const held = split(ready.get('RightHand').clone().invert().multiply(ready.get('weapon'))).position;
 for (const [name, animation] of [...animations].filter(([name]) => !playerMoves.includes(name))) {

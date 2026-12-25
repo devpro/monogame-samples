@@ -13,8 +13,17 @@ public enum Stone
     Paving,
     Bark,
     Night,
-    Glow
+    Glow,
+    Crypt,
+    Slab,
+    Spore,
+    Day
 }
+
+/// <summary>
+/// A light that is not a fire.
+/// </summary>
+public readonly record struct Lamp(Vector3 Place, Vector3 Color, float Reach);
 
 /// <summary>
 /// Builds the keep on its crag, the bridge, the ruins beside the path, and what stops the knight there.
@@ -36,6 +45,7 @@ public sealed class Castle
     private readonly GltfModel _statue;
     private readonly GltfModel _pit;
     private readonly GltfModel _knight;
+    private readonly GltfModel _brazier;
 
     public Castle(string assets)
     {
@@ -44,6 +54,7 @@ public sealed class Castle
         _pit = Load("stone_fire_pit");
         Door = Load("large_castle_door");
         _knight = GltfModel.Load(Path.Combine(assets, "Knight", "knight.glb"));
+        _brazier = GltfModel.Load(Path.Combine(assets, "Castle/brazier/brazier.glb"));
         BuildBridge();
         BuildGate();
         BuildWalls();
@@ -52,6 +63,14 @@ public sealed class Castle
         BuildRuins();
         RaiseBanners();
         Ruins.Build(this, assets);
+        Crypt.Build(this, assets);
+        Cave.Build(this, assets);
+        foreach (var person in People.All)
+        {
+            // keeps the trees and the rocks away from him too
+            Obstacles.AddRound(person.Place.X, person.Place.Y, 0.42f);
+        }
+
         Rests = [.. Shrines.Select(shrine => (shrine.Name, GetRest(Fires[shrine.Fire])))];
         foreach (var (_, fire) in Shrines)
         {
@@ -80,6 +99,16 @@ public sealed class Castle
     /// Gets the places of the fires, over their coals.
     /// </summary>
     public List<Vector3> Fires { get; } = [];
+
+    /// <summary>
+    /// Gets the other lights: lanterns, daylight that falls through a hole, and plants that glow.
+    /// </summary>
+    public List<Lamp> Lamps { get; } = [];
+
+    /// <summary>
+    /// Gets where daylight falls into the depths: the foot of each ray, and its half width and height.
+    /// </summary>
+    public List<(Vector3 Foot, float Width, float Height)> Rays { get; } = [];
 
     /// <summary>
     /// Gets the fires where the knight can rest, with the name of their place.
@@ -164,6 +193,11 @@ public sealed class Castle
 
     private static Vector2 GetRest(Vector3 fire)
     {
+        if (Depths.Contains(fire.X))
+        {
+            return new Vector2(fire.X + 2.1f, fire.Z + 0.4f);
+        }
+
         // stands on the side of the path, or of the middle of the court
         var middle = fire.Z > 0 ? Land.GetPath(fire.Z) : 0;
         return new Vector2(fire.X + (MathF.Sign(middle - fire.X) * 2.1f), fire.Z + 0.6f);
@@ -463,6 +497,21 @@ public sealed class Castle
     {
         Shrines.Add((name, Fires.Count));
         AddFire(x, z);
+    }
+
+    /// <summary>
+    /// Puts a fire on an iron stand, which lights a room.
+    /// </summary>
+    public void AddBrazier(float x, float z)
+    {
+        const float height = 1.15f;
+        var places = _brazier.Parts.SelectMany(part => part.Vertices.Select(vertex => Vector3.Transform(vertex.Position, _brazier.RestMatrices[part.Node]))).ToList();
+        var (low, high) = (places.Min(place => place.Y), places.Max(place => place.Y));
+        var middle = new Vector3(places.Average(place => place.X), low, places.Average(place => place.Z));
+        var y = Land.GetFloor(x, z);
+        AddModel(_brazier, Matrix.CreateTranslation(-middle) * Matrix.CreateScale(height / (high - low)) * Matrix.CreateTranslation(x, y, z), new Color(0.9f, 0.85f, 0.8f, 0f));
+        Fires.Add(new Vector3(x, y + (height * 0.72f), z));
+        Obstacles.AddRound(x, z, 0.42f);
     }
 
     private void AddFire(float x, float z)

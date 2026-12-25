@@ -282,6 +282,173 @@ public class BattleTest
     }
 
     [Fact]
+    public void FarFoeWhoKnowsNothingIsLocked()
+    {
+        var foe = Start(new Vector2(0, 45));
+
+        _battle.SwitchLock(Vector2.UnitY);
+        Step(s_nothing, 1);
+
+        _battle.Target.Should().Be(foe);
+        foe.IsAwake.Should().BeFalse();
+    }
+
+    [Fact]
+    public void LockGoesToTheNextFoeOnTheSideOfThePlayer()
+    {
+        var middle = Start(new Vector2(0, 8));
+        // the view looks to the south, so its right side is the west
+        var (right, farRight, left) = (CreateFoe(new Vector2(-4, 8), 13), CreateFoe(new Vector2(-9, 7), 13), CreateFoe(new Vector2(4, 8), 13));
+        _battle.Foes.AddRange([right, farRight, left]);
+        _battle.SwitchLock(Vector2.UnitY);
+        _battle.Target.Should().Be(middle);
+
+        _battle.MoveLock(1);
+        _battle.Target.Should().Be(right);
+        _battle.MoveLock(1);
+        _battle.Target.Should().Be(farRight);
+        _battle.MoveLock(1);
+        _battle.Target.Should().Be(farRight, "nobody stands farther on that side");
+        _battle.MoveLock(-1);
+        _battle.MoveLock(-1);
+        _battle.MoveLock(-1);
+        _battle.Target.Should().Be(left);
+    }
+
+    [Fact]
+    public void MostFoesFaceTheOneWhoComes()
+    {
+        // comes down the path and the corridor of the crypt, but goes another way in the cave and in the graveyard
+        var foes = Garrison.Create(s_travels.Get, false).Where(foe => !foe.IsBlackKnight && !foe.IsBeast && !Depths.IsCave(foe.Home)).ToList();
+
+        var backs = foes.Count(foe => Vector2.Dot(Knight.ToDirection(foe.Body.Heading), Vector2.UnitY) < 0.2f);
+
+        backs.Should().BeInRange(1, foes.Count / 5, "a few backs are left for a knight who crouches");
+    }
+
+    [Fact]
+    public void GuardWalksHisBeatAndComesBack()
+    {
+        var beat = new Vector2(0, -6);
+        var foe = new Foe("Guard", Build.Soldier, s_court + new Vector2(0, 30), 0, 13, 24, s_travels.Get) { Beat = beat };
+        _battle.Start(new Knight(s_court - new Vector2(0, 20), 0, s_travels.Get), [foe]);
+
+        var farthest = 0f;
+        for (var i = 0; i < 60 * 20; i++)
+        {
+            Step(s_nothing, 1);
+            farthest = MathF.Max(farthest, Vector2.Distance(foe.Body.Place, foe.Home));
+        }
+
+        farthest.Should().BeInRange(4.5f, 6.5f);
+        foe.IsAwake.Should().BeFalse();
+    }
+
+    [Fact]
+    public void WolfThatWakesCallsThePack()
+    {
+        var near = Start(new Vector2(0, 6), build: Build.Wolf);
+        // looks away, and is too far to see
+        var far = new Foe("Wolf", Build.Wolf, s_court + new Vector2(0, 17), 0, 13, 24, (_, _) => 0);
+        _battle.Foes.Add(far);
+
+        Step(s_nothing, 0.2f);
+
+        near.IsAwake.Should().BeTrue();
+        far.IsAwake.Should().BeTrue();
+        _battle.Foes.Should().OnlyContain(foe => foe.IsBeast);
+    }
+
+    [Theory]
+    [InlineData(Beast.Wolf)]
+    [InlineData(Beast.Spider)]
+    public void AnimalBitesAndLeaps_ButIsNeverStabbed(Beast beast)
+    {
+        var foe = Start(new Vector2(0, 7), build: beast == Beast.Wolf ? Build.Wolf : Build.Spider);
+        var clips = new HashSet<string>();
+        for (var i = 0; i < 60 * 25 && !_battle.Player.IsDead; i++)
+        {
+            Step(s_nothing, 1);
+            clips.Add(foe.Body.Clip);
+            _battle.Opening.Should().BeNull();
+        }
+
+        _battle.Player.Health.Should().BeLessThan(100);
+        clips.Should().Contain("Bite").And.Contain("Pounce").And.NotContain(["SlashA", "Heavy", "Thrust"]);
+    }
+
+    [Fact]
+    public void FallenFoeIsReportedOnce()
+    {
+        var foe = Start(new Vector2(0, 1.5f), sight: 0, Build.Spider with { Health = 20 });
+        var count = 0;
+        for (var i = 0; i < 60 * 8; i++)
+        {
+            Step(new KnightOrder(Vector2.Zero, false, i % 40 == 0, false), Frame);
+            count += _battle.Fallen.Count(fallen => fallen == foe);
+        }
+
+        count.Should().Be(1);
+    }
+
+    [Fact]
+    public void SquireStepsBackAfterHisStrike()
+    {
+        var foe = Start(new Vector2(0, 1.8f), build: Build.Squire);
+        var farthest = 0f;
+        for (var i = 0; i < 60 * 8; i++)
+        {
+            Step(s_nothing, 1);
+            farthest = foe.Body.IsBusy ? farthest : MathF.Max(farthest, Vector2.Distance(foe.Body.Place, _battle.Player.Place));
+        }
+
+        _battle.Player.Health.Should().BeLessThan(100);
+        farthest.Should().BeGreaterThan(2.6f);
+    }
+
+    [Fact]
+    public void FoeBehindAWallIsNotLockedAndDoesNotSee()
+    {
+        var obstacles = new Obstacles();
+        obstacles.AddWall(-6, s_court.Y + 3, 6, s_court.Y + 4);
+        var battle = new Battle(obstacles, new Random(3));
+        var foe = CreateFoe(new Vector2(0, 8), 13);
+        battle.Start(new Knight(s_court, 0, s_travels.Get), [foe]);
+
+        battle.SwitchLock(Vector2.UnitY);
+        battle.Step(Frame, s_nothing);
+
+        battle.Target.Should().BeNull();
+        foe.IsAwake.Should().BeFalse();
+    }
+
+    [Fact]
+    public void StabFromBehindHoldsBothBodies_AndNobodyElseStrikes()
+    {
+        var foe = new Foe("Test", Build.Soldier, s_court + new Vector2(0.4f, 1.3f), 0, 13, 24, s_travels.Get);
+        var other = new Foe("Other", Build.Soldier, s_court + new Vector2(-1.4f, 0), MathHelper.PiOver2, 13, 24, s_travels.Get);
+        _battle.Start(new Knight(s_court, 0, s_travels.Get), [foe, other]);
+        _battle.Step(Frame, s_nothing);
+
+        _battle.Step(Frame, s_strike);
+        Step(s_nothing, 0.35f);
+
+        _battle.Player.IsStabbing.Should().BeTrue();
+        foe.Body.IsDead.Should().BeFalse("the blade is not there yet");
+        Step(s_nothing, 0.3f);
+        foe.Body.IsDead.Should().BeTrue();
+        foe.Body.Clip.Should().Be("StabbedFall");
+        Vector2.Distance(_battle.Player.Place, foe.Body.Place).Should().BeApproximately(1.19f, 0.05f);
+        for (var i = 0; i < 60 && _battle.Player.IsStabbing; i++)
+        {
+            _battle.Step(Frame, s_nothing);
+            other.Body.IsStriking.Should().BeFalse();
+        }
+
+        _battle.Player.HealthShare.Should().Be(1);
+    }
+
+    [Fact]
     public void CrouchedKnightIsNotHeard_ButSeenFromTheFront()
     {
         Sneak(0, false).Should().BeFalse();
@@ -350,9 +517,9 @@ public class BattleTest
         return foe.ActShare * length > from - 0.07f;
     }
 
-    private static Foe CreateFoe(Vector2 way, float sight)
+    private static Foe CreateFoe(Vector2 way, float sight, Build? build = null)
     {
-        return new Foe("Test", Build.Soldier, s_court + way, MathF.Atan2(-way.X, -way.Y), sight, 24, s_travels.Get);
+        return new Foe("Test", build ?? Build.Soldier, s_court + way, MathF.Atan2(-way.X, -way.Y), sight, 24, s_travels.Get);
     }
 
     private float StrikeADummy(KnightOrder order)
@@ -364,9 +531,9 @@ public class BattleTest
         return before - foe.Body.Health;
     }
 
-    private Foe Start(Vector2 way, float sight = 13)
+    private Foe Start(Vector2 way, float sight = 13, Build? build = null)
     {
-        var foe = CreateFoe(way, sight);
+        var foe = CreateFoe(way, sight, build);
         _battle.Start(new Knight(s_court, 0, s_travels.Get), [foe]);
         return foe;
     }

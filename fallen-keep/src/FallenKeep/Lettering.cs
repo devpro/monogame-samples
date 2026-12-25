@@ -100,6 +100,26 @@ public sealed class Lettering : IDisposable
     }
 
     /// <summary>
+    /// Points at a foe who can be stabbed now, with a small red arrow that does not move.
+    /// </summary>
+    public void ShowPointer(Vector2 pixel)
+    {
+        _batch.Begin();
+        foreach (var (size, color) in new[] { (13, new Color(14, 15, 18) * 0.7f), (9, new Color(222, 48, 36)) })
+        {
+            var half = (int)MathF.Round(size * Scale);
+            for (var row = 0; row < half; row++)
+            {
+                // keeps the same border on each side of the red part
+                var place = new Vector2(MathF.Round(pixel.X) - (half - row), MathF.Round(pixel.Y) - (half / 2) + row);
+                _batch.Draw(_pixel, place, null, color, 0, Vector2.Zero, new Vector2(2 * (half - row), 1), SpriteEffects.None, 0);
+            }
+        }
+
+        _batch.End();
+    }
+
+    /// <summary>
     /// Shows the guardian at the bottom, with his name over his bar.
     /// </summary>
     public void ShowGuardian(string name, float share)
@@ -133,8 +153,10 @@ public sealed class Lettering : IDisposable
     {
         const float width = 500;
         var hasNotes = menu.Lines.Any(line => line.Note.Length > 0);
+        // keeps the panel as high as its longest note, so that it does not jump from line to line
+        var notes = hasNotes ? 20 + (22 * menu.Lines.Max(line => line.Note.Split('\n').Length)) : 0;
         var list = menu.Lines.Count * 38;
-        var height = 118 + list + (hasNotes ? 42 : 0) + (help.Count > 0 ? 18 + (help.Count * 25) : 0);
+        var height = 118 + list + notes + (help.Count > 0 ? 18 + (help.Count * 25) : 0);
         // leaves the middle free while the knight sits at a fire
         var (left, top) = (isAside ? 34 : (Middle / Scale) - (width / 2), (DesignHeight - height) / 2f);
         _batch.Begin();
@@ -160,8 +182,12 @@ public sealed class Lettering : IDisposable
         var foot = top + 88 + list;
         if (hasNotes)
         {
-            Write(menu.Lines[menu.Index].Note, new Vector2(left + 36, foot), 16, new Color(222, 200, 150));
-            foot += 42;
+            foreach (var (row, text) in menu.Lines[menu.Index].Note.Split('\n').Index())
+            {
+                Write(text, new Vector2(left + 36, foot + (row * 22)), 16, new Color(222, 200, 150));
+            }
+
+            foot += notes;
         }
 
         for (var i = 0; i < help.Count; i++)

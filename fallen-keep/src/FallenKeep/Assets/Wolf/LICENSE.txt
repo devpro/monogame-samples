@@ -1,0 +1,4 @@
+wolf.glb: "Gray Wolf (Northwestern Wolf) Rigged, Animated" by Animal Animator (https://animalanimator.com), under CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+https://sketchfab.com/3d-models/gray-wolf-northwestern-wolf-rigged-animated-747ff8f2e4ca4a4c8df2ae315db97c7b
+
+Changes: fallen-keep/scripts/build_beasts.mjs makes a lighter copy, puts the color of the fur into an image, and makes other moves.

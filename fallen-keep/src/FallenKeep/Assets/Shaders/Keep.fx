@@ -5,7 +5,7 @@
 
 #define BONES 60
 #define SHADOW_SIZE 4096
-#define LAMPS 6
+#define LAMPS 16
 
 static const float PI = 3.14159265;
 
@@ -29,9 +29,9 @@ float3 FogWarm;
 float4x4 NearShadow;
 float4x4 FarShadow;
 
-// holds the place of each fire, and its reach
+// holds the place of each light, and its reach
 float4 LampPlaces[LAMPS];
-float3 LampColor;
+float3 LampColors[LAMPS];
 
 float3 Knight;
 float3 Tint;
@@ -55,13 +55,13 @@ texture NoiseMap;
 texture NearMap;
 texture FarMap;
 
-sampler2D ColorSampler = sampler_state { Texture = <ColorMap>; MinFilter = Anisotropic; MagFilter = Linear; MipFilter = Linear; MaxAnisotropy = 8; AddressU = Wrap; AddressV = Wrap; };
-sampler2D NormalSampler = sampler_state { Texture = <NormalMap>; MinFilter = Anisotropic; MagFilter = Linear; MipFilter = Linear; MaxAnisotropy = 8; AddressU = Wrap; AddressV = Wrap; };
-sampler2D SurfaceSampler = sampler_state { Texture = <SurfaceMap>; MinFilter = Linear; MagFilter = Linear; MipFilter = Linear; AddressU = Wrap; AddressV = Wrap; };
-sampler2D RockColorSampler = sampler_state { Texture = <RockColor>; MinFilter = Linear; MagFilter = Linear; MipFilter = Linear; AddressU = Wrap; AddressV = Wrap; };
-sampler2D RockNormalSampler = sampler_state { Texture = <RockNormal>; MinFilter = Linear; MagFilter = Linear; MipFilter = Linear; AddressU = Wrap; AddressV = Wrap; };
-sampler2D PathColorSampler = sampler_state { Texture = <PathColor>; MinFilter = Anisotropic; MagFilter = Linear; MipFilter = Linear; MaxAnisotropy = 8; AddressU = Wrap; AddressV = Wrap; };
-sampler2D PathNormalSampler = sampler_state { Texture = <PathNormal>; MinFilter = Linear; MagFilter = Linear; MipFilter = Linear; AddressU = Wrap; AddressV = Wrap; };
+sampler2D ColorSampler = sampler_state { Texture = <ColorMap>; MinFilter = Anisotropic; MagFilter = Linear; MipFilter = Linear; MaxAnisotropy = 16; AddressU = Wrap; AddressV = Wrap; };
+sampler2D NormalSampler = sampler_state { Texture = <NormalMap>; MinFilter = Anisotropic; MagFilter = Linear; MipFilter = Linear; MaxAnisotropy = 16; AddressU = Wrap; AddressV = Wrap; };
+sampler2D SurfaceSampler = sampler_state { Texture = <SurfaceMap>; MinFilter = Anisotropic; MagFilter = Linear; MipFilter = Linear; MaxAnisotropy = 16; AddressU = Wrap; AddressV = Wrap; };
+sampler2D RockColorSampler = sampler_state { Texture = <RockColor>; MinFilter = Anisotropic; MagFilter = Linear; MipFilter = Linear; MaxAnisotropy = 16; AddressU = Wrap; AddressV = Wrap; };
+sampler2D RockNormalSampler = sampler_state { Texture = <RockNormal>; MinFilter = Anisotropic; MagFilter = Linear; MipFilter = Linear; MaxAnisotropy = 16; AddressU = Wrap; AddressV = Wrap; };
+sampler2D PathColorSampler = sampler_state { Texture = <PathColor>; MinFilter = Anisotropic; MagFilter = Linear; MipFilter = Linear; MaxAnisotropy = 16; AddressU = Wrap; AddressV = Wrap; };
+sampler2D PathNormalSampler = sampler_state { Texture = <PathNormal>; MinFilter = Anisotropic; MagFilter = Linear; MipFilter = Linear; MaxAnisotropy = 16; AddressU = Wrap; AddressV = Wrap; };
 sampler2D NoiseSampler = sampler_state { Texture = <NoiseMap>; MinFilter = Linear; MagFilter = Linear; MipFilter = Linear; AddressU = Wrap; AddressV = Wrap; };
 sampler2D NearSampler = sampler_state { Texture = <NearMap>; MinFilter = Point; MagFilter = Point; MipFilter = Point; AddressU = Clamp; AddressV = Clamp; };
 sampler2D FarSampler = sampler_state { Texture = <FarMap>; MinFilter = Point; MagFilter = Point; MipFilter = Point; AddressU = Clamp; AddressV = Clamp; };
@@ -152,7 +152,26 @@ float3 GetLamps(float3 place, float3 normal)
         float3 way = LampPlaces[i].xyz - place;
         float distance = length(way);
         float reach = saturate(1 - distance / LampPlaces[i].w);
-        light += LampColor * reach * reach / (1 + distance * distance * 0.12) * saturate(dot(normal, way / max(distance, 0.01)) * 0.7 + 0.3);
+        light += LampColors[i] * reach * reach / (1 + distance * distance * 0.12) * saturate(dot(normal, way / max(distance, 0.01)) * 0.7 + 0.3);
+    }
+
+    return light;
+}
+
+// Lets the fires shine on steel and on wet stone.
+float3 GetLampShine(float3 place, float3 normal, float3 eye, float alpha)
+{
+    float3 light = 0;
+    for (int i = 0; i < LAMPS; i++)
+    {
+        float3 way = LampPlaces[i].xyz - place;
+        float distance = max(length(way), 0.01);
+        way /= distance;
+        float reach = saturate(1 - distance / LampPlaces[i].w);
+        float half2 = saturate(dot(normal, normalize(eye + way)));
+        float spread = half2 * half2 * (alpha * alpha - 1) + 1;
+        // holds the highlight back, as for the sun
+        light += LampColors[i] * reach * reach / (1 + distance * distance * 0.12) * min(alpha * alpha / (PI * spread * spread) * 0.5, 3) * saturate(dot(normal, way) * 4);
     }
 
     return light;
@@ -173,7 +192,7 @@ float3 Shade(float3 place, float3 normal, float3 color, float occlusion, float r
     float3 diffuse = color * (1 - metallic);
     float3 edge = mirror + (max(1 - roughness, mirror) - mirror) * pow(1 - normalEye, 5);
     float3 result = (diffuse + mirror * highlight) * SunColor * normalSun * sun;
-    result += (diffuse + mirror * 0.35) * GetLamps(place, normal);
+    result += (diffuse + mirror * 0.35) * GetLamps(place, normal) + mirror * GetLampShine(place, normal, eye, max(alpha, 0.05));
     result += diffuse * GetSkyLight(normal) * occlusion;
     return result + edge * GetReflection(reflect(-eye, normal), roughness) * occlusion;
 }
@@ -331,6 +350,34 @@ float4 LandPS(Pixel input) : COLOR0
     normal = normalize(lerp(normal, normalize(flat + float3(edges.x, -edges.y, edges.x) * 0.9), rock));
     float3 light = Shade(input.Place, normal, color, 0.9, 0.92, 0, GetSun(input.Place, flat));
     return float4(AddFog(light, input.Place), 1);
+}
+
+// Draws the rock of the cave: stone on the walls, trodden earth on the ground, and water that stands in its low places.
+float4 CavePS(Pixel input) : COLOR0
+{
+    float3 flat = normalize(input.Normal);
+    float3 share = pow(abs(flat), 4);
+    share /= share.x + share.y + share.z;
+    float3 spot = input.Place * 0.21;
+    float3 stone = ToLight(ReadSides(RockColorSampler, spot, share));
+    stone = lerp(dot(stone, 0.333), stone, 0.5) * float3(0.86, 0.86, 0.84) * lerp(0.6, 1.1, Noise(float2(input.Place.x + input.Place.z, input.Place.y * 2) * 0.021));
+    float3 edges = ReadSides(RockNormalSampler, spot, share) * 2 - 1;
+    float3 normal = normalize(flat + float3(edges.x, -edges.y, edges.x) * 0.9);
+    float ground = smoothstep(0.55, 0.88, flat.y);
+    float3 earth = ToLight(tex2D(PathColorSampler, input.Place.xz * 0.25).rgb);
+    earth = lerp(dot(earth, float3(0.4, 0.5, 0.1)), earth, 0.3) * float3(0.72, 0.66, 0.58);
+    float3 color = lerp(stone, earth, ground * 0.75);
+    float water = smoothstep(0.50, 0.66, Noise(input.Place.xz * 0.037 + 0.2)) * ground;
+    color *= lerp(1, 0.35, water);
+    normal = normalize(lerp(normal, flat, water * 0.93));
+    float3 light = Shade(input.Place, normal, color, input.Color.r, lerp(0.88, 0.16, water), 0, GetSun(input.Place, flat));
+    return float4(AddFog(light, input.Place), 1);
+}
+
+// Draws what shines by itself. Its light does not depend on the place, or it would be dark in the depths.
+float4 GlowPS(Pixel input) : COLOR0
+{
+    return float4(AddFog(Tint * input.Color.rgb * (0.62 + 0.38 * abs(normalize(input.Normal).y)), input.Place), 1);
 }
 
 // Gives the strength of the wind, whose gusts cross the land. It mixes waves, because a vertex cannot read an image here.
@@ -531,6 +578,18 @@ float4 SoulPS(MistPixel input) : COLOR0
     return float4(float3(0.62, 1.30, 1.05) * body, body * 0.35);
 }
 
+// Draws the dust in a ray of daylight, wide at its foot and soft at its sides.
+float4 RayPS(MistPixel input) : COLOR0
+{
+    float up = 1 - input.Uv.y;
+    float across = abs(input.Uv.x * 2 - 1) / lerp(1, 0.55, up);
+    float dust = 0.7 + 0.3 * Noise(float2(input.Uv.x * 0.3 + Time * 0.004, up * 0.25 - Time * 0.006));
+    float body = pow(saturate(1 - across), 1.4) * smoothstep(0, 0.12, up) * smoothstep(1, 0.8, up) * dust;
+    // fades when the look goes through it from close
+    body *= saturate((length(input.Place.xz - Eye.xz) - 1.5) / 4);
+    return float4(float3(0.62, 0.69, 0.74) * body * 0.32, body * 0.06);
+}
+
 struct DepthPixel
 {
     float4 Position : SV_POSITION;
@@ -614,6 +673,8 @@ float4 FinishPS(ScreenPixel input) : COLOR0
 
 PASS(Solid, SolidVS, SolidPS)
 PASS(Land, SolidVS, LandPS)
+PASS(Cave, SolidVS, CavePS)
+PASS(Glow, SolidVS, GlowPS)
 PASS(Armour, SkinVS, ArmourPS)
 PASS(Body, SkinVS, BodyPS)
 PASS(Grass, GrassVS, GrassPS)
@@ -622,6 +683,7 @@ PASS(Sky, ScreenVS, SkyPS)
 PASS(Mist, MistVS, MistPS)
 PASS(Flame, MistVS, FlamePS)
 PASS(Soul, MistVS, SoulPS)
+PASS(Ray, MistVS, RayPS)
 PASS(Depth, DepthVS, DepthPS)
 PASS(SkinDepth, SkinDepthVS, DepthPS)
 PASS(LeafDepth, DepthVS, LeafDepthPS)

@@ -44,7 +44,7 @@ public readonly record struct KnightOrder(Vector2 Move, bool IsRunning, bool IsA
 /// A swing of the sword while it can hit.
 /// </summary>
 /// <param name="Number">Grows with each swing, so that one swing hurts the same body once.</param>
-public readonly record struct Blow(int Number, float Damage, float Reach, bool IsHeavy, bool IsStab = false);
+public readonly record struct Blow(int Number, float Damage, float Reach, bool IsHeavy);
 
 /// <summary>
 /// Moves a knight, and chooses the animation that shows him. A strike or a roll that has begun must end, as in any fight with weight.
@@ -60,9 +60,11 @@ public sealed class Knight(Vector2 place, float heading, Func<string, float, flo
 
     // is the speed that the animation was made for
     private const float CrouchPace = 1;
+    // is when the blade goes in, in the animations of both knights
+    private const float StabTime = 0.43f;
+
     private const float RollReach = 4.6f;
     private const float RollCost = 20;
-    private const float DrinkHealth = 55;
     private const float RunCost = 13;
     private const float BreathTime = 0.55f;
     private const float BreathGain = 46;
@@ -78,10 +80,22 @@ public sealed class Knight(Vector2 place, float heading, Func<string, float, flo
     private static readonly Act s_hurt = new("Hurt", 0.8f, 0.42f, 0.42f, "", 0);
     private static readonly Act s_death = new("Death", 1, float.MaxValue, float.MaxValue, "", 0);
     private static readonly Act s_heavy = new("Heavy", 0.9f, 1.12f, 1.4f, "", 32, new Swing(0.38f, 0.58f, 2.3f, 2.5f)) { Step = 1, IsHeavy = true };
-    private static readonly Act s_stab = new("Thrust", 1, 0.9f, 1.25f, "", 10, new Swing(0.23f, 0.42f, 4, 2.6f)) { Step = 0.5f, IsHeavy = true, IsStill = true };
+    private static readonly Act s_stab = new("Stab", 1, 1.85f, 2.1f, "", 10);
+    private static readonly Act s_stabbed = new("Stabbed", 1, 2.2f, 2.2f, "", 0);
+    private static readonly Act s_stabbedFall = new("StabbedFall", 1, float.MaxValue, float.MaxValue, "", 0);
+    private static readonly Act s_pierced = new("Pierced", 1, 2.2f, 2.2f, "", 0);
+    private static readonly Act s_piercedFall = new("PiercedFall", 1, float.MaxValue, float.MaxValue, "", 0);
     private static readonly Act s_parry = new("Block", 1.2f, 0.6f, 0.75f, "", 12);
     private static readonly Act s_broken = new("Broken", 0.48f, 2.2f, 2.2f, "", 0);
     private static readonly Act s_thrust = new("Thrust", 1, 0.9f, 1.25f, "", 26, new Swing(0.23f, 0.42f, 1.5f, 2.4f)) { IsHeavy = true };
+    private static readonly Act s_bite = new("Bite", 1, 0.82f, 0.9f, "", 0, new Swing(0.38f, 0.54f, 1, 1.6f)) { Step = 0.7f, StepFrom = 0.34f, StepTo = 0.56f };
+    private static readonly Act s_pounce = new("Pounce", 1, 1.15f, 1.25f, "", 0, new Swing(0.44f, 0.76f, 1.4f, 1.5f))
+    {
+        Step = 3.3f,
+        StepFrom = 0.36f,
+        StepTo = 0.76f,
+        IsHeavy = true
+    };
     private static readonly Act[] s_strikes =
     [
         new("SlashA", 1, 0.40f, 0.43f, "SlashARest", 15, new Swing(0.17f, 0.36f, 1, 2.3f)),
@@ -109,6 +123,9 @@ public sealed class Knight(Vector2 place, float heading, Func<string, float, flo
     private int _swings;
     private int _swing = -1;
     private Vector2 _way;
+    private Vector2 _stabPlace;
+    private Vector2 _stabWay;
+    private float _wound;
 
     public Vector2 Place { get; private set; } = place;
 
@@ -161,6 +178,13 @@ public sealed class Knight(Vector2 place, float heading, Func<string, float, flo
 
     public float Size => _build.Size;
 
+    public Beast Beast => _build.Beast;
+
+    /// <summary>
+    /// Gets the height of the head in meters.
+    /// </summary>
+    public float Tall => _build.Tall * _build.Size;
+
     /// <summary>
     /// Gets or sets if a foe is close. Only then does a run cost breath, so that a long way stays pleasant.
     /// </summary>
@@ -191,7 +215,22 @@ public sealed class Knight(Vector2 place, float heading, Func<string, float, flo
 
     public bool IsStabbing => _act == s_stab;
 
-    public bool IsDead => _act == s_death;
+    /// <summary>
+    /// Gets the damage of a stab through a foe who cannot defend himself.
+    /// </summary>
+    public float StabDamage => _build.Damage * _build.Stab;
+
+    /// <summary>
+    /// Tells if he hangs on the blade of another knight.
+    /// </summary>
+    public bool IsStabbed => _act == s_stabbed || _act == s_stabbedFall || _act == s_pierced || _act == s_piercedFall;
+
+    /// <summary>
+    /// Tells if the blade of a stab has gone in during this step.
+    /// </summary>
+    public bool IsPierced { get; private set; }
+
+    public bool IsDead => _act == s_death || (Health <= 0 && IsStabbed);
 
     /// <summary>
     /// Gets how much of the current act is done, from 0 to 1.
@@ -204,7 +243,7 @@ public sealed class Knight(Vector2 place, float heading, Func<string, float, flo
     public Blow? Blow { get; private set; }
 
     // lets the blade pass through the body during the first part of a roll
-    private bool IsUntouchable => _grace > 0 || _act == s_stab || (_act == s_roll && _time is > 0.02f and < 0.56f);
+    private bool IsUntouchable => _grace > 0 || _act == s_stab || IsStabbed || (_act == s_roll && _time is > 0.02f and < 0.56f);
 
     public static Vector2 ToDirection(float heading)
     {
@@ -213,7 +252,7 @@ public sealed class Knight(Vector2 place, float heading, Func<string, float, flo
 
     public void Step(float elapsed, KnightOrder order, Obstacles obstacles)
     {
-        Rate = 1;
+        (Rate, IsPierced) = (1, false);
         if (IsDead)
         {
             return;
@@ -289,7 +328,7 @@ public sealed class Knight(Vector2 place, float heading, Func<string, float, flo
             return true;
         }
 
-        if (blow.IsStab || _shock > _build.Balance)
+        if (_shock > _build.Balance)
         {
             (_shock, _grace) = (0, _build.Grace);
             Show(s_hurt);
@@ -328,6 +367,14 @@ public sealed class Knight(Vector2 place, float heading, Func<string, float, flo
     }
 
     /// <summary>
+    /// Gives him better things without a rest, as a friend does.
+    /// </summary>
+    public void Equip(Build build)
+    {
+        _build = build;
+    }
+
+    /// <summary>
     /// Gives back the health, the breath and the drinks, as a rest at a fire does.
     /// </summary>
     public void Restore()
@@ -348,7 +395,37 @@ public sealed class Knight(Vector2 place, float heading, Func<string, float, flo
     /// </summary>
     public void Push(Vector2 move, Obstacles obstacles)
     {
-        Move(move, obstacles);
+        // holds the two knights of a stab together
+        if (!IsStabbing && !IsStabbed)
+        {
+            Move(move, obstacles);
+        }
+    }
+
+    /// <summary>
+    /// Leads a stab that has just begun to the place from which the blade goes through the foe.
+    /// </summary>
+    public void HoldStab(Vector2 place, Vector2 way)
+    {
+        (_stabPlace, _stabWay) = (place, way);
+        Turn(way, MathHelper.Pi);
+    }
+
+    /// <summary>
+    /// Holds him still for the blade of a stab, which hurts a moment later.
+    /// </summary>
+    public void TakeStab(float damage, bool isBehind)
+    {
+        (_wound, _calm, _shock) = (damage, 0, 0);
+        Show(isBehind ? damage >= Health ? s_stabbedFall : s_stabbed : damage >= Health ? s_piercedFall : s_pierced);
+    }
+
+    /// <summary>
+    /// Puts him somewhere else at once, as a door between two places does.
+    /// </summary>
+    public void MoveTo(Vector2 place, float heading)
+    {
+        (Place, Heading, Speed) = (place, heading, 0);
     }
 
     private void Remember(float elapsed, KnightOrder order)
@@ -394,6 +471,20 @@ public sealed class Knight(Vector2 place, float heading, Func<string, float, flo
         var before = GetReach(act);
         _time += elapsed * Rate;
         Move(_way * (GetReach(act) - before), obstacles);
+        if (act == s_stab)
+        {
+            // stands back until the thrust, and goes back with the blade, or it would already be in the foe before
+            var back = (0.55f * (1 - Land.Ease(StabTime - 0.13f, StabTime, _time))) + (0.6f * Land.Ease(1.08f, 1.34f, _time));
+            var goal = _stabPlace - (_stabWay * back);
+            var left = StabTime - 0.13f - _time;
+            Move((goal - Place) * (left > elapsed ? elapsed / left : 1), obstacles);
+        }
+
+        if (_wound > 0 && _time >= StabTime)
+        {
+            (Health, _wound, IsPierced) = (MathF.Max(0, Health - _wound), 0, true);
+        }
+
         UpdateBlow(act);
         if (IsStriking)
         {
@@ -404,7 +495,7 @@ public sealed class Knight(Vector2 place, float heading, Func<string, float, flo
         {
             _hasDrunk = true;
             Drinks--;
-            Health = MathF.Min(_build.Health, Health + DrinkHealth);
+            Health = MathF.Min(_build.Health, Health + _build.Drink);
         }
 
         if (_time >= act.FreeTime && TryBegin(order))
@@ -439,13 +530,13 @@ public sealed class Knight(Vector2 place, float heading, Func<string, float, flo
         }
 
         _swing = swing;
-        Blow = swing < 0 ? null : new Blow(_swings, _build.Damage * act.Swings[swing].Strength, act.Swings[swing].Reach * Size, act.IsHeavy, act == s_stab);
+        Blow = swing < 0 ? null : new Blow(_swings, _build.Damage * act.Swings[swing].Strength, (act.Swings[swing].Reach + _build.Reach) * Size, act.IsHeavy);
     }
 
     private float GetReach(Act act)
     {
         return act == s_roll ? Land.Ease(0, act.Length, _time) * RollReach
-            : ((act.Step * Land.Ease(0.2f, 0.5f, _time)) + (act.IsStill ? 0 : getTravel(act.Clip, _time * act.ClipSpeed))) * Size;
+            : ((act.Step * Land.Ease(act.StepFrom, act.StepTo, _time)) + (Beast == Beast.None ? getTravel(act.Clip, _time * act.ClipSpeed) : 0)) * Size;
     }
 
     private bool TryBegin(KnightOrder order)
@@ -484,7 +575,7 @@ public sealed class Knight(Vector2 place, float heading, Func<string, float, flo
             var isNext = (_act is not null && s_strikes.Contains(_act)) || _restTime > 0;
             var isQuick = _wantsHeavy <= 0 && !_wantsLunge;
             _strike = isQuick && isNext ? (_strike + 1) % s_strikes.Length : 0;
-            var act = _wantsLunge ? s_thrust : isQuick ? s_strikes[_strike] : s_heavy;
+            var act = Beast != Beast.None ? (_wantsLunge ? s_pounce : s_bite) : _wantsLunge ? s_thrust : isQuick ? s_strikes[_strike] : s_heavy;
             (_wantsStrike, _wantsHeavy, _wantsLunge, _calm) = (0, 0, false, 0);
             Begin(act, order.Aim ?? order.Move, act.Clip);
             return true;
@@ -587,11 +678,10 @@ public sealed class Knight(Vector2 place, float heading, Func<string, float, flo
         /// </summary>
         public float Step { get; init; }
 
-        public bool IsHeavy { get; init; }
+        public float StepFrom { get; init; } = 0.2f;
 
-        /// <summary>
-        /// Tells if the travel of the animation is left out, because the foe is already close.
-        /// </summary>
-        public bool IsStill { get; init; }
+        public float StepTo { get; init; } = 0.5f;
+
+        public bool IsHeavy { get; init; }
     }
 }

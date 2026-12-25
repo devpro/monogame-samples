@@ -1,1 +1,4 @@
-modular_fort_01, large_castle_door, gothic_statue, rock_moss_set_01, rock_face_01 and stone_fire_pit come from Poly Haven (https://polyhaven.com), under CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+modular_fort_01, large_castle_door, gothic_statue, rock_moss_set_01, rock_face_01, stone_fire_pit, kite_shield, antique_estoc, wooden_crate_01 and wooden_lantern_01 come from Poly Haven (https://polyhaven.com), under CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+
+brazier.glb: "Fantasy Fire Pit Brazier - Medieval Iron Stand" by ThE-BeAsT45459, under CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/), with smaller images:
+https://sketchfab.com/3d-models/fantasy-fire-pit-brazier-medieval-iron-stand-2666e5fcd7a34fc78fa5faea0e0ba78c

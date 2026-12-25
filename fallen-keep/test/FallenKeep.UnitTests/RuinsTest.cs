@@ -50,13 +50,16 @@ public class RuinsTest
     [Theory]
     [InlineData("Stelae/stelae_knight.glb")]
     [InlineData("BlackKnight/black_knight.glb")]
+    [InlineData("Hollow/hollow_warrior.glb")]
+    [InlineData("Knight/knight.glb")]
     public void FoesKnowTheMovesThatTheyMake(string file)
     {
         var model = GltfModel.Load(Path.Combine(s_assets, file));
 
         foreach (var clip in new[]
         {
-            "Idle", "Ready", "Walk", "WalkCalm", "Run", "Jog", "Sprint", "SprintCalm", "SlashA", "SlashARest", "SlashB", "SlashBRest", "SlashC", "Heavy", "Thrust", "Hurt", "Death"
+            "Idle", "Ready", "Walk", "WalkCalm", "Run", "Jog", "Sprint", "SprintCalm", "SlashA", "SlashARest", "SlashB", "SlashBRest", "SlashC", "Heavy", "Thrust", "Hurt", "Death",
+            "Broken", "Stabbed", "StabbedFall", "Pierced", "PiercedFall"
         })
         {
             model.GetClip(clip).Channels.Should().NotBeEmpty();

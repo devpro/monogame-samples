@@ -21,9 +21,14 @@ public static class Ruins
     public static Vector2 Watchtower { get; } = new(-30, 24);
 
     /// <summary>
+    /// Gets the opening of the cave, at the foot of the western cliff. It looks to the east.
+    /// </summary>
+    public static Vector2 CaveMouth { get; } = new(-70, 156);
+
+    /// <summary>
     /// Gets the places where the land is made flat, with the radius of each one.
     /// </summary>
-    public static IReadOnlyList<(Vector2 Middle, float Radius)> Sites { get; } = [(Chapel, 11), (Graveyard, 14), (Watchtower, 8)];
+    public static IReadOnlyList<(Vector2 Middle, float Radius)> Sites { get; } = [(Chapel, 11), (Graveyard, 14), (Watchtower, 8), (CaveMouth + new Vector2(4, 0), 6)];
 
     public static void Build(Castle castle, string assets)
     {

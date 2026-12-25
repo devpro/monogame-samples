@@ -1,0 +1,4 @@
+wanderer.glb: "Fantasy Villager" by Galaxy Abundant, under CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+https://sketchfab.com/3d-models/fantasy-villager-1154cacb04ef4057ba379138532bcb51
+
+Changes: fallen-keep/scripts/build_friends.mjs makes a lighter copy, and gives it a small skeleton that breathes and looks around.

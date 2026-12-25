@@ -1,0 +1,8 @@
+hollow_warrior.glb: "Hollow Warrior - Cursed Empty Knight Armor" by Pigcraft (https://sketchfab.com/s8819296), under CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+https://sketchfab.com/3d-models/hollow-warrior-cursed-empty-knight-armor-56328a8ca69f422bbc64fa9ec2906488
+
+Changes: fallen-keep/scripts/rig_hollow.mjs makes the model lighter, cuts the sword from the hand and gives it a skeleton.
+fallen-keep/scripts/build_foes.mjs makes the images smaller and adds the moves of knight.glb.
+Those moves come from Stride, under the MIT License, and from Quaternius, under CC0 1.0: ../Knight/LICENSE.txt gives both.
+
+The hammer and the dagger are ornate_war_hammer and ornate_medieval_dagger of Poly Haven (https://polyhaven.com), under CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/

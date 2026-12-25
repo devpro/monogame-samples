@@ -3,6 +3,10 @@ parry: "20 Sword Sound Effects", by StarNinjas, under CC0 1.0: https://opengamea
 swing: "Swishes Sound Pack", under CC0 1.0: https://opengameart.org/content/swishes-sound-pack
 grass and stone: "Fantozzi's Footsteps", under CC0 1.0: https://opengameart.org/content/fantozzis-footsteps-grasssand-stone
 drink, roll, fall, fire and move: "RPG Sound Pack", under CC0 1.0: https://opengameart.org/content/rpg-sound-pack
+burn: "Fireplace Sound Loop", by PagDev, under CC0 1.0: https://opengameart.org/content/fireplace-sound-loop
+crow: "Crow Caw", under CC0 1.0: https://opengameart.org/content/crow-caw
+growl, bark, yelp and hiss: "80 CC0 Creature SFX", by rubberduck, under CC0 1.0: https://opengameart.org/content/80-cc0-creature-sfx
+door: "Door Open, Door Close Set", by qubodup, under CC0 1.0: https://opengameart.org/content/door-open-door-close-set
 
 All of them are cut and turned into WAV files with one channel.
 CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/

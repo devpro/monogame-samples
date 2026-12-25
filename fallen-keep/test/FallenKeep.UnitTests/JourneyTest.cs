@@ -14,6 +14,21 @@ public sealed class JourneyTest : IDisposable
     }
 
     [Fact]
+    public void TreasureIsFoundOnce_AndTheDepthsAreRemembered()
+    {
+        var journey = new Journey(7) { IsCaveOpen = true, IsKeeperBeaten = true };
+
+        journey.OpenChest(1).Should().BeTrue();
+        journey.OpenChest(1).Should().BeFalse();
+
+        var same = new Journey(7, journey.ToData());
+        same.IsEmpty(1).Should().BeTrue();
+        same.IsEmpty(0).Should().BeFalse();
+        same.IsCaveOpen.Should().BeTrue();
+        same.IsKeeperBeaten.Should().BeTrue();
+    }
+
+    [Fact]
     public void JourneyComesBackFromTheDisk()
     {
         var journey = new Journey(4) { IsGateOpen = true };

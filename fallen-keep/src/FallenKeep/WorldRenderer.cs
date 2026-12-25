@@ -9,8 +9,18 @@ namespace FallenKeep;
 /// </summary>
 /// <param name="Model">The body, which is one of those that the renderer knows.</param>
 /// <param name="Nodes">The places of the bones, from the animation.</param>
+/// <param name="Hidden">The part that he does not carry, such as the weapon of another one with the same body.</param>
 /// <param name="Armour">The color that the steel is multiplied by.</param>
-public readonly record struct Figure(GltfModel Model, Vector3 Place, float Heading, float Size, Matrix[] Nodes, Vector3 Armour, Vector3 Blade);
+public readonly record struct Figure(GltfModel Model, Vector3 Place, float Heading, float Size, Matrix[] Nodes, Vector3 Armour, Vector3 Blade, string Weapon = "Sword")
+{
+    /// <summary>
+    /// Tells if he shows a part of his model, which has more weapons than he carries.
+    /// </summary>
+    public bool Shows(string part)
+    {
+        return part is not ("Sword" or "Hammer" or "Dagger") || part == Weapon;
+    }
+}
 
 /// <summary>
 /// Draws the land, the keep and the knight, then finishes the picture with a soft glow and the colors of a film.
@@ -23,9 +33,16 @@ public sealed class WorldRenderer : IDisposable
     private const float GrassNear = 48;
     private const float NearRadius = 24;
     private const float FarRadius = 150;
-    private const int MostLamps = 6;
+    private const int MostLamps = 16;
+
+    // is the height under which more pixels are drawn than the screen has, and how many more
+    private const int FineHeight = 1800;
+    private const float FineScale = 1.5f;
 
     private static readonly Vector3 s_sun = Vector3.Normalize(new Vector3(-0.80f, 0.50f, -0.42f));
+
+    // comes from above in the depths, only to lay a soft shadow under each thing
+    private static readonly Vector3 s_vault = Vector3.Normalize(new Vector3(-0.22f, 1, 0.16f));
     private static readonly BlendState s_veil = BlendState.AlphaBlend;
 
     // keeps the red of the flask, whatever the color of the armour
@@ -39,6 +56,8 @@ public sealed class WorldRenderer : IDisposable
     private readonly Dictionary<string, Texture2D> _images = [];
     private readonly List<Mesh> _ground;
     private readonly List<(Surface Surface, List<Mesh> Meshes)> _solids = [];
+    private readonly List<(Surface Surface, List<Mesh> Meshes)> _shell = [];
+    private readonly List<Mesh> _cave;
     private readonly List<Mesh> _leaves;
     private readonly List<Mesh> _cloth;
     private readonly List<(BoundingBox Bounds, VertexBuffer Spots, int Count)> _grass = [];
@@ -48,6 +67,11 @@ public sealed class WorldRenderer : IDisposable
     private readonly List<(Surface Surface, Mesh Mesh, Vector3 Hinge, int Side)> _door = [];
     private readonly Surface _night;
     private readonly Surface _glow;
+    private readonly Surface _spore;
+    private readonly Surface _day;
+
+    // gives the things that shine by themselves the color of their light
+    private readonly Dictionary<object, Vector3> _glows;
     private readonly Matrix[] _bones = new Matrix[60];
     private readonly VertexPositionColorTexture[] _mist = new VertexPositionColorTexture[6 * 70];
     private readonly VertexPositionTexture[] _screen =
@@ -57,7 +81,8 @@ public sealed class WorldRenderer : IDisposable
 
     private Vector3 _farMiddle = new(float.MaxValue);
     private float _farOpening;
-    private Matrix _farShadow;
+    private Matrix _farShadow = Matrix.CreateTranslation(9, 9, 0);
+    private bool _isDeep;
     private RenderTarget2D? _scene;
     private RenderTarget2D? _small;
     private RenderTarget2D? _other;
@@ -88,9 +113,16 @@ public sealed class WorldRenderer : IDisposable
         AddShapes(Stone.Roof, "roof_slates_03");
         AddShapes(Stone.Paving, "grassy_cobblestone");
         AddShapes(Stone.Bark, "bark_willow");
+        AddShell(Stone.Crypt, "medieval_blocks_05");
+        AddShell(Stone.Slab, "stone_tiles_03");
+        _cave = [.. Cave.CreateShell().Select(block => Mesh.Create(device, block.Vertices, block.Indices))];
         (_night, _glow) = (new Surface(_images["black"], _images["flat"], _images["dull"]), new Surface(_images["white"], _images["flat"], _images["dull"]));
         _solids.Add((_night, castle.Shapes[Stone.Night].Build(device)));
         _solids.Add((_glow, castle.Shapes[Stone.Glow].Build(device)));
+        (_spore, _day) = (_glow with { }, _glow with { });
+        _glows = new(ReferenceEqualityComparer.Instance) { [_glow] = new(1.7f, 0.70f, 0.20f), [_spore] = new(0.24f, 0.80f, 0.70f), [_day] = new(0.27f, 0.30f, 0.29f) };
+        _solids.Add((_spore, castle.Shapes[Stone.Spore].Build(device)));
+        _solids.Add((_day, castle.Shapes[Stone.Day].Build(device)));
         foreach (var (part, builder) in castle.Models)
         {
             _solids.Add((ReadSurface(part), builder.Build(device)));
@@ -131,12 +163,23 @@ public sealed class WorldRenderer : IDisposable
         {
             _solids.Add((new Surface(_images[$"{image}_color"], _images[$"{image}_normal"], _images[$"{image}_arm"]), castle.Shapes[stone].Build(device)));
         }
+
+        // keeps the walls of the depths apart, because they must not throw a shadow on what they hold
+        void AddShell(Stone stone, string image)
+        {
+            _shell.Add((new Surface(_images[$"{image}_color"], _images[$"{image}_normal"], _images[$"{image}_arm"]), castle.Shapes[stone].Build(device)));
+        }
     }
 
     /// <summary>
     /// Gets or sets the place of the lost souls, if there are any.
     /// </summary>
     public Vector3? Souls { get; set; }
+
+    /// <summary>
+    /// Gets or sets if a screen with few lines gets a finer picture, which needs a strong graphics card.
+    /// </summary>
+    public bool IsFine { get; set; }
 
     /// <param name="figures">The knights, and the player is the first one.</param>
     /// <param name="flames">How high each fire burns, from 0 to 1.</param>
@@ -145,16 +188,22 @@ public sealed class WorldRenderer : IDisposable
     {
         PrepareTargets();
         var place = figures[0].Place;
+        _isDeep = Depths.Contains(place.X);
         Set("Time", time);
         Set("NoiseMap", _images["noise"]);
         var ahead = new Vector3(camera.Forward.X, 0, camera.Forward.Z);
-        var near = CreateShadow(place + (ahead * 5), NearRadius);
+        var near = CreateShadow(place + (ahead * 5), _isDeep ? s_vault : s_sun, _isDeep ? NearRadius * 0.6f : NearRadius);
         DrawShadows(_nearMap, near, figures, opening);
         var middle = place + (ahead * 95);
-        if (Vector3.Distance(middle, _farMiddle) > 12 || MathF.Abs(opening - _farOpening) > 0.1f)
+        if (_isDeep)
+        {
+            // has no wide map, and asks for a new one on the way back
+            (_farMiddle, _farShadow) = (new Vector3(float.MaxValue), Matrix.CreateTranslation(9, 9, 0));
+        }
+        else if (Vector3.Distance(middle, _farMiddle) > 12 || MathF.Abs(opening - _farOpening) > 0.1f)
         {
             // keeps the wide map for some steps, because only the gate moves in it, and it costs as much as the picture
-            (_farMiddle, _farOpening, _farShadow) = (middle, opening, CreateShadow(middle, FarRadius));
+            (_farMiddle, _farOpening, _farShadow) = (middle, opening, CreateShadow(middle, s_sun, FarRadius));
             DrawShadows(_farMap, _farShadow, [], opening);
         }
 
@@ -166,7 +215,10 @@ public sealed class WorldRenderer : IDisposable
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.None;
         _effect.Parameters["SkyTurn"].SetValue(Matrix.Invert((view with { Translation = Vector3.Zero }) * projection));
-        DrawScreen("Sky");
+        if (!_isDeep)
+        {
+            DrawScreen("Sky");
+        }
 
         _device.DepthStencilState = DepthStencilState.Default;
         var look = view * projection;
@@ -177,34 +229,59 @@ public sealed class WorldRenderer : IDisposable
             DrawKnight(figure);
         }
 
-        DrawDoor(opening, "Solid");
-        foreach (var (surface, meshes) in _solids)
+        foreach (var (surface, meshes) in _isDeep ? _solids.Concat(_shell) : _solids)
         {
             SetSurface(surface);
             // gives the lit windows their own light, which the glow at the end spreads a little
-            _effect.Parameters["Tint"].SetValue(surface == _glow ? new Vector3(1.7f, 0.70f, 0.20f) : Vector3.One);
-            Draw("Solid", meshes.Where(mesh => frustum.Intersects(mesh.Bounds)), Matrix.Identity);
+            var isGlowing = _glows.TryGetValue(surface, out var glow);
+            _effect.Parameters["Tint"].SetValue(isGlowing ? glow : Vector3.One);
+            Draw(isGlowing ? "Glow" : "Solid", meshes.Where(mesh => IsHere(mesh) && frustum.Intersects(mesh.Bounds)), Matrix.Identity);
         }
 
         SetGround();
-        Draw("Land", _ground.Where(mesh => frustum.Intersects(mesh.Bounds)), Matrix.Identity);
-        DrawGrass(frustum, camera.Eye);
-        _effect.Parameters["ColorMap"].SetValue(_images["leaves"]);
-        Draw("Leaves", _leaves.Where(mesh => frustum.Intersects(mesh.Bounds)), Matrix.Identity);
-        Set("ColorMap", _images["banner"]);
-        Draw("Leaves", _cloth.Where(mesh => frustum.Intersects(mesh.Bounds)), Matrix.Identity);
+        if (_isDeep)
+        {
+            Draw("Cave", _cave.Where(mesh => frustum.Intersects(mesh.Bounds)), Matrix.Identity);
+        }
+        else
+        {
+            DrawDoor(opening, "Solid");
+            SetGround();
+            Draw("Land", _ground.Where(mesh => frustum.Intersects(mesh.Bounds)), Matrix.Identity);
+            DrawGrass(frustum, camera.Eye);
+            _effect.Parameters["ColorMap"].SetValue(_images["leaves"]);
+            Draw("Leaves", _leaves.Where(mesh => frustum.Intersects(mesh.Bounds)), Matrix.Identity);
+            Set("ColorMap", _images["banner"]);
+            Draw("Leaves", _cloth.Where(mesh => frustum.Intersects(mesh.Bounds)), Matrix.Identity);
+        }
 
         _device.BlendState = s_veil;
         _device.DepthStencilState = DepthStencilState.DepthRead;
         DrawFires(view, flames);
         DrawSouls(view);
-        DrawMist(view, camera.Eye, time);
+        if (_isDeep)
+        {
+            DrawRays(view);
+        }
+        else
+        {
+            DrawMist(view, camera.Eye, time);
+        }
+
         Finish(fade);
+    }
+
+    /// <summary>
+    /// Tells if a mesh belongs to the side of the world where the player is: the open land or the depths.
+    /// </summary>
+    private bool IsHere(Mesh mesh)
+    {
+        return Depths.Contains(mesh.Bounds.Max.X) == _isDeep;
     }
 
     public void Dispose()
     {
-        foreach (var mesh in _solids.SelectMany(solid => solid.Meshes).Concat(_ground).Concat(_leaves).Concat(_cloth)
+        foreach (var mesh in _solids.Concat(_shell).SelectMany(solid => solid.Meshes).Concat(_cave).Concat(_ground).Concat(_leaves).Concat(_cloth)
             .Concat(_armours.Values.SelectMany(parts => parts.Select(part => part.Mesh))).Concat(_door.Select(part => part.Mesh)).Append(_tuft).Append(_farTuft))
         {
             mesh.Dispose();
@@ -231,9 +308,9 @@ public sealed class WorldRenderer : IDisposable
     /// <summary>
     /// Looks at a place from the sun. Moves by whole pixels of the map, or the shadows would tremble while the knight walks.
     /// </summary>
-    private static Matrix CreateShadow(Vector3 focus, float radius)
+    private static Matrix CreateShadow(Vector3 focus, Vector3 sun, float radius)
     {
-        var turn = Matrix.CreateLookAt(Vector3.Zero, -s_sun, Vector3.Up);
+        var turn = Matrix.CreateLookAt(Vector3.Zero, -sun, Vector3.Up);
         var place = Vector3.Transform(focus, turn);
         var pixel = 2 * radius / ShadowSize;
         place = new Vector3(MathF.Floor(place.X / pixel) * pixel, MathF.Floor(place.Y / pixel) * pixel, place.Z);
@@ -298,7 +375,9 @@ public sealed class WorldRenderer : IDisposable
 
     private void PrepareTargets()
     {
-        var (width, height) = (_device.PresentationParameters.BackBufferWidth, _device.PresentationParameters.BackBufferHeight);
+        var (screenWidth, screenHeight) = (_device.PresentationParameters.BackBufferWidth, _device.PresentationParameters.BackBufferHeight);
+        var scale = IsFine && screenHeight < FineHeight ? FineScale : 1;
+        var (width, height) = ((int)(screenWidth * scale), (int)(screenHeight * scale));
         if (_scene is not null && _scene.Width == width && _scene.Height == height)
         {
             return;
@@ -308,8 +387,8 @@ public sealed class WorldRenderer : IDisposable
         _small?.Dispose();
         _other?.Dispose();
         _scene = new RenderTarget2D(_device, width, height, false, SurfaceFormat.HalfVector4, DepthFormat.Depth24, 4, RenderTargetUsage.DiscardContents);
-        _small = new RenderTarget2D(_device, width / 4, height / 4, false, SurfaceFormat.HalfVector4, DepthFormat.None);
-        _other = new RenderTarget2D(_device, width / 4, height / 4, false, SurfaceFormat.HalfVector4, DepthFormat.None);
+        _small = new RenderTarget2D(_device, screenWidth / 4, screenHeight / 4, false, SurfaceFormat.HalfVector4, DepthFormat.None);
+        _other = new RenderTarget2D(_device, screenWidth / 4, screenHeight / 4, false, SurfaceFormat.HalfVector4, DepthFormat.None);
     }
 
     private void Set(string name, Matrix[] value)
@@ -331,26 +410,26 @@ public sealed class WorldRenderer : IDisposable
     {
         _effect.Parameters["Eye"].SetValue(eye);
         _effect.Parameters["Knight"].SetValue(knight);
-        _effect.Parameters["SunDirection"].SetValue(s_sun);
-        _effect.Parameters["SunColor"].SetValue(new Vector3(2.15f, 1.68f, 1.08f));
-        _effect.Parameters["SkyLight"].SetValue(new Vector3(0.36f, 0.43f, 0.52f));
-        _effect.Parameters["GroundLight"].SetValue(new Vector3(0.16f, 0.15f, 0.11f));
-        _effect.Parameters["FogCool"].SetValue(new Vector3(0.24f, 0.28f, 0.33f));
-        _effect.Parameters["FogWarm"].SetValue(new Vector3(0.82f, 0.65f, 0.42f));
-        Set("FogDensity", 0.0034f);
-        Set("FogLevel", 8);
+        _effect.Parameters["SunDirection"].SetValue(_isDeep ? s_vault : s_sun);
+        _effect.Parameters["SunColor"].SetValue(_isDeep ? new Vector3(0.26f, 0.30f, 0.35f) : new Vector3(2.15f, 1.68f, 1.08f));
+        _effect.Parameters["SkyLight"].SetValue(_isDeep ? new Vector3(0.135f, 0.155f, 0.180f) : new Vector3(0.36f, 0.43f, 0.52f));
+        _effect.Parameters["GroundLight"].SetValue(_isDeep ? new Vector3(0.140f, 0.128f, 0.115f) : new Vector3(0.16f, 0.15f, 0.11f));
+        _effect.Parameters["FogCool"].SetValue(_isDeep ? new Vector3(0.040f, 0.047f, 0.054f) : new Vector3(0.24f, 0.28f, 0.33f));
+        _effect.Parameters["FogWarm"].SetValue(_isDeep ? new Vector3(0.050f, 0.052f, 0.054f) : new Vector3(0.82f, 0.65f, 0.42f));
+        Set("FogDensity", _isDeep ? 0.012f : 0.0034f);
+        Set("FogLevel", _isDeep ? -5 : 8);
         Set("FogFall", 0.05f);
         Set("GrassReach", GrassReach);
         _effect.Parameters["NearShadow"].SetValue(near);
         _effect.Parameters["FarShadow"].SetValue(far);
         Set("NearMap", _nearMap);
         Set("FarMap", _farMap);
-        _effect.Parameters["LampColor"].SetValue(new Vector3(3.4f, 1.6f, 0.55f));
-        _effect.Parameters["LampPlaces"].SetValue(
-        [
-            .. _castle.Fires.Zip(flames).OrderBy(fire => Vector3.DistanceSquared(fire.First, knight)).Take(MostLamps)
-                .Select(fire => new Vector4(fire.First + new Vector3(0, 0.7f, 0), 4 + (10 * fire.Second)))
-        ]);
+        // turns the last lamps of the list down with their distance, so that none goes on or off at once
+        var lamps = _castle.Fires.Zip(flames, (fire, flame) => new Lamp(fire + new Vector3(0, 0.7f, 0), new Vector3(3.4f, 1.6f, 0.55f) * (_isDeep ? 0.8f : 1), 4 + (10 * flame)))
+            .Concat(_castle.Lamps)
+            .Select(lamp => (Lamp: lamp, Distance: Vector3.Distance(lamp.Place, knight))).OrderBy(entry => entry.Distance).Take(MostLamps + 1).ToList();
+        _effect.Parameters["LampColors"].SetValue([.. lamps.Take(MostLamps).Select(entry => entry.Lamp.Color * MathHelper.Clamp((lamps[^1].Distance - entry.Distance) / 5, 0, 1))]);
+        _effect.Parameters["LampPlaces"].SetValue([.. lamps.Take(MostLamps).Select(entry => new Vector4(entry.Lamp.Place, entry.Lamp.Reach))]);
     }
 
     private void SetSurface(Surface surface)
@@ -379,12 +458,19 @@ public sealed class WorldRenderer : IDisposable
         _device.RasterizerState = RasterizerState.CullNone;
         _effect.Parameters["ViewProjection"].SetValue(projection);
         var frustum = new BoundingFrustum(projection);
-        Draw("Depth", _solids.SelectMany(solid => solid.Meshes).Concat(_ground).Where(mesh => frustum.Intersects(mesh.Bounds)), Matrix.Identity);
-        DrawDoor(opening, "Depth");
+        Draw("Depth", _solids.SelectMany(solid => solid.Meshes).Where(IsHere).Concat(_isDeep ? [] : _ground).Where(mesh => frustum.Intersects(mesh.Bounds)), Matrix.Identity);
         foreach (var figure in figures.Where(figure => frustum.Intersects(new BoundingSphere(figure.Place + Vector3.Up, 2.6f * figure.Size))))
         {
-            Draw("SkinDepth", _armours[figure.Model].Select(part => part.Mesh), Pose(figure));
+            // leaves the fur out, whose holes this pass does not know
+            Draw("SkinDepth", _armours[figure.Model].Where(part => figure.Shows(part.Name) && part.Name != "Fur").Select(part => part.Mesh), Pose(figure));
         }
+
+        if (_isDeep)
+        {
+            return;
+        }
+
+        DrawDoor(opening, "Depth");
 
         Set("ColorMap", _images["leaves"]);
         Draw("LeafDepth", _leaves.Where(mesh => frustum.Intersects(mesh.Bounds)), Matrix.Identity);
@@ -423,9 +509,9 @@ public sealed class WorldRenderer : IDisposable
         var world = Pose(figure);
         // gives the color of the shine in one kind of file, and a metal in the other
         var technique = figure.Model.Parts[0].Image is null ? "Armour" : "Body";
-        foreach (var (surface, mesh, name) in _armours[figure.Model])
+        foreach (var (surface, mesh, name) in _armours[figure.Model].Where(part => figure.Shows(part.Name)))
         {
-            var isSword = name == "Sword";
+            var isSword = name is "Sword" or "Hammer" or "Dagger";
             SetSurface(surface);
             Set("Shine", isSword ? 0.32f : 0.42f);
             _effect.Parameters["Tint"].SetValue(name == "Flask" ? s_flask : isSword ? figure.Blade : figure.Armour);
@@ -465,7 +551,7 @@ public sealed class WorldRenderer : IDisposable
     {
         var right = new Vector3(view.M11, 0, view.M31);
         var corners = new List<VertexPositionColorTexture>();
-        foreach (var (fire, i) in _castle.Fires.Select((fire, i) => (fire, i)))
+        foreach (var (fire, i) in _castle.Fires.Select((fire, i) => (fire, i)).Where(entry => Depths.Contains(entry.fire.X) == _isDeep))
         {
             foreach (var (size, shift) in new[] { (0.62f, 0f), (0.44f, 0.22f), (0.4f, -0.24f) })
             {
@@ -488,6 +574,20 @@ public sealed class WorldRenderer : IDisposable
         var corners = new List<VertexPositionColorTexture>();
         AddCard(corners, place, new Vector3(view.M11, 0, view.M31) * 0.9f, new Vector3(0, 2.6f, 0), Color.White);
         DrawCards("Soul", [.. corners], corners.Count);
+    }
+
+    /// <summary>
+    /// Shows the dust in the daylight that falls into the depths.
+    /// </summary>
+    private void DrawRays(Matrix view)
+    {
+        var corners = new List<VertexPositionColorTexture>();
+        foreach (var (foot, width, height) in _castle.Rays)
+        {
+            AddCard(corners, foot, new Vector3(view.M11, 0, view.M31) * width, new Vector3(0, height, 0), Color.White);
+        }
+
+        DrawCards("Ray", [.. corners], corners.Count);
     }
 
     /// <summary>

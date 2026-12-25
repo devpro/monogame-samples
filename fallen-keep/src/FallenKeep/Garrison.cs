@@ -8,18 +8,50 @@ namespace FallenKeep;
 public static class Garrison
 {
     // begins with one foe alone, and leaves a free way back to each fire
-    // turns some backs to the one who comes from the meadow, for a knight who crouches
-    private static readonly (float Side, float Z, float Heading)[] s_posts =
+    // looks at the one who comes down the path. One back is turned, and some walk away on their beat, for a knight who crouches
+    private static readonly (float Side, float Z, float Heading, float Beat, Build Build)[] s_posts =
     [
-        (1.5f, 160, 0), (-2, 140, 2.8f), (2.4f, 92, 3.4f), (-6, 76, 1.4f), (3, 58, 0.2f), (-2.5f, 36, 0), (4, 33, -0.4f), (0, -27, 0)
+        (1.5f, 160, 0, 0, Build.Soldier), (-2, 140, 2.8f, 0, Build.Soldier), (3.4f, 146, 0.1f, 0, Build.Squire), (5, 143.5f, -0.2f, 0, Build.Squire),
+        (2.4f, 92, 0, -8, Build.Soldier), (-5, 83, 0.4f, 0, Build.Squire), (-6.8f, 81, 0.6f, 0, Build.Squire), (-6, 76, 0.5f, 0, Build.Hollow),
+        (3, 58, 0.2f, 0, Build.Soldier), (5, 52, -0.3f, 0, Build.Squire), (-3.6f, 50, 0.3f, 0, Build.Squire),
+        (-2.5f, 36, 0, 7, Build.Soldier), (4, 33, -0.4f, 0, Build.Hollow), (0, -27, 0, 0, Build.Hollow)
+    ];
+
+    // hunts in the open meadow in the east, beside the way and never on it
+    private static readonly (Vector2 Place, float Heading, Vector2 Beat, Build Build)[] s_wolves =
+    [
+        (new(16, 151), -1.2f, new(-5, 3), Build.Wolf), (new(20, 147), -1.6f, Vector2.Zero, Build.Wolf), (new(13, 155), -0.6f, new(6, 4), Build.Wolf),
+        (new(22.5f, 153), -2, Vector2.Zero, Build.Wolf), (new(18.5f, 143.5f), -1.4f, new(3, -5), Build.OldWolf), (new(34, 96), -0.4f, new(-6, 2), Build.Wolf),
+        (new(37, 92), -0.9f, Vector2.Zero, Build.Wolf)
+    ];
+
+    // counts from the middle of the crypt, and looks at the one who comes in. One prays at a tomb, for a knight who crouches
+    private static readonly (float X, float Z, float Heading, Build Build)[] s_deepPosts =
+    [
+        (0.4f, 75, 0, Build.Hollow), (0.8f, 45.5f, 0, Build.Hollow), (6.6f, 40.1f, MathHelper.PiOver2, Build.Hollow), (-4, 34, 0.2f, Build.Hollow),
+        (2.6f, 30.5f, 0, Build.Squire), (4, 33.5f, -0.2f, Build.Squire), (0, 33, 0, Build.Squire),
+        (-33.5f, 51, 2.3f, Build.Hollow), (-46.5f, 60, 2, Build.Spider), (-39.5f, 71, 2.6f, Build.Spider), (-36.4f, 66, 2.9f, Build.Spider),
+        (-35.5f, 77.5f, -2.7f, Build.Hollow)
     ];
 
     /// <param name="isGuardianBeaten">Tells that the guardian of the court must not come back.</param>
     /// <param name="isBlackKnightBeaten">Tells the same for the knight of the graveyard.</param>
-    public static List<Foe> Create(Func<string, float, float> getTravel, bool isGuardianBeaten, bool isBlackKnightBeaten = false)
+    /// <param name="isKeeperBeaten">Tells the same for the keeper of the crypt.</param>
+    /// <param name="isBroodmotherBeaten">Tells the same for the mother of the spiders.</param>
+    public static List<Foe> Create(
+        Func<string, float, float> getTravel, bool isGuardianBeaten, bool isBlackKnightBeaten = false, bool isKeeperBeaten = false, bool isBroodmotherBeaten = false)
     {
         var foes = s_posts.Select(post => new Foe(
-            "Fallen soldier", Build.Soldier, new Vector2(Land.GetPath(post.Z) + post.Side, post.Z), post.Heading, 13, 24, getTravel)).ToList();
+            GetName(post.Build), post.Build, new Vector2(Land.GetPath(post.Z) + post.Side, post.Z), post.Heading, 15, 26, getTravel)
+        { Beat = new Vector2(0, post.Beat) }).ToList();
+        foes.AddRange(s_deepPosts.Select(post => new Foe(GetName(post.Build), post.Build, new Vector2(Depths.Middle + post.X, post.Z), post.Heading,
+            post.Build.Beast == Beast.None ? 12 : 9, 22, getTravel)));
+        foes.AddRange(s_wolves.Select(wolf => new Foe(GetName(wolf.Build), wolf.Build, wolf.Place, wolf.Heading, 17, 34, getTravel) { Beat = wolf.Beat }));
+        if (!isBroodmotherBeaten)
+        {
+            foes.Add(new Foe("Broodmother", Build.Broodmother, new Vector2(Depths.Middle - 43.5f, 66), 2.6f, 9, 20, getTravel));
+        }
+
         if (!isGuardianBeaten)
         {
             // stands far enough from the fire of the court, so that a knight who comes back can breathe
@@ -32,6 +64,20 @@ public static class Garrison
             foes.Add(new Foe("The Black Knight", Build.BlackKnight, Ruins.Graveyard + new Vector2(4, 0), -MathHelper.PiOver2, 12, 17, getTravel));
         }
 
+        if (!isKeeperBeaten)
+        {
+            // prays in front of the statue, and turns when the knight comes in
+            foes.Add(new Foe("Morvane, Keeper of the Silent Crypt", Build.Keeper, new Vector2(Depths.Middle, -6), 0, 13.5f, 25, getTravel));
+        }
+
         return foes;
+    }
+
+    private static string GetName(Build build)
+    {
+        return build == Build.OldWolf ? "Old wolf"
+            : build.Beast == Beast.Wolf ? "Wolf"
+            : build.Beast == Beast.Spider ? "Cave spider"
+            : build == Build.Squire ? "Hollow squire" : build == Build.Hollow ? "Hollow warrior" : "Fallen soldier";
     }
 }

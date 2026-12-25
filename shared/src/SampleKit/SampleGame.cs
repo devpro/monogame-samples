@@ -15,6 +15,8 @@ public abstract class SampleGame : Game
     private readonly SampleOptions _options;
     private readonly GraphicsDeviceManager _graphics;
     private int _updates;
+    private int _windowWidth = WindowWidth;
+    private int _windowHeight = WindowHeight;
 
     protected SampleGame(string title, SampleOptions options)
     {
@@ -69,6 +71,8 @@ public abstract class SampleGame : Game
     /// Gets or sets if the keyboard, the mouse and the game pad are read. The launcher stops it while another game uses them.
     /// </summary>
     protected bool ReadsInput { get; set; } = true;
+
+    protected bool IsFullScreen => _graphics.IsFullScreen;
 
     protected Color Background { get; set; } = Color.Black;
 
@@ -163,12 +167,25 @@ public abstract class SampleGame : Game
         base.Dispose(disposing);
     }
 
-    private void ToggleFullScreen()
+    /// <summary>
+    /// Changes the size of the window, now or on the way back from the full screen.
+    /// </summary>
+    protected void SetWindowSize(int width, int height)
+    {
+        (_windowWidth, _windowHeight) = (width, height);
+        if (!_graphics.IsFullScreen)
+        {
+            (_graphics.PreferredBackBufferWidth, _graphics.PreferredBackBufferHeight) = (width, height);
+            _graphics.ApplyChanges();
+        }
+    }
+
+    protected void ToggleFullScreen()
     {
         var isFullScreen = !_graphics.IsFullScreen;
         var display = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode;
-        _graphics.PreferredBackBufferWidth = isFullScreen ? display.Width : WindowWidth;
-        _graphics.PreferredBackBufferHeight = isFullScreen ? display.Height : WindowHeight;
+        _graphics.PreferredBackBufferWidth = isFullScreen ? display.Width : _windowWidth;
+        _graphics.PreferredBackBufferHeight = isFullScreen ? display.Height : _windowHeight;
         _graphics.IsFullScreen = isFullScreen;
         _graphics.ApplyChanges();
     }

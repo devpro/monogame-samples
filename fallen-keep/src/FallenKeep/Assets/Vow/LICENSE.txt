@@ -1,0 +1,4 @@
+vow_knight.glb: "The Forgotten Knight" by dark_igorek, under CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
+https://sketchfab.com/3d-models/the-forgotten-knight-d14eb14d83bd4e7ba7cbe443d76a10fd
+
+Changes: fallen-keep/scripts/build_friends.mjs makes a lighter copy without the falling leaves, and gives it a small skeleton that breathes and looks around.

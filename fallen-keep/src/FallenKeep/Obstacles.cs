@@ -84,7 +84,33 @@ public sealed class Obstacles
 
     public bool Contains(Vector2 place, float margin)
     {
-        return Contains(_rounds, place, margin) || ContainsWall(place, margin) || ContainsRuin(place, margin);
+        return Contains(_rounds, place, margin) || ContainsWall(place, margin) || ContainsRuin(place, margin) || (Depths.Contains(place) && Depths.GetDistance(place) > -margin);
+    }
+
+    /// <summary>
+    /// Tells if a hill, a wall or a ruin stands between the eyes of two knights.
+    /// </summary>
+    public bool IsHidden(Vector2 from, Vector2 to)
+    {
+        const float step = 0.4f;
+        const float eye = 1.7f;
+        // looks over the small rocks and the graves
+        const float least = 1.2f;
+        var steps = (int)(Vector2.Distance(from, to) / step);
+        var (first, last) = (Land.GetFloor(from.X, from.Y) + eye, Land.GetFloor(to.X, to.Y) + eye);
+        for (var i = 1; i < steps; i++)
+        {
+            var share = i / (float)steps;
+            var place = Vector2.Lerp(from, to, share);
+            var isInRock = Depths.Contains(place) ? Depths.GetDistance(place) > 0 : Land.GetFloor(place.X, place.Y) > MathHelper.Lerp(first, last, share);
+            if (isInRock || ContainsWall(place, 0) || FindCells(place, 0).Any()
+                || _rounds.Concat(_ruins).Any(round => round.Radius > least && Vector2.DistanceSquared(place, round.Center) < round.Radius * round.Radius))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public bool ContainsRuin(Vector2 place, float margin)
@@ -143,7 +169,7 @@ public sealed class Obstacles
                 : place with { Y = high.Y + radius };
         }
 
-        return place;
+        return Depths.Contains(place) ? Depths.PushIn(place, radius) : place;
     }
 
     private static bool Contains(List<(Vector2 Center, float Radius)> rounds, Vector2 place, float margin)

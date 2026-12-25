@@ -1,4 +1,5 @@
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using SampleKit;
 using SampleKit.Models;
@@ -14,15 +15,26 @@ public sealed class FallenKeepGame : SampleGame
     private const float GateTime = 5;
     private const float FallTime = 4.5f;
     private const float FireReach = 2.9f;
+    private const float DoorReach = 2.2f;
+    private const float ChestReach = 1.9f;
+    private const float PassTime = 0.7f;
+
+    // is how far the camera goes to the side during a stab
+    private const float TalkView = 0.7f;
+    private const float StabView = 1.05f;
+
+    private const int ChestSouls = 600;
 
     // lets the music of a fight go on for some seconds, so that it does not come and go
-    private const float CalmTime = 5;
+    // is how far the stick or the mouse goes to the side for another foe
+    private const float Flick = 0.65f;
+    private const float Sweep = 130;
 
     // says what waits at each fire, in the order of the fires of the castle
     private static readonly string[] s_notes =
     [
         "The meadow, where the way begins", "The fallen wall, halfway to the gorge", "The last fire before the bridge", "In front of the keep, behind the gate",
-        "An empty chapel in the west"
+        "An empty chapel in the west", "Under the graves, beside the corridor", "In the cave, close to its way out"
     ];
 
     private static readonly Vector3 s_steel = new(0.50f, 0.49f, 0.48f);
@@ -30,16 +42,34 @@ public sealed class FallenKeepGame : SampleGame
 
     // takes the shine and the blue away from the fallen, so that the player is never taken for one of them
     private static readonly Vector3 s_rust = new(0.30f, 0.19f, 0.13f);
+    // lifts the black of the empty armours, which would be lost in the dark
+    private static readonly Vector3 s_hollow = new(1.9f, 1.75f, 1.6f);
+    // darkens the legs of the spiders, which are as yellow as straw in the file
+    private static readonly Vector3 s_shell = new(0.42f, 0.34f, 0.30f);
+    private static readonly Vector3 s_fur = new(0.82f, 0.82f, 0.86f);
+    private static readonly Vector3 s_oldFur = new(0.52f, 0.52f, 0.56f);
+
+    private static readonly Dictionary<Friend, string> s_friends = new()
+    {
+        [Friend.Wanderer] = "Wanderer/wanderer.glb",
+        [Friend.Smith] = "Smith/smith.glb",
+        [Friend.Vow] = "Vow/vow_knight.glb"
+    };
+
+    private static readonly Vector3 s_squire = new(2.5f, 2.1f, 1.7f);
+    private static readonly Vector3 s_keeper = new(2.1f, 1.7f, 1.35f);
     private static readonly Vector3 s_oldBlade = new(0.26f, 0.20f, 0.17f);
 
     private readonly HoldButton _rollButton = new();
     private readonly SaveFile? _file;
+    private readonly bool _isScripted;
 
     private Castle _castle = null!;
     private WorldRenderer _renderer = null!;
     private GltfModel _model = null!;
     private GltfModel _guardian = null!;
     private GltfModel _blackKnight = null!;
+    private GltfModel _hollow = null!;
     private Travels _travels = null!;
     private Battle _battle = null!;
     private Actor _hero = null!;
@@ -50,10 +80,14 @@ public sealed class FallenKeepGame : SampleGame
     private Journey _journey = null!;
     private Menu? _menu;
     private int _shrine;
-    private float _fightTime;
+    private readonly Score _score = new();
+    private GltfModel _wolf = null!;
+    private GltfModel _spider = null!;
+    private List<(Person Person, Animator Animator, float Heading)> _friends = [];
+    private Person? _friend;
+    private bool _isFlicked;
+    private float _sweep;
     private float _souls;
-    private bool _hasParried;
-    private bool _hasCrouched;
     private bool _isResting;
     private bool _isRollBlocked;
     private float[] _flames = [];
@@ -65,12 +99,14 @@ public sealed class FallenKeepGame : SampleGame
     private float _fallTime;
     private float _fade;
     private Vector2 _shake;
+    private (Vector2 Place, float Heading, string Title)? _goal;
 
     public FallenKeepGame(SampleOptions options)
         : base("Fallen Keep", options)
     {
         HoldsMouse = true;
         LeavesOnEscape = false;
+        _isScripted = options.IsScripted;
         _file = options.IsScripted ? null : SaveFile.CreateDefault();
         Input.Map(Buttons.B, Keys.Space);
         Input.Map(Buttons.A, Keys.E);
@@ -95,6 +131,21 @@ public sealed class FallenKeepGame : SampleGame
 
     private bool IsAtGate => !_journey.IsGateOpen && Player.Place.Y < Castle.GateZ + 9 && Player.Place.Y > Castle.GateZ && MathF.Abs(Player.Place.X) < 4;
 
+    private bool IsDeep => Depths.Contains(Player.Place);
+
+    protected override void Initialize()
+    {
+        if (!_isScripted)
+        {
+            // fills the screen from the start, and keeps a window of three quarters of it for F11
+            var height = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode.Height * 3 / 4;
+            SetWindowSize(height * 16 / 9, height);
+            ToggleFullScreen();
+        }
+
+        base.Initialize();
+    }
+
     protected override void LoadContent()
     {
         base.LoadContent();
@@ -105,7 +156,12 @@ public sealed class FallenKeepGame : SampleGame
         _model = GltfModel.Load(Path.Combine(assets, "Knight/knight.glb"));
         _guardian = GltfModel.Load(Path.Combine(assets, "Stelae/stelae_knight.glb"));
         _blackKnight = GltfModel.Load(Path.Combine(assets, "BlackKnight/black_knight.glb"));
-        _renderer = new WorldRenderer(GraphicsDevice, assets, _castle, scenery, [_model, _guardian, _blackKnight]);
+        _hollow = GltfModel.Load(Path.Combine(assets, "Hollow/hollow_warrior.glb"));
+        _wolf = GltfModel.Load(Path.Combine(assets, "Wolf/wolf.glb"));
+        _spider = GltfModel.Load(Path.Combine(assets, "Spider/spider.glb"));
+        var friends = People.All.Select(person => GltfModel.Load(Path.Combine(assets, s_friends[person.Friend]))).ToList();
+        _friends = [.. People.All.Zip(friends, (person, model) => (person, new Animator(model, "Idle"), person.Heading))];
+        _renderer = new WorldRenderer(GraphicsDevice, assets, _castle, scenery, [_model, _guardian, _blackKnight, _hollow, _wolf, _spider, .. friends]) { IsFine = !_isScripted };
         _travels = new Travels(_model);
         _lettering = new Lettering(GraphicsDevice, assets);
         _sounds = new Sounds(assets);
@@ -125,7 +181,7 @@ public sealed class FallenKeepGame : SampleGame
     protected override void Step(float elapsed)
     {
         _titleTime += elapsed;
-        _fade = MathF.Min(1, _fade + (elapsed / 2));
+        _fade = _goal is null ? MathF.Min(1, _fade + (elapsed / 2)) : MathF.Max(0, _fade - (elapsed / PassTime));
         if (_menu is not null)
         {
             StepMenu(_menu);
@@ -133,7 +189,12 @@ public sealed class FallenKeepGame : SampleGame
             {
                 // stands still during a pause, but lets the music go on
                 Input.Vibrate(0, 0);
-                _sounds?.Step(elapsed, _time, Player.Place.Y, FindMusic());
+                StepAmbience(elapsed);
+                if (_friend is not null)
+                {
+                    StepCamera(elapsed, false);
+                }
+
                 return;
             }
         }
@@ -143,19 +204,24 @@ public sealed class FallenKeepGame : SampleGame
         }
 
         _time += elapsed;
-        var isFree = _menu is null;
+        var isFree = _menu is null && _goal is null;
         StepCamera(elapsed, isFree);
         _battle.Step(elapsed, isFree ? ReadOrder(elapsed) : default);
         StepActors(elapsed);
         StepSounds(elapsed);
         StepSouls(elapsed);
         StepPlaces(elapsed, isFree);
+        StepLessons(elapsed);
         StepFall(elapsed);
+        StepPassage();
     }
 
     protected override void DrawWorld()
     {
-        var figures = _foes.Select(entry => entry.Actor.Figure).Prepend(_hero.Figure).ToList();
+        var figures = _foes.Select(entry => entry.Actor.Figure).Prepend(_hero.Figure)
+            .Concat(_friends.Select(friend => new Figure(friend.Animator.Model,
+                new Vector3(friend.Person.Place.X, Land.GetFloor(friend.Person.Place.X, friend.Person.Place.Y), friend.Person.Place.Y),
+                friend.Heading, 1, friend.Animator.Matrices, Vector3.One, Vector3.One))).ToList();
         _renderer.Draw(_camera, GetProjection(), figures, _flames, _opening, _time, Land.Ease(0, 1, _fade) * (1 - (0.75f * Land.Ease(1.2f, FallTime, _fallTime))));
     }
 
@@ -163,7 +229,8 @@ public sealed class FallenKeepGame : SampleGame
     {
         if (_menu is { } menu)
         {
-            _lettering.ShowMenu(menu, _isResting ? [] : GetHelp(), HasPad ? "A: choose    B: back" : "E: choose    Escape: back", _isResting);
+            _lettering.ShowMenu(menu, _isResting || menu.Title != "Pause" ? [] : GetHelp(), HasPad ? "A: choose    B: back" : "E: choose    Escape: back",
+                _isResting || _friend is not null);
             return;
         }
 
@@ -201,9 +268,31 @@ public sealed class FallenKeepGame : SampleGame
             return null;
         }
 
+        if (_goal is not null)
+        {
+            return null;
+        }
+
         if (IsAtGate)
         {
             return $"{ActName}: open the gate";
+        }
+
+        if (FindPassage() is { } way)
+        {
+            return IsDeep ? $"{ActName}: {(way == Depths.Passages[1] && !_journey.IsCaveOpen ? "push the stones aside and go out" : "go up to the open land")}"
+                : way == Depths.Passages[1] ? _journey.IsCaveOpen ? $"{ActName}: go into {way.Name}" : "Stones close the cave. They can only be moved from the inside"
+                : _journey.IsBlackKnightBeaten ? $"{ActName}: go down into {way.Name}" : "The Black Knight guards the door of the crypt";
+        }
+
+        if (FindChest() is not null)
+        {
+            return $"{ActName}: open the crate";
+        }
+
+        if (People.FindNear(Player.Place) is { } person && !_battle.IsFighting)
+        {
+            return $"{ActName}: talk to {person.ShortName}";
         }
 
         if (FindShrine() is { } shrine)
@@ -218,7 +307,7 @@ public sealed class FallenKeepGame : SampleGame
                 : $"{KeyPositions.GetLabel(Keys.W, Keys.A, Keys.S, Keys.D)}: walk    Space: roll, hold it to run    Click: quick strike    Right click: heavy strike";
         }
 
-        if (_battle.Opening is { } foe && !Player.IsBusy)
+        if (_battle.Opening is { } foe && !Player.IsBusy && _journey.Grimoire.Offer(Lesson.Stab))
         {
             return $"{(HasPad ? "RB" : "Click")}: {(foe.Body.IsOpen ? "stab the open foe" : "stab him from behind")}";
         }
@@ -228,22 +317,27 @@ public sealed class FallenKeepGame : SampleGame
             return $"{lost.Count} souls wait where the knight fell, in a green light";
         }
 
-        _hasCrouched |= Player.IsCrouched;
-        if (!_hasCrouched && _battle.Foes.Exists(HasHisBackTurned))
+        if (!_battle.IsFighting && !Player.IsCrouched && _battle.Foes.Exists(HasHisBackTurned) && _journey.Grimoire.Offer(Lesson.Crouch))
         {
             return $"{(HasPad ? "Press the left stick" : KeyPositions.GetLabel(Keys.X))}: crouch, and come from behind without a sound";
         }
 
+        if (_battle.Target is not null && _battle.Foes.Count(foe => foe.IsAwake) > 1 && _journey.Grimoire.Offer(Lesson.NextFoe))
+        {
+            return $"{(HasPad ? "Push the right stick to a side" : "Move the mouse to a side")}: look at another foe";
+        }
+
         // explains the lock in the first fight, when it is needed, and then the parry
-        return !_battle.IsFighting || _journey.Rest > 0 ? null
-            : _battle.Target is null ? $"{(HasPad ? "Press the right stick" : KeyPositions.GetLabel(Keys.C))}: keep the foe in view"
-            : _hasParried ? null : $"{ParryName}: parry, just before the blade comes down";
+        return !_battle.IsFighting ? null
+            : _battle.Target is null && _journey.Grimoire.Offer(Lesson.Lock) ? $"{(HasPad ? "Press the right stick" : KeyPositions.GetLabel(Keys.C))}: keep the foe in view"
+            : _battle.Target is not null && _journey.Grimoire.Offer(Lesson.Parry) ? $"{ParryName}: parry, just before the blade comes down"
+            : null;
     }
 
     private bool HasHisBackTurned(Foe foe)
     {
         var way = foe.Body.Place - Player.Place;
-        return !foe.IsAwake && !foe.IsGuardian && !foe.Body.IsDead && way.Length() is > 1 and < 16
+        return !foe.IsAwake && !foe.IsBoss && !foe.IsBeast && !foe.Body.IsDead && way.Length() is > 1 and < 16
             && Vector2.Dot(Vector2.Normalize(way), Knight.ToDirection(foe.Body.Heading)) > 0.3f;
     }
 
@@ -252,13 +346,14 @@ public sealed class FallenKeepGame : SampleGame
         return HasPad
             ?
             [
-                ("Left stick", "Walk, press it to crouch"), ("Right stick", "Look, press it to follow a foe"), ("B", "Roll, hold it to run"), ("RB", "Quick strike"),
+                ("Left stick", "Walk, press it to crouch"), ("Right stick", "Look, press it to lock a foe"),
+                ("B", "Roll, hold it to run"), ("RB", "Quick strike"),
                 ("RT", "Heavy strike"),
                 ("LB or LT", "Parry, just before a blade comes"), ("X", "Drink"), ("A", "Light a fire, rest, open")
             ]
             :
             [
-                (KeyPositions.GetLabel(Keys.W, Keys.A, Keys.S, Keys.D), "Walk"), ("Mouse", "Look"), (KeyPositions.GetLabel(Keys.C), "Follow a foe"),
+                (KeyPositions.GetLabel(Keys.W, Keys.A, Keys.S, Keys.D), "Walk"), ("Mouse", "Look"), (KeyPositions.GetLabel(Keys.C), "Lock a foe, the mouse finds another"),
                 (KeyPositions.GetLabel(Keys.X), "Crouch, foes do not hear it"), ("Space", "Roll, hold it to run"),
                 ("Click or J", "Quick strike"), ("Right click or K", "Heavy strike"),
                 (ParryName, "Parry, just before a blade comes"), ("R", "Drink"), ("E", "Light a fire, rest, open")
@@ -285,8 +380,8 @@ public sealed class FallenKeepGame : SampleGame
     private void ComeBack(Vector2 place, string title, float heading = MathHelper.Pi)
     {
         var knight = new Knight(place, heading, _travels.Get, _journey.Build);
-        var foes = Garrison.Create(_travels.Get, _journey.IsGuardianBeaten, _journey.IsBlackKnightBeaten);
-        if (_journey.IsBlackKnightBeaten)
+        var foes = Garrison.Create(_travels.Get, _journey.IsGuardianBeaten, _journey.IsBlackKnightBeaten, _journey.IsKeeperBeaten, _journey.Has(Deed.HammerFound));
+        for (var i = 0; i < (_journey.IsBlackKnightBeaten ? 1 : 0) + (_journey.IsEmpty(1) ? 1 : 0) + _journey.Flasks; i++)
         {
             knight.AddDrink();
         }
@@ -295,9 +390,14 @@ public sealed class FallenKeepGame : SampleGame
         _hero = new Actor(_model, knight, s_steel, s_blade);
         _foes = [.. foes.Select(foe => (foe, foe.IsGuardian ? new Actor(_guardian, foe.Body, Vector3.One, Vector3.One)
             : foe.IsBlackKnight ? new Actor(_blackKnight, foe.Body, Vector3.One, Vector3.One)
+            : foe.IsKeeper ? new Actor(_hollow, foe.Body, s_keeper, Vector3.One, "Hammer")
+            : foe.Body.Beast == Beast.Wolf ? new Actor(_wolf, foe.Body, foe.Body.Size > 1.1f ? s_oldFur : s_fur, Vector3.One)
+            : foe.Body.Beast == Beast.Spider ? new Actor(_spider, foe.Body, s_shell, Vector3.One)
+            : foe.IsSquire ? new Actor(_hollow, foe.Body, s_squire, Vector3.One, "Dagger")
+            : foe.IsHollow ? new Actor(_hollow, foe.Body, s_hollow, Vector3.One)
             : new Actor(_model, foe.Body, s_rust, s_oldBlade)))];
         _camera = new FollowCamera(MathHelper.Pi);
-        (_fallTime, _fade, _fightTime) = (0, 0, 0);
+        (_fallTime, _fade, _goal) = (0, 0, null);
         ShowTitle(title);
     }
 
@@ -335,6 +435,13 @@ public sealed class FallenKeepGame : SampleGame
 
     private void StepCamera(float elapsed, bool isFree)
     {
+        if (_friend is { } friend)
+        {
+            // brings him out from behind the knight, on the side that the panel leaves free
+            var way = friend.Place - Player.Place;
+            _camera.TurnTo(MathF.Atan2(way.X, way.Y) + TalkView, elapsed * 1.6f);
+        }
+
         if (isFree)
         {
             if (Input.IsPressed(Keys.C))
@@ -346,8 +453,15 @@ public sealed class FallenKeepGame : SampleGame
                 }
             }
 
-            if (_battle.Target is { } target)
+            if (Player.IsStabbing)
             {
+                // goes to the side, because the knight would hide the stab
+                _camera.TurnTo(Player.Heading + (MathHelper.WrapAngle(_camera.Heading - Player.Heading) < 0 ? -StabView : StabView), elapsed * 1.6f);
+            }
+            else if (_battle.Target is not null)
+            {
+                MoveLock(elapsed);
+                var target = _battle.Target;
                 _camera.Watch(_foes.Find(entry => entry.Foe == target).Actor.Place, elapsed);
             }
             else
@@ -356,7 +470,38 @@ public sealed class FallenKeepGame : SampleGame
             }
         }
 
-        _camera.Step(elapsed, _hero.Place, _castle.Obstacles, Player.IsCrouched);
+        _camera.Step(elapsed, _hero.Place, _castle.Obstacles, Player.IsCrouched, Player.IsStabbing);
+    }
+
+    /// <summary>
+    /// Goes to the next foe with a flick of the stick, a sweep of the mouse or an arrow.
+    /// </summary>
+    private void MoveLock(float elapsed)
+    {
+        var stick = Input.RightStick.X;
+        var side = MathF.Abs(stick) > Flick && !_isFlicked ? MathF.Sign(stick) : 0;
+        // waits until the stick comes back, so that one flick passes one foe
+        _isFlicked = MathF.Abs(stick) > (_isFlicked ? 0.3f : Flick);
+        _sweep = (_sweep * MathF.Exp(-elapsed * 6)) + Input.MouseMove.X;
+        if (MathF.Abs(_sweep) > Sweep)
+        {
+            (side, _sweep) = (MathF.Sign(_sweep), 0);
+        }
+
+        if (!HasPad)
+        {
+            side += (Input.IsPressed(Keys.Right) ? 1 : 0) - (Input.IsPressed(Keys.Left) ? 1 : 0);
+        }
+
+        if (side != 0)
+        {
+            var before = _battle.Target;
+            _battle.MoveLock(side);
+            if (_battle.Target != before)
+            {
+                _journey.Grimoire.Learn(Lesson.NextFoe);
+            }
+        }
     }
 
     private void TurnCamera(float elapsed)
@@ -388,15 +533,29 @@ public sealed class FallenKeepGame : SampleGame
         {
             if (actor.Step(elapsed, _battle.Pace, actor != _hero || !_isResting))
             {
-                var isStone = actor.Knight.Place.Y < Land.BridgeStart;
-                PlayAt(isStone ? "stone" : "grass", actor.Knight.Place, actor != _hero ? 0.12f : Player.IsCrouched ? 0.05f : 0.16f);
+                var isStone = actor.Knight.Place.Y < Land.BridgeStart || Depths.Contains(actor.Knight.Place);
+                PlayAt(isStone ? "stone" : "grass", actor.Knight.Place, actor.Knight.Beast != Beast.None ? 0.05f : actor != _hero ? 0.12f : Player.IsCrouched ? 0.05f : 0.16f);
             }
         }
     }
 
+    private void StepAmbience(float elapsed)
+    {
+        for (var i = 0; i < _friends.Count; i++)
+        {
+            var (person, animator, heading) = _friends[i];
+            animator.Update(elapsed);
+            _friends[i] = (person, animator, People.Turn(person, heading, Player.Place, elapsed));
+        }
+
+        var fire = _castle.Fires.Zip(_flames).Where(entry => entry.Second > 0.5f)
+            .Select(entry => Vector2.Distance(new Vector2(entry.First.X, entry.First.Z), Player.Place)).DefaultIfEmpty(99).Min();
+        _sounds?.Step(elapsed, _time, Player.Place.Y, FindMusic(), fire, IsDeep, Vector2.Distance(Player.Place, Ruins.Graveyard));
+    }
+
     private void StepSounds(float elapsed)
     {
-        _sounds?.Step(elapsed, _time, Player.Place.Y, FindMusic());
+        StepAmbience(elapsed);
         foreach (var (kind, place, isPlayer) in _battle.Happenings)
         {
             var (name, volume) = kind switch
@@ -407,10 +566,19 @@ public sealed class FallenKeepGame : SampleGame
                 Happening.Hit => ("hit", 0.5f),
                 Happening.HeavyHit => ("heavy", 0.75f),
                 Happening.Parry => ("parry", 0.5f),
+                Happening.Growl => ("growl", 0.4f),
+                Happening.Bark => ("bark", 0.3f),
+                Happening.Yelp => ("yelp", 0.3f),
+                Happening.Hiss => ("hiss", 0.2f),
                 _ => ("fall", 0.45f)
             };
-            _hasParried |= kind == Happening.Parry;
-            PlayAt(name, place, volume);
+            if (kind == Happening.Parry)
+            {
+                _journey.Grimoire.Learn(Lesson.Parry);
+            }
+
+            // lowers the voices of the animals, which come from smaller ones
+            PlayAt(name, place, volume, kind >= Happening.Growl ? -0.35f : 0);
             // shakes the pad more for the hits that hurt the player
             _shake = kind switch
             {
@@ -425,24 +593,43 @@ public sealed class FallenKeepGame : SampleGame
         Input.Vibrate(MathF.Round(_shake.X, 1), MathF.Round(_shake.Y, 1));
     }
 
-    private void PlayAt(string name, Vector2 place, float volume)
+    private void PlayAt(string name, Vector2 place, float volume, float pitch = 0)
     {
         var way = place - Player.Place;
         var right = new Vector2(-MathF.Cos(_camera.Heading), MathF.Sin(_camera.Heading));
-        _sounds?.Play(name, volume / (1 + (way.LengthSquared() * 0.02f)), way.Length() < 0.5f ? 0 : Vector2.Dot(Vector2.Normalize(way), right) * 0.6f);
+        _sounds?.Play(name, volume / (1 + (way.LengthSquared() * 0.02f)), way.Length() < 0.5f ? 0 : Vector2.Dot(Vector2.Normalize(way), right) * 0.6f, pitch);
     }
 
     private string FindMusic()
     {
-        return _battle.Guardian is not null ? "guardian" : _fightTime > 0 ? "fight" : Player.Place.Y < Land.BridgeStart ? "keep" : "march";
+        return _score.Choose(Player.Place, _battle.Champion);
+    }
+
+    /// <summary>
+    /// Counts what the knight does as learnt.
+    /// </summary>
+    private void StepLessons(float elapsed)
+    {
+        var grimoire = _journey.Grimoire;
+        grimoire.Step(elapsed);
+        foreach (var (lesson, isDone) in new[]
+        {
+            (Lesson.Crouch, Player.IsCrouched), (Lesson.Lock, _battle.Target is not null), (Lesson.Stab, _battle.Foes.Exists(foe => foe.Body.IsStabbed))
+        })
+        {
+            if (isDone)
+            {
+                grimoire.Learn(lesson);
+            }
+        }
     }
 
     private void StepSouls(float elapsed)
     {
-        _fightTime = _battle.IsFighting ? CalmTime : _fightTime - elapsed;
         if (_battle.Souls > 0)
         {
             _journey.Gain(_battle.Souls);
+            CountFallen();
             _file?.Save(_journey.ToData());
         }
 
@@ -458,6 +645,32 @@ public sealed class FallenKeepGame : SampleGame
         _renderer.Souls = _journey.Lost is { } lost ? new Vector3(lost.X, Land.GetFloor(lost.X, lost.Z), lost.Z) : null;
     }
 
+    /// <summary>
+    /// Remembers what the friends have asked for.
+    /// </summary>
+    private void CountFallen()
+    {
+        foreach (var foe in _battle.Fallen)
+        {
+            if (foe.IsBroodmother)
+            {
+                _journey.Do(Deed.HammerFound);
+                ShowTitle("The hammer of Brannoc");
+            }
+
+            if (foe.Body.Beast != Beast.Wolf)
+            {
+                continue;
+            }
+
+            _journey.Wolves++;
+            if (_journey.Wolves == Talk.WolvesToSlay && _journey.Has(Deed.HuntAsked))
+            {
+                ShowTitle("The road is safe again");
+            }
+        }
+    }
+
     private void StepPlaces(float elapsed, bool isFree)
     {
         for (var i = 0; i < _flames.Length; i++)
@@ -471,6 +684,19 @@ public sealed class FallenKeepGame : SampleGame
             {
                 _journey.IsGateOpen = true;
                 _file?.Save(_journey.ToData());
+                _sounds?.Play("door", 0.5f);
+            }
+            else if (FindPassage() is { } way)
+            {
+                GoThrough(way);
+            }
+            else if (FindChest() is { } chest)
+            {
+                OpenChest(chest);
+            }
+            else if (People.FindNear(Player.Place) is { } person && !_battle.IsFighting)
+            {
+                ShowTalk(person, 0);
             }
             else if (FindShrine() is { } shrine && !_battle.IsFighting)
             {
@@ -491,6 +717,13 @@ public sealed class FallenKeepGame : SampleGame
             _file?.Save(_journey.ToData());
             Player.AddDrink();
             ShowTitle("One more drink found");
+        }
+
+        if (!_journey.IsKeeperBeaten && _battle.Foes.Exists(foe => foe is { IsKeeper: true, Body.IsDead: true }))
+        {
+            _journey.IsKeeperBeaten = true;
+            _file?.Save(_journey.ToData());
+            ShowTitle("The keeper sleeps at last");
         }
 
         if (!_journey.IsGateOpen || _opening >= 1)
@@ -527,6 +760,78 @@ public sealed class FallenKeepGame : SampleGame
             var (name, place) = _journey.Rest < 0 ? (_castle.Rests[0].Name, Land.Start) : _castle.Rests[_journey.Rest];
             ComeBack(place, name);
         }
+    }
+
+    private Passage? FindPassage()
+    {
+        return Depths.Passages.FirstOrDefault(way => Vector2.Distance(IsDeep ? way.Inside.Place : way.Outside.Place, Player.Place) < DoorReach);
+    }
+
+    private void GoThrough(Passage way)
+    {
+        var isCave = way == Depths.Passages[1];
+        if (!IsDeep && !(isCave ? _journey.IsCaveOpen : _journey.IsBlackKnightBeaten))
+        {
+            return;
+        }
+
+        if (isCave && !_journey.IsCaveOpen)
+        {
+            _journey.IsCaveOpen = true;
+            _file?.Save(_journey.ToData());
+        }
+
+        _sounds?.Play("door", 0.5f);
+        _goal = IsDeep ? (way.Outside.Place, way.Outside.Heading, isCave ? "A way back to the valley" : "The Graveyard") : (way.Inside.Place, way.Inside.Heading, way.Title);
+    }
+
+    /// <summary>
+    /// Brings the knight to the other side of a door while the picture is dark.
+    /// </summary>
+    private void StepPassage()
+    {
+        if (_goal is not { } goal || _fade > 0)
+        {
+            return;
+        }
+
+        _goal = null;
+        // comes in a few steps ahead, which leaves room for the camera behind him
+        Player.MoveTo(goal.Place + (Knight.ToDirection(goal.Heading) * Depths.Entry), goal.Heading);
+        _hero.Settle();
+        _camera = new FollowCamera(goal.Heading);
+        _camera.Step(0, _hero.Place, _castle.Obstacles);
+        ShowTitle(goal.Title);
+    }
+
+    private int? FindChest()
+    {
+        for (var i = 0; i < Depths.Chests.Count; i++)
+        {
+            if (!_journey.IsEmpty(i) && Vector2.Distance(Depths.Chests[i].Place, Player.Place) < ChestReach)
+            {
+                return i;
+            }
+        }
+
+        return null;
+    }
+
+    private void OpenChest(int chest)
+    {
+        _journey.OpenChest(chest);
+        if (chest == 0)
+        {
+            _journey.Gain(ChestSouls);
+        }
+        else
+        {
+            Player.AddDrink();
+        }
+
+        _file?.Save(_journey.ToData());
+        _sounds?.Play("door", 0.3f, 0, 0.3f);
+        ShowTitle(chest == 0 ? $"{ChestSouls} souls found" : "One more drink found");
     }
 
     /// <summary>
@@ -575,13 +880,42 @@ public sealed class FallenKeepGame : SampleGame
         ShowFireMenu(0);
     }
 
+    private void ShowTalk(Person person, int index)
+    {
+        _friend = person;
+        var topics = Talk.GetTopics(person.Friend, _journey);
+        _menu = new Menu(person.Name, [.. topics.Select((topic, i) => new MenuLine(topic.Label, () => Ask(person, topic, i), topic.Value, topic.Answer, topic.IsOpen)),
+            new MenuLine("Farewell", CloseMenu)], CloseMenu, Math.Min(index, topics.Count));
+    }
+
+    private void Ask(Person person, Topic topic, int index)
+    {
+        if (topic.Act is null)
+        {
+            return;
+        }
+
+        var drinks = _journey.Flasks;
+        topic.Act();
+        for (var i = drinks; i < _journey.Flasks; i++)
+        {
+            Player.AddDrink();
+        }
+
+        Player.Equip(_journey.Build);
+        _file?.Save(_journey.ToData());
+        _sounds?.Play("fire", 0.3f);
+        ShowTalk(person, index);
+    }
+
     private void ShowFireMenu(int index)
     {
         var canTravel = _journey.LitFires.Count > 1;
         _menu = new Menu(_castle.Rests[_shrine].Name, [
             new MenuLine("Go on", CloseMenu, "", "Saved. The foes are back at their posts"),
             new MenuLine("Grow stronger", () => ShowGrowMenu(0), $"{_journey.Souls} souls", "Souls of the fallen make the knight stronger"),
-            new MenuLine("Travel", ShowTravelMenu, "", canTravel ? "Go to another lit fire" : "Light a second fire to travel", canTravel)
+            new MenuLine("Travel", ShowTravelMenu, "", canTravel ? "Go to another lit fire" : "Light a second fire to travel", canTravel),
+            new MenuLine("Grimoire", () => ShowGrimoire(() => ShowFireMenu(3)), "", "What the knight has learnt")
         ], CloseMenu, index);
     }
 
@@ -639,7 +973,23 @@ public sealed class FallenKeepGame : SampleGame
             return;
         }
 
-        _menu = new Menu("Pause", [new MenuLine("Go on", CloseMenu), new MenuLine("Begin a new journey", AskForNewJourney), new MenuLine("Quit", Exit)], CloseMenu);
+        _menu = new Menu("Pause", [
+            new MenuLine("Go on", CloseMenu), new MenuLine("Grimoire", () => ShowGrimoire(Pause)),
+            new MenuLine(IsFullScreen ? "Show in a window" : "Fill the screen", SwitchScreen), new MenuLine("Begin a new journey", AskForNewJourney),
+            new MenuLine("Quit", Exit)
+        ], CloseMenu);
+    }
+
+    private void ShowGrimoire(Action leave)
+    {
+        // does nothing when a page is chosen, because its text is already there
+        _menu = new Menu("Grimoire", [.. Grimoire.GetPages(HasPad).Select(page => new MenuLine(page.Title, () => { }, "", page.Text)), new MenuLine("Back", leave)], leave);
+    }
+
+    private void SwitchScreen()
+    {
+        ToggleFullScreen();
+        Pause();
     }
 
     private void AskForNewJourney()
@@ -650,13 +1000,13 @@ public sealed class FallenKeepGame : SampleGame
     private void StartAgain()
     {
         CloseMenu();
-        Begin(new Journey(_castle.Shrines.Count));
+        Begin(_journey.StartAgain());
         _file?.Save(_journey.ToData());
     }
 
     private void CloseMenu()
     {
-        (_menu, _isResting, _isRollBlocked) = (null, false, true);
+        (_menu, _friend, _isResting, _isRollBlocked) = (null, null, false, true);
     }
 
     private void StepMenu(Menu menu)
@@ -681,18 +1031,25 @@ public sealed class FallenKeepGame : SampleGame
     private void DrawFoes()
     {
         var look = Matrix.CreateLookAt(_camera.Eye, _camera.Eye + _camera.Forward, Vector3.Up);
-        var guardian = _battle.Guardian;
-        foreach (var (foe, actor) in _foes.Where(entry => entry.Foe.IsAwake))
+        var guardian = _battle.Boss;
+        foreach (var (foe, actor) in _foes.Where(entry => entry.Foe.IsAwake || entry.Foe == _battle.Target))
         {
-            if (foe != guardian && foe.Body.HealthShare < 1 && FindPixel(actor.Place + new Vector3(0, 2.15f, 0)) is { } head)
+            if (foe != guardian && foe.Body.HealthShare < 1 && !foe.Body.IsDead && FindPixel(actor.Place + new Vector3(0, foe.Body.Tall + 0.35f, 0)) is { } head)
             {
                 _lettering.ShowFoeBar(head, foe.Body.HealthShare);
             }
 
-            if (foe == _battle.Target && FindPixel(actor.Place + new Vector3(0, 1.15f * foe.Body.Size, 0)) is { } chest)
+            // marks the foe before he knows it too, and not only in a fight
+            if (foe == _battle.Target && !foe.Body.IsDead && FindPixel(actor.Place + new Vector3(0, 0.64f * foe.Body.Tall, 0)) is { } chest)
             {
                 _lettering.ShowMark(chest);
             }
+        }
+
+        if (_battle.Opening is { } open && !Player.IsBusy && _foes.Find(entry => entry.Foe == open).Actor is { } body
+            && FindPixel(body.Place + new Vector3(0, open.Body.Tall + 0.18f, 0)) is { } top)
+        {
+            _lettering.ShowPointer(top);
         }
 
         if (guardian is not null)

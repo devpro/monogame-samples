@@ -37,11 +37,12 @@ public sealed class WindSound : IDisposable
         }
     }
 
-    public void Step(float time, float z)
+    /// <param name="share">How much of the wind is heard, from 0 to 1.</param>
+    public void Step(float time, float z, float share)
     {
         var gust = 0.5f + (0.3f * MathF.Sin(time * 0.37f)) + (0.2f * MathF.Sin((time * 0.83f) + 1));
         var height = Land.Ease(120, 0, z);
-        _instance.Volume = MathHelper.Clamp(0.12f + (gust * 0.16f) + (height * 0.10f), 0, 1) * Land.Ease(0, 3, time);
+        _instance.Volume = MathHelper.Clamp(0.12f + (gust * 0.16f) + (height * 0.10f), 0, 1) * Land.Ease(0, 3, time) * share;
         _instance.Pitch = MathHelper.Clamp((gust * 0.3f) - 0.25f, -1, 1);
     }
 
