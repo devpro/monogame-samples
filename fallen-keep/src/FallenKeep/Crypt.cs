@@ -27,6 +27,7 @@ public static class Crypt
         // stands behind the wall of the corridor, where nobody walks
         castle.AddShrine("The Silent Crypt", Middle - 6.4f, 60);
         AddCrate(castle, assets, 0);
+        AddCrate(castle, assets, 2);
     }
 
     /// <summary>
@@ -160,14 +161,7 @@ public static class Crypt
             return;
         }
 
-        // leaves the wall open where it has fallen into the cave
-        Add(GetHole(from), GetHole(to), high1, high2);
-
-        float GetHole(Vector2 place)
-        {
-            var outside = place + (way * 0.02f);
-            return outside.X < Depths.Break && outside.Y > 20 ? MathF.Min(room.GetCeiling(place.X), floor + Depths.GetCaveHeight(outside)) : floor;
-        }
+        Add(floor, floor, high1, high2);
 
         void Add(float bottom1, float bottom2, float top1, float top2)
         {
@@ -191,7 +185,8 @@ public static class Crypt
     {
         (int Room, float[] Rows)[] list =
         [
-            (0, [94.5f, 98, 101.5f]), (2, [54.5f, 59, 64, 68, 72.5f, 77]), (5, [29, 34, 40, 46, 51]), (6, [18, 22.5f]), (7, [-12.5f, -7.5f, -0.5f, 6.5f, 12.5f])
+            (0, [94.5f, 98, 101.5f]), (2, [54.5f, 59, 64, 68, 72.5f, 77]), (5, [29, 34, 40, 46, 51]), (6, [18, 22.5f]), (9, [31, 36, 44, 49]),
+            (7, [-12.5f, -7.5f, -0.5f, 6.5f, 12.5f])
         ];
         var wall = castle.Shapes[Stone.Crypt];
         (wall.Place, wall.Tint) = (Matrix.Identity, s_rib);
@@ -253,6 +248,10 @@ public static class Crypt
         castle.AddModel(door, Matrix.CreateScale(1.25f) * Matrix.CreateRotationY(MathHelper.Pi) * Matrix.CreateTranslation(Middle, 0.02f, 103.7f),
             new Color(0.7f, 0.66f, 0.62f, 0f));
         castle.Obstacles.AddWall(Middle - 1.4f, 103.5f, Middle + 1.4f, 104);
+
+        // leaves the chamber of the keeper by a stair, whose door looks like the first one
+        castle.AddModel(door, Matrix.CreateScale(1.1f) * Matrix.CreateTranslation(Middle + 10.6f, Deep + 0.02f, -15.75f), new Color(0.7f, 0.66f, 0.62f, 0f));
+        castle.Obstacles.AddWall(Middle + 9.3f, -16, Middle + 11.9f, -15.5f);
         castle.AddBrazier(Middle - 2.6f, 102.4f);
         castle.AddBrazier(Middle + 2.6f, 93.6f);
         castle.AddModel(Load(assets, "kite_shield"), Matrix.CreateScale(1.1f) * Matrix.CreateRotationX(-0.2f) * Matrix.CreateRotationY(MathHelper.PiOver2)
@@ -311,8 +310,8 @@ public static class Crypt
             castle.AddBrazier(Middle + (side * 3.6f), 28);
         }
 
-        // keeps the west side free in the middle, where the wall is broken
-        foreach (var (x, z, isOpen) in new[] { (8.1f, 31.5f, false), (8.1f, 37, true), (8.1f, 43, false), (8.1f, 48.5f, false), (-8.1f, 31.5f, true), (-8.1f, 48.5f, false) })
+        foreach (var (x, z, isOpen) in new[] { (8.1f, 31.5f, false), (8.1f, 37, true), (8.1f, 43, false), (8.1f, 48.5f, false), (-8.1f, 31.5f, true), (-8.1f, 37, false),
+            (-8.1f, 43, true), (-8.1f, 48.5f, false) })
         {
             AddTomb(castle, Middle + x, z, isOpen);
         }
@@ -335,6 +334,25 @@ public static class Crypt
             castle.AddModel(shield, Matrix.CreateScale(1.25f) * Matrix.CreateRotationY(turn) * Matrix.CreateTranslation(Middle + x, Deep + 2.5f, z),
                 new Color(0.75f, 0.7f, 0.68f, 0f));
         }
+
+        // fills the ossuary with rows of the dead
+        var ossuary = Depths.Rooms[9];
+        foreach (var z in new[] { 32.5f, 47.5f })
+        {
+            foreach (var x in new[] { 21.5f, 29.5f })
+            {
+                AddPillar(castle, ossuary, Middle + x, z, 0.5f);
+            }
+        }
+
+        foreach (var (x, z, isOpen) in new[] { (19.3f, 34.5f, false), (19.3f, 45.5f, true), (25.5f, 36.6f, true), (25.5f, 43.4f, false), (31.6f, 34.5f, false), (31.6f, 40, true) })
+        {
+            AddTomb(castle, Middle + x, z, isOpen);
+        }
+
+        castle.AddBrazier(Middle + 25.5f, 30.4f);
+        castle.AddBrazier(Middle + 25.5f, 49.6f);
+        AddRay(castle, new Vector3(Middle + 25.5f, Deep, 40), 1.3f, 6);
 
         // ends the chamber with the queen in stone, over the place where the keeper prays
         var statue = Load(assets, "gothic_statue");

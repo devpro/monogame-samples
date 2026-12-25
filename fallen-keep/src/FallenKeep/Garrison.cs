@@ -25,13 +25,21 @@ public static class Garrison
         (new(37, 92), -0.9f, Vector2.Zero, Build.Wolf)
     ];
 
-    // counts from the middle of the crypt, and looks at the one who comes in. One prays at a tomb, for a knight who crouches
+    // counts from the middle of the crypt, and looks at the one who comes in. One prays at a tomb, for a knight who crouches.
+    // the crypt belongs to the dead, and the cave to the spiders, whose nests grow with the depth
     private static readonly (float X, float Z, float Heading, Build Build)[] s_deepPosts =
     [
-        (0.4f, 75, 0, Build.Hollow), (0.8f, 45.5f, 0, Build.Hollow), (6.6f, 40.1f, MathHelper.PiOver2, Build.Hollow), (-4, 34, 0.2f, Build.Hollow),
+        (0.9f, 84, 0, Build.Squire), (0.4f, 75, 0, Build.Hollow), (7.9f, 68.2f, -1.2f, Build.Hollow), (0.8f, 45.5f, 0, Build.Hollow),
+        (6.6f, 40.1f, MathHelper.PiOver2, Build.Hollow), (-4, 34, 0.2f, Build.Hollow),
         (2.6f, 30.5f, 0, Build.Squire), (4, 33.5f, -0.2f, Build.Squire), (0, 33, 0, Build.Squire),
-        (-33.5f, 51, 2.3f, Build.Hollow), (-46.5f, 60, 2, Build.Spider), (-39.5f, 71, 2.6f, Build.Spider), (-36.4f, 66, 2.9f, Build.Spider),
-        (-35.5f, 77.5f, -2.7f, Build.Hollow)
+        (-3, 41.5f, 0.3f, Build.Squire), (3, 39.5f, -0.2f, Build.Squire), (0, 20.5f, 0, Build.Hollow),
+        (22.5f, 40, -MathHelper.PiOver2, Build.Hollow), (28.5f, 38, -1.4f, Build.Hollow), (28, 42.4f, -1.7f, Build.Squire), (24, 47, -2.6f, Build.Squire),
+        (30, 45, 0.6f, Build.Hollow),
+        (-36.5f, 75, 0.7f, Build.Spider), (-46.5f, 60, 2, Build.Spider), (-39.5f, 71, 2.6f, Build.Spider), (-37.5f, 61, 0.4f, Build.Spider),
+        (-32.5f, 50, -0.4f, Build.Spider), (-47, 42.5f, 1.2f, Build.Spider), (-60.5f, 37.5f, 1.2f, Build.Spider), (-65, 33, 1.2f, Build.Spider),
+        (-64.5f, 39.2f, 1.5f, Build.Spider),
+        (-61, 32.4f, 1, Build.Spider), (-71.5f, 69, 1.3f, Build.Spider), (-77.5f, 70.5f, 1.4f, Build.Spider),
+        (-74, 76.5f, 1.6f, Build.Spider), (-83.5f, 86, 2.9f, Build.Spider), (-79, 95, 2.9f, Build.Spider), (-75.5f, 27.5f, 1, Build.Spider)
     ];
 
     /// <param name="isGuardianBeaten">Tells that the guardian of the court must not come back.</param>
@@ -51,7 +59,7 @@ public static class Garrison
         foes.AddRange(s_wolves.Select(wolf => new Foe(GetName(wolf.Build), wolf.Build, wolf.Place, wolf.Heading, 17, 34, getTravel) { Beat = wolf.Beat }));
         if (!isBroodmotherBeaten)
         {
-            foes.Add(new Foe("Broodmother", Build.Broodmother, new Vector2(Depths.Middle - 43.5f, 66), 2.6f, 9, 20, getTravel));
+            foes.Add(new Foe("Broodmother", Build.Broodmother, new Vector2(Depths.Middle - 89, 9), 0.6f, 11, 24, getTravel));
         }
 
         if (!isWerewolfBeaten)

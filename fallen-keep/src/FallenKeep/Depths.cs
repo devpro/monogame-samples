@@ -41,7 +41,7 @@ public readonly record struct Room(float Left, float Top, float Right, float Bot
 public sealed record Passage(string Name, string Title, (Vector2 Place, float Heading) Outside, (Vector2 Place, float Heading) Inside);
 
 /// <summary>
-/// Knows the crypt and the cave behind it. They lie far beside the land, because the ground there has only one height for each place.
+/// Knows the crypt and the cave, which are two places without a way between them. They lie far beside the land, because the ground there has only one height for each place.
 /// </summary>
 public static class Depths
 {
@@ -58,20 +58,35 @@ public static class Depths
     public const float Deep = -5;
 
     /// <summary>
-    /// Is where the wall of the great hall is broken, toward the cave.
+    /// Is the side of the crypt behind which the rock of the cave begins.
     /// </summary>
-    public const float Break = Middle - 10;
+    public const float CaveSide = Middle - 10;
 
     private const float StairsTop = 91;
     private const float StairsBottom = 80;
     private const float Edge = 250;
 
-    // is a chain of round hollows: each one is joined to the next one
+    /// <summary>
+    /// Gets the end of the cave, where fallen stones close the way.
+    /// </summary>
+    public static Vector2 FarEnd { get; } = new(Middle - 92, -3);
+
+    // is a chain of round hollows: each one is joined to the next one. It goes from the far end back to the mouth
     private static readonly (Vector2 Middle, float Radius)[] s_hollows =
     [
-        (new(Middle - 8, 38.5f), 2.3f), (new(Middle - 21, 40), 2.9f), (new(Middle - 33, 50), 3.4f), (new(Middle - 42, 64), 9), (new(Middle - 35, 80), 3),
+        (FarEnd, 2.8f), (new(Middle - 88, 12), 9.5f), (new(Middle - 76, 28), 3), (new(Middle - 63, 36), 6.5f), (new(Middle - 47, 42), 3), (new(Middle - 33, 50), 4.2f),
+        (new(Middle - 42, 64), 9), (new(Middle - 35, 80), 3),
         (new(Middle - 24, 92), 7), (new(Middle - 24, 104), 2.6f), (new(Middle - 24, 112), 2.4f)
     ];
+
+    // leaves the first chain in its widest hollow, and ends at a treasure
+    private static readonly (Vector2 Middle, float Radius)[] s_branch =
+    [
+        (new(Middle - 42, 64), 9), (new(Middle - 58, 71), 2.8f), (new(Middle - 74, 72), 8.5f), (new(Middle - 84, 85), 3), (new(Middle - 80, 97), 5)
+    ];
+
+    private static readonly ((Vector2 Middle, float Radius) From, (Vector2 Middle, float Radius) To)[] s_links =
+        [.. s_hollows.Zip(s_hollows.Skip(1)), .. s_branch.Zip(s_branch.Skip(1))];
 
     public static IReadOnlyList<Room> Rooms { get; } =
     [
@@ -85,19 +100,25 @@ public static class Depths
         // the great hall, and the chamber of the keeper behind it
         new(Middle - 10, 26, Middle + 10, 53, Deep, 3, 3.4f),
         new(Middle - 2, 14, Middle + 2, 27, Deep, -0.5f, 1.3f),
-        new(Middle - 13, -16, Middle + 13, 15, Deep, 5, 4)
+        new(Middle - 13, -16, Middle + 13, 15, Deep, 5, 4),
+        // the ossuary, east of the great hall, and the way to it
+        new(Middle + 9, 38.5f, Middle + 18, 41.5f, Deep, -1.2f, 1),
+        new(Middle + 17, 29, Middle + 33.5f, 51, Deep, 1, 2.8f)
     ];
 
     public static IReadOnlyList<Passage> Passages { get; } =
     [
         new("the crypt", "The Silent Crypt", (Ruins.Graveyard + new Vector2(5.6f, 0), -MathHelper.PiOver2), (new(Middle, 102), MathHelper.Pi)),
-        new("the cave", "The Weeping Hollow", (Ruins.CaveMouth + new Vector2(2.6f, 0), MathHelper.PiOver2), (new(Middle - 24, 111), MathHelper.Pi))
+        new("the cave", "The Weeping Hollow", (Ruins.CaveMouth + new Vector2(2.6f, 0), MathHelper.PiOver2), (new(Middle - 24, 111), MathHelper.Pi)),
+        // is the stair behind the keeper, which spares the long way back
+        new("the graves", "The Silent Crypt", (Ruins.Graveyard + new Vector2(5.6f, 0), -MathHelper.PiOver2), (new(Middle + 10.6f, -14.2f), 0))
     ];
 
     /// <summary>
     /// Gets the chests, each one with the direction of its front.
     /// </summary>
-    public static IReadOnlyList<(Vector2 Place, float Heading)> Chests { get; } = [(new(Middle + 8.3f, 66), -MathHelper.PiOver2), (new(Middle - 48, 68.5f), 2.2f)];
+    public static IReadOnlyList<(Vector2 Place, float Heading)> Chests { get; } = [(new(Middle + 8.3f, 66), -MathHelper.PiOver2), (new(Middle - 94.3f, 13.5f), MathHelper.PiOver2),
+        (new(Middle + 32, 47.5f), -MathHelper.PiOver2), (new(Middle - 80.5f, 99.5f), MathHelper.Pi)];
 
     public static bool Contains(float x)
     {
@@ -114,7 +135,7 @@ public static class Depths
     /// </summary>
     public static bool IsCave(Vector2 place)
     {
-        return place.X < Break && Contains(place) && !Rooms.Any(room => room.Contains(place));
+        return place.X < CaveSide && Contains(place) && !Rooms.Any(room => room.Contains(place));
     }
 
     /// <summary>
@@ -128,34 +149,33 @@ public static class Depths
     public static float GetCaveDistance(Vector2 place)
     {
         var least = float.MaxValue;
-        for (var i = 0; i + 1 < s_hollows.Length; i++)
+        foreach (var ((from, first), (to, last)) in s_links)
         {
-            var ((from, first), (to, last)) = (s_hollows[i], s_hollows[i + 1]);
             var share = MathHelper.Clamp(Vector2.Dot(place - from, to - from) / (to - from).LengthSquared(), 0, 1);
             // stays narrow between two hollows, so that each one feels like a room
             var width = MathHelper.Lerp(MathF.Min(first, 3), MathF.Min(last, 3), share);
             least = MathF.Min(least, Vector2.Distance(place, Vector2.Lerp(from, to, share)) - width);
-            least = MathF.Min(least, Vector2.Distance(place, from) - first);
+            least = MathF.Min(least, MathF.Min(Vector2.Distance(place, from) - first, Vector2.Distance(place, to) - last));
         }
 
-        // roughens the walls, but not where the cave meets the masonry
-        return least + ((Noise.Get(place.X * 0.45f, place.Y * 0.45f) - 0.5f) * 1.5f * Land.Ease(Break, Break - 6, place.X));
+        // roughens the walls, but leaves the masonry of the crypt alone
+        return least + ((Noise.Get(place.X * 0.45f, place.Y * 0.45f) - 0.5f) * 1.5f * Land.Ease(CaveSide, CaveSide - 6, place.X));
     }
 
     public static float GetFloor(float x, float z)
     {
-        if (x > Break)
+        if (x > CaveSide)
         {
             return MathHelper.Lerp(Deep, 0, MathHelper.Clamp((z - StairsBottom) / (StairsTop - StairsBottom), 0, 1));
         }
 
-        if (x > Middle - 11 || z < 20)
+        if (x > Middle - 14 && z < 20)
         {
             return Deep;
         }
 
         var rough = ((Noise.Get(x * 0.13f, z * 0.13f) - 0.5f) * 1.8f) + ((Noise.Get(x * 0.5f, z * 0.5f) - 0.5f) * 0.35f);
-        return Deep + (rough * Land.Ease(Break - 1, Break - 9, x)) + (3 * Land.Ease(74, 108, z));
+        return Deep + (rough * Land.Ease(CaveSide - 1, CaveSide - 9, x)) + (3 * Land.Ease(74, 108, z)) - (4 * Land.Ease(Middle - 42, Middle - 82, x));
     }
 
     /// <summary>

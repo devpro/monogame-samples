@@ -4,19 +4,21 @@ using SampleKit.Models;
 namespace FallenKeep;
 
 /// <summary>
-/// Hollows the cave behind the broken wall of the crypt, and lets plants glow and daylight fall into it.
+/// Hollows the cave under the western cliff, and lets plants glow and daylight fall into it.
 /// </summary>
 public static class Cave
 {
     private const float Cell = 0.5f;
-    private const float Left = Depths.Middle - 56;
-    private const float Top = 30;
+    private const float Left = Depths.Middle - 103;
+    private const float Top = -9;
     private const float Bottom = 118;
 
     // marks where plants glow, which also shows the way
     private static readonly Vector2[] s_glades =
     [
-        new(-17.5f, 38.6f), new(-27.5f, 46.6f), new(-35.5f, 57.5f), new(-49.5f, 61), new(-41, 71.5f), new(-34, 79), new(-29.5f, 88.5f), new(-19, 95.5f), new(-25.5f, 107)
+        new(-52.5f, 69), new(-66.5f, 74.5f), new(-79, 66), new(-77.5f, 79), new(-84, 87.5f), new(-76.5f, 98), new(-95, 5.5f), new(-81.5f, 17.5f), new(-88, 20.5f),
+        new(-75, 25.5f), new(-67.5f, 40), new(-58, 32), new(-46.5f, 44.5f), new(-31, 47.5f), new(-35.5f, 57.5f), new(-49.5f, 61), new(-41, 71.5f),
+        new(-34, 79), new(-29.5f, 88.5f), new(-19, 95.5f), new(-25.5f, 107)
     ];
 
     public static void Build(Castle castle, string assets)
@@ -27,11 +29,14 @@ public static class Cave
             Plant(castle, glade + new Vector2(Depths.Middle, 0), random);
         }
 
-        // shows the great hollow from far, where the treasure waits
+        // shows the two wide hollows from far
+        Crypt.AddRay(castle, At(-88, 11), 2.6f, 9);
         Crypt.AddRay(castle, At(-43, 63.5f), 2.4f, 9);
         Crypt.AddRay(castle, At(-23, 92.5f), 1.3f, 7.5f);
         castle.AddShrine("The Weeping Hollow", Depths.Middle - 28.6f, 92);
+        Crypt.AddRay(castle, At(-75, 71), 1.8f, 8);
         Crypt.AddCrate(castle, assets, 1);
+        Crypt.AddCrate(castle, assets, 3);
         castle.AddSword(At(-43.6f, 63), 0.5f, 0.1f, 1.1f, new Color(0.55f, 0.5f, 0.45f, 0.1f));
         SpreadRocks(castle, assets, random);
 
@@ -50,7 +55,7 @@ public static class Cave
     /// </summary>
     public static IReadOnlyList<(List<StoneVertex> Vertices, List<int> Indices)> CreateShell()
     {
-        var columns = (int)((Depths.Break - Left) / Cell);
+        var columns = (int)((Depths.CaveSide - Left) / Cell);
         var rows = (int)((Bottom - Top) / Cell);
         var depths = new float[columns + 1, rows + 1];
         for (var i = 0; i <= columns; i++)
@@ -81,9 +86,9 @@ public static class Cave
         }
 
         var random = new Random(4);
-        for (var i = 0; i < 260; i++)
+        for (var i = 0; i < 620; i++)
         {
-            var place = new Vector2(MathHelper.Lerp(Left, Depths.Break - 2, random.NextSingle()), MathHelper.Lerp(Top, Bottom - 6, random.NextSingle()));
+            var place = new Vector2(MathHelper.Lerp(Left, Depths.CaveSide - 2, random.NextSingle()), MathHelper.Lerp(Top, Bottom - 6, random.NextSingle()));
             var depth = -Depths.GetCaveDistance(place);
             var size = 0.25f + (random.NextSingle() * 0.75f);
             if (depth > 1)
@@ -192,10 +197,20 @@ public static class Cave
     private static void SpreadRocks(Castle castle, string assets, Random random)
     {
         var set = GltfModel.Load(Path.Combine(assets, "Castle/rock_moss_set_01/rock_moss_set_01.gltf"));
-        // lets the stones of the broken wall lie on both sides of the hole
+        // closes the far end with a heap of boulders, which leaves a crack for the light behind it
+        foreach (var (x, z, up, size) in new[]
+        {
+            (-1.9f, 0.2f, 0.5f, 1.7f), (1.8f, 0.1f, 0.4f, 1.8f), (0.1f, -0.6f, 0.9f, 1.6f), (-0.9f, -0.9f, 2.4f, 1.4f), (1, -0.8f, 2.6f, 1.3f)
+        })
+        {
+            AddRock(castle, set, random, Depths.FarEnd + new Vector2(x, z), size, up);
+        }
+
+        castle.Lamps.Add(new Lamp(At(-92, -1.2f) + new Vector3(0, 2.6f, 0), new Vector3(0.75f, 0.8f, 0.82f), 7));
         foreach (var (x, z, size) in new[]
         {
-            (-9.3f, 41.4f, 0.55f), (-10.8f, 36.4f, 0.7f), (-9.2f, 36, 0.4f), (-12, 41.8f, 0.6f), (-48.6f, 57.8f, 1.1f), (-36, 68, 0.9f), (-44, 72.5f, 1.2f), (-51, 64.5f, 1),
+            (-70, 65.8f, 1.1f), (-81, 73.5f, 0.9f), (-81.5f, 7, 1.1f), (-94.5f, 19, 1.2f), (-83, 19.5f, 0.8f), (-68.4f, 32.8f, 1), (-58.6f, 39.8f, 0.9f),
+            (-48.6f, 57.8f, 1.1f), (-36, 68, 0.9f), (-44, 72.5f, 1.2f), (-51, 64.5f, 1),
             (-18.6f, 88.4f, 0.8f), (-29, 97, 0.9f), (-26.3f, 112.6f, 0.8f), (-21.6f, 112.9f, 0.9f)
         })
         {
@@ -203,12 +218,12 @@ public static class Cave
         }
     }
 
-    private static void AddRock(Castle castle, GltfModel set, Random random, Vector2 place, float size)
+    private static void AddRock(Castle castle, GltfModel set, Random random, Vector2 place, float size, float up = 0)
     {
         var part = set.Parts[random.Next(set.Parts.Count)];
         var home = set.RestMatrices[part.Node].Translation;
         castle.AddModel(set, Matrix.CreateTranslation(-home) * Matrix.CreateScale(size) * Matrix.CreateRotationY(random.NextSingle() * 6.28f)
-            * Matrix.CreateTranslation(place.X, Land.GetFloor(place.X, place.Y) + (size * 0.15f), place.Y), new Color(1f, 1f, 1f, 0.4f), other => other == part);
+            * Matrix.CreateTranslation(place.X, Land.GetFloor(place.X, place.Y) + (size * 0.15f) + up, place.Y), new Color(1f, 1f, 1f, 0.4f), other => other == part);
         castle.Obstacles.AddRound(place.X, place.Y, size * 0.9f);
     }
 

@@ -20,13 +20,41 @@ public class DepthsTest
     }
 
     [Fact]
-    public void KnightWalksThroughTheBrokenWallToTheWayOutOfTheCave()
+    public void KnightWalksFromTheMouthOfTheCaveToTheBroodmother()
     {
         var knight = Walk(
-            new(Middle, 40), new(Middle - 8, 39), new(Middle - 21, 40), new(Middle - 33, 50), new(Middle - 40, 62), new(Middle - 35, 80), new(Middle - 24, 91),
-            Depths.Passages[1].Inside.Place);
+            Depths.Passages[1].Inside.Place, new(Middle - 24, 91), new(Middle - 35, 80), new(Middle - 40, 62), new(Middle - 33, 50), new(Middle - 47, 42), new(Middle - 63, 36),
+            new(Middle - 76, 28), new(Middle - 88, 12));
 
-        Vector2.Distance(knight.Place, Depths.Passages[1].Inside.Place).Should().BeLessThan(1);
+        Vector2.Distance(knight.Place, new(Middle - 88, 12)).Should().BeLessThan(1);
+    }
+
+    [Fact]
+    public void CryptAndCaveAreTwoPlaces()
+    {
+        for (var z = 26f; z < 53; z += 0.5f)
+        {
+            Depths.GetDistance(new(Middle - 11, z)).Should().BePositive($"the wall of the great hall is closed at {z}");
+        }
+
+        Depths.IsCave(new(Middle - 40, 62)).Should().BeTrue();
+        Depths.IsCave(new(Middle - 12, 0)).Should().BeFalse();
+    }
+
+    [Fact]
+    public void KnightReachesTheStairBehindTheKeeper()
+    {
+        var stair = Depths.Passages[2].Inside.Place;
+
+        Vector2.Distance(Walk(new(Middle, -5), new(Middle + 6, -11), stair).Place, stair).Should().BeLessThan(1);
+    }
+
+    [Fact]
+    public void OnlySpidersLiveInTheCave_AndNoneInTheCrypt()
+    {
+        var foes = Garrison.Create((_, _) => 0, false).Where(foe => Depths.Contains(foe.Home)).ToList();
+
+        foes.Should().AllSatisfy(foe => (foe.Body.Beast == Beast.Spider).Should().Be(Depths.IsCave(foe.Home), foe.Name));
     }
 
     [Fact]
@@ -44,7 +72,18 @@ public class DepthsTest
     {
         var chest = Depths.Chests[1].Place;
 
-        Vector2.Distance(Walk(new(Middle - 40, 62), chest).Place, chest).Should().BeLessThan(1.4f);
+        Vector2.Distance(Walk(new(Middle - 88, 12), chest).Place, chest).Should().BeLessThan(1.4f);
+    }
+
+    [Fact]
+    public void KnightReachesTheTwoHiddenTreasures()
+    {
+        var (ossuary, hollow) = (Depths.Chests[2].Place, Depths.Chests[3].Place);
+
+        Vector2.Distance(Walk(new(Middle, 40), new(Middle + 14, 40), new(Middle + 22.5f, 40), new(Middle + 29, 41.7f), new(Middle + 30, 45), ossuary).Place, ossuary)
+            .Should().BeLessThan(1.6f);
+        Vector2.Distance(Walk(new(Middle - 42, 64), new(Middle - 58, 71), new(Middle - 74, 72), new(Middle - 84, 85), new(Middle - 80, 96), hollow).Place, hollow)
+            .Should().BeLessThan(1.6f);
     }
 
     [Fact]
@@ -104,9 +143,9 @@ public class DepthsTest
     public void HeadsFitUnderTheRockOfTheCave()
     {
         var random = new Random(2);
-        for (var i = 0; i < 4000; i++)
+        for (var i = 0; i < 12000; i++)
         {
-            var place = new Vector2(Middle - 11 - (random.NextSingle() * 40), 32 + (random.NextSingle() * 84));
+            var place = new Vector2(Middle - 14 - (random.NextSingle() * 87), -6 + (random.NextSingle() * 122));
             if (Depths.GetCaveDistance(place) < -Knight.Radius)
             {
                 Depths.GetCaveHeight(place).Should().BeGreaterThan(1.7f, $"at {place}");

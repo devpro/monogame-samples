@@ -24,11 +24,12 @@ Ruins stand beside the path:
 
 - **The Silent Crypt**: its door in the graveyard opens after the fall of the Black Knight.
   Stairs, a corridor and a hall with tombs lead to Morvane, the keeper, who falls once.
-- **The Weeping Hollow**: a broken wall of the hall leads into a cave, where mushrooms give the light.
-  Spiders live there, and their mother sleeps on the hammer of the smith.
-  Its way out comes up in the west of the valley, and opens from the inside only.
+  An ossuary lies east of the hall, and a stair behind the keeper leads back to the graves.
+- **The Weeping Hollow**: a cave under the western cliff, open from the start, where mushrooms give the light.
+  Only spiders live there, more of them with each hall, and their mother sleeps at the end on the hammer of the smith.
+  Fallen stones close the way behind her.
 
-Each of them has a fire and a crate with a treasure, which stays open once it is empty.
+Each of them has a fire and two crates with a treasure, which stay open once they are empty.
 
 ## Friends
 
@@ -161,7 +162,8 @@ File                            | Role
 `WorldRenderer.cs`, `Images.cs` | Draw the shadows, the land, the sky, the mist and the glow, and load the images
 `VideoSettings.cs`              | Holds the choices for the picture, and the three levels
 `Lettering.cs`                  | Writes the names of the places, the help, the bars and the menus
-`Sounds.cs`, `WindSound.cs`     | Play the blades and the steps, and make the wind
+`Sounds.cs`                     | Plays the blades, the steps and all other sounds
+`WindSound.cs`, `Bell.cs`       | Make the wind, and the bell of a treasure or a new strength
 `MusicPlayer.cs`                | Reads the music while it plays, and fades from one piece to the next
 `Grimoire.cs`                   | Keeps the advice, and knows what is learnt
 `Score.cs`                      | Chooses one music for each area and each boss

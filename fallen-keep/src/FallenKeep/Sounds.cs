@@ -35,6 +35,7 @@ public sealed class Sounds : IDisposable
             return;
         }
 
+        _effects["bell"] = [Bell.Create()];
         _music = new MusicPlayer(Path.Combine(assets, "Music"));
         foreach (var file in Directory.GetFiles(Path.Combine(assets, "Sounds"), "*.wav").Order())
         {
@@ -90,7 +91,8 @@ public sealed class Sounds : IDisposable
         }
 
         // changes each sound a little, because the ear knows a repeat at once
-        var change = (_random.NextSingle() - 0.5f) * 0.16f;
+        // leaves the bell alone, whose tone would sound out of tune
+        var change = name == "bell" ? 0 : (_random.NextSingle() - 0.5f) * 0.16f;
         versions[_random.Next(versions.Count)].Play(MathHelper.Clamp(volume, 0, 1), MathHelper.Clamp(pitch + change, -1, 1), MathHelper.Clamp(pan, -1, 1));
     }
 

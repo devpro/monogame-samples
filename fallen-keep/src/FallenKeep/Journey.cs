@@ -12,7 +12,7 @@ namespace FallenKeep;
 public sealed record JourneyData(
     int Rest, IReadOnlyList<int> LitFires, bool IsGateOpen, bool IsGuardianBeaten, bool IsBlackKnightBeaten = false,
     int Souls = 0, int Health = 0, int Stamina = 0, int Strength = 0, LostSouls? Lost = null,
-    bool IsKeeperBeaten = false, bool IsCaveOpen = false, IReadOnlyList<int>? Chests = null, IReadOnlyList<string>? Lessons = null,
+    bool IsKeeperBeaten = false, IReadOnlyList<int>? Chests = null, IReadOnlyList<string>? Lessons = null,
     IReadOnlyList<string>? Deeds = null, int Wolves = 0, int Blade = 0);
 
 /// <summary>
@@ -81,11 +81,6 @@ public sealed class Journey(int fires, JourneyData? data = null)
     /// Gets or sets if the keeper of the crypt has fallen, who does not come back.
     /// </summary>
     public bool IsKeeperBeaten { get; set; } = data?.IsKeeperBeaten ?? false;
-
-    /// <summary>
-    /// Gets or sets if the way out of the cave is free. It opens from the inside only.
-    /// </summary>
-    public bool IsCaveOpen { get; set; } = data?.IsCaveOpen ?? false;
 
     public Grimoire Grimoire { get; } = new(data?.Lessons);
 
@@ -281,7 +276,7 @@ public sealed class Journey(int fires, JourneyData? data = null)
     public JourneyData ToData()
     {
         return new JourneyData(
-            Rest, [.. _lit], IsGateOpen, IsGuardianBeaten, IsBlackKnightBeaten, Souls, _steps[0], _steps[1], _steps[2], Lost, IsKeeperBeaten, IsCaveOpen,
+            Rest, [.. _lit], IsGateOpen, IsGuardianBeaten, IsBlackKnightBeaten, Souls, _steps[0], _steps[1], _steps[2], Lost, IsKeeperBeaten,
             [.. _chests], Grimoire.Known, [.. _deeds.Select(deed => deed.ToString())], Wolves, Blade);
     }
 

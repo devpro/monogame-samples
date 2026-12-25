@@ -73,9 +73,9 @@ public static class Talk
                     "The weight of it! You went down there for this?\nCome, give me that blade.\nNow I can do real work.", "Give it back", () => journey.Do(Deed.HammerGiven))
                 : journey.Has(Deed.HammerAsked)
                     ? new Topic("Your hammer",
-                        "The cave lies behind the great hall of the crypt.\nThey nest where it is wide and dark.\nThe big one sleeps on my hammer.", "Not found")
+                        "The cave opens under the western cliff,\nnot far from the first fire.\nThe big one sleeps at its very end, on my hammer.", "Not found")
                     : new Topic("Where is your hammer?",
-                        "I fled through the cave under the graves.\nA thing with eight legs kept my hammer.\nBring it back, and I will forge like before.",
+                        "I once took shelter in the cave under the cliff.\nA thing with eight legs kept my hammer.\nBring it back, and I will forge like before.",
                         "Give your word", () => journey.Do(Deed.HammerAsked)));
         }
 

@@ -26,6 +26,7 @@ public sealed class FallenKeepGame : SampleGame
     private const float StabView = 1.05f;
 
     private const int ChestSouls = 600;
+    private const int HiddenSouls = 900;
 
     // are the moments of a crate: the lid moves, the treasure shows, and the knight stands up
     private const float LidTime = 0.7f;
@@ -41,7 +42,7 @@ public sealed class FallenKeepGame : SampleGame
     private static readonly string[] s_notes =
     [
         "The meadow, where the way begins", "The fallen wall, halfway to the gorge", "The last fire before the bridge", "In front of the keep, behind the gate",
-        "An empty chapel in the west", "Under the graves, beside the corridor", "In the cave, close to its way out"
+        "An empty chapel in the west", "Under the graves, beside the corridor", "In the cave under the cliff, close to its mouth"
     ];
 
     private static readonly Vector3 s_steel = new(0.50f, 0.49f, 0.48f);
@@ -331,9 +332,15 @@ public sealed class FallenKeepGame : SampleGame
 
         if (FindPassage() is { } way)
         {
-            return IsDeep ? $"{ActName}: {(way == Depths.Passages[1] && !_journey.IsCaveOpen ? "push the stones aside and go out" : "go up to the open land")}"
-                : way == Depths.Passages[1] ? _journey.IsCaveOpen ? $"{ActName}: go into {way.Name}" : "Stones close the cave. They can only be moved from the inside"
+            return way == Depths.Passages[2] && !_journey.IsKeeperBeaten ? "This door stays shut while the keeper lives"
+                : IsDeep ? $"{ActName}: go up to the open land"
+                : way == Depths.Passages[1] ? $"{ActName}: go into {way.Name}"
                 : _journey.IsBlackKnightBeaten ? $"{ActName}: go down into {way.Name}" : "The Black Knight guards the door of the crypt";
+        }
+
+        if (Vector2.Distance(Depths.FarEnd, Player.Place) < 5)
+        {
+            return "Fallen stones close the way. Far behind them, something howls";
         }
 
         if (FindChest() is not null)
@@ -704,7 +711,7 @@ public sealed class FallenKeepGame : SampleGame
         if (!Player.IsDead && _journey.TakeBack(Player.Place) is > 0 and var count)
         {
             _file?.Save(_journey.ToData());
-            _sounds?.Play("fire", 0.3f);
+            _sounds?.Play("bell", 0.4f);
             ShowTitle($"{count} souls found again");
         }
 
@@ -844,19 +851,13 @@ public sealed class FallenKeepGame : SampleGame
     private void GoThrough(Passage way)
     {
         var isCave = way == Depths.Passages[1];
-        if (!IsDeep && !(isCave ? _journey.IsCaveOpen : _journey.IsBlackKnightBeaten))
+        if (way == Depths.Passages[2] ? !_journey.IsKeeperBeaten : !IsDeep && !isCave && !_journey.IsBlackKnightBeaten)
         {
             return;
         }
 
-        if (isCave && !_journey.IsCaveOpen)
-        {
-            _journey.IsCaveOpen = true;
-            _file?.Save(_journey.ToData());
-        }
-
         _sounds?.Play("door", 0.5f);
-        _goal = IsDeep ? (way.Outside.Place, way.Outside.Heading, isCave ? "A way back to the valley" : "The Graveyard") : (way.Inside.Place, way.Inside.Heading, way.Title);
+        _goal = IsDeep ? (way.Outside.Place, way.Outside.Heading, isCave ? "The Golden March" : "The Graveyard") : (way.Inside.Place, way.Inside.Heading, way.Title);
     }
 
     /// <summary>
@@ -941,9 +942,10 @@ public sealed class FallenKeepGame : SampleGame
     private void Empty(int chest)
     {
         _journey.OpenChest(chest);
-        if (chest == 0)
+        var souls = chest == 0 ? ChestSouls : chest > 1 ? HiddenSouls : 0;
+        if (souls > 0)
         {
-            _journey.Gain(ChestSouls);
+            _journey.Gain(souls);
         }
         else
         {
@@ -951,7 +953,8 @@ public sealed class FallenKeepGame : SampleGame
         }
 
         _file?.Save(_journey.ToData());
-        ShowTitle(chest == 0 ? $"{ChestSouls} souls found" : "One more drink found");
+        _sounds?.Play("bell", 0.4f);
+        ShowTitle(souls > 0 ? $"{souls} souls found" : "One more drink found");
     }
 
     /// <summary>
@@ -1024,7 +1027,7 @@ public sealed class FallenKeepGame : SampleGame
 
         Player.Equip(_journey.Build);
         _file?.Save(_journey.ToData());
-        _sounds?.Play("fire", 0.3f);
+        _sounds?.Play("bell", 0.45f);
         ShowTalk(person, index);
     }
 
@@ -1057,7 +1060,7 @@ public sealed class FallenKeepGame : SampleGame
         {
             Player.Grow(_journey.Build);
             _file?.Save(_journey.ToData());
-            _sounds?.Play("fire", 0.3f);
+            _sounds?.Play("bell", 0.45f);
         }
 
         ShowGrowMenu((int)trait);
