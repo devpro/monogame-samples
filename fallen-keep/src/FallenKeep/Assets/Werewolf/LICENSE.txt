@@ -1,4 +1,0 @@
-werewolf.glb: "Werewolf - IDLE [MESHY]" by EthanFromEngland, under CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
-https://sketchfab.com/3d-models/werewolf-idle-meshy-c616d39804b44de8a020d631916e1f76
-
-Changes: fallen-keep/scripts/build_werewolf.mjs gives the tail a bone and makes other moves. The steps come from knight.glb: ../Knight/LICENSE.txt gives their authors.

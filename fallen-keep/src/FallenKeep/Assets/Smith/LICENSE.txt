@@ -1,4 +1,0 @@
-smith.glb: "BLACKSMITH" by Vaibhav Nigam, under CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
-https://sketchfab.com/3d-models/blacksmith-312d59262c3b4477abf4ef046f7b5706
-
-Changes: fallen-keep/scripts/build_friends.mjs makes a lighter copy, and gives it a small skeleton that breathes and looks around.

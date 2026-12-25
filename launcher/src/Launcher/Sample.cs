@@ -13,7 +13,6 @@ public sealed record Sample(string Title, string Folder, string Project, string 
         new("Car Race", "car-race", "CarRace", "Three laps against three cars."),
         new("Comet Karts", "comet-karts", "CometKarts", "Kart race with items, in three worlds."),
         new("Dungeon Shooter", "dungeon-shooter", "DungeonShooter", "First-person shooter against skeletons, on three floors."),
-        new("Fallen Keep", "fallen-keep", "FallenKeep", "A knight against the fallen, on the road to a ruined castle."),
         new("Night Shift", "night-shift", "NightShift", "Races and licences in an open city, with a garage."),
         new("Planet Hopper", "planet-hopper", "PlanetHopper", "Platform game over floating islands."),
         new("Quiet Vale", "quiet-vale", "QuietVale", "Role-playing tale in five lands."),

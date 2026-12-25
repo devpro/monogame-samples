@@ -23,10 +23,6 @@
     <Project Path="dungeon-slime/src/DesktopApp/DesktopApp.csproj" />
     <Project Path="dungeon-slime/src/GameEngine/GameEngine.csproj" />
   </Folder>
-  <Folder Name="/fallen-keep/">
-    <Project Path="fallen-keep/src/FallenKeep/FallenKeep.csproj" />
-    <Project Path="fallen-keep/test/FallenKeep.UnitTests/FallenKeep.UnitTests.csproj" />
-  </Folder>
   <Folder Name="/launcher/">
     <Project Path="launcher/src/Launcher/Launcher.csproj" />
     <Project Path="launcher/test/Launcher.UnitTests/Launcher.UnitTests.csproj" />

@@ -1,1 +1,0 @@
-medieval_blocks_03, medieval_blocks_05, stone_tiles_03, aerial_grass_rock, brown_mud_leaves_01, rock_face_03, roof_slates_03, bark_willow and grassy_cobblestone come from Poly Haven (https://polyhaven.com), under CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/

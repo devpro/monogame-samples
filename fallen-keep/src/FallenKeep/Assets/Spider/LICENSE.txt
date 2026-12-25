@@ -1,4 +1,0 @@
-spider.glb: "Wolf Spider (Rigged) - (Rabidosa rabida)" by Dreaming In Alternation 27, under CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
-https://sketchfab.com/3d-models/wolf-spider-rigged-rabidosa-rabida-6392e4cfb64d407182fdad2cea9e0abe
-
-Changes: fallen-keep/scripts/build_beasts.mjs makes a lighter copy and makes other moves. The game draws it darker.

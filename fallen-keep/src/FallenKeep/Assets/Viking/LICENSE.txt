@@ -1,5 +1,0 @@
-viking.glb: "Viking - rigged for animation" by Andy Woodhead, under CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/):
-https://sketchfab.com/3d-models/viking-rigged-for-animation-79321179bafb4d558f0cd6a4a014ba9a
-
-Changes: fallen-keep/scripts/split_viking.mjs takes the spear and the shield off his back, and build_foes.mjs makes the images smaller and adds the moves of knight.glb.
-Those moves come from Stride, under the MIT License, and from Quaternius, under CC0 1.0: ../Knight/LICENSE.txt gives both.
