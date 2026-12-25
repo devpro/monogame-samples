@@ -46,6 +46,8 @@ public sealed class FallenKeepGame : SampleGame
     private static readonly Vector3 s_hollow = new(1.9f, 1.75f, 1.6f);
     // darkens the legs of the spiders, which are as yellow as straw in the file
     private static readonly Vector3 s_shell = new(0.42f, 0.34f, 0.30f);
+    private static readonly Vector3 s_north = new(0.74f, 0.72f, 0.70f);
+    private static readonly Vector3 s_pelt = new(0.62f, 0.62f, 0.68f);
     private static readonly Vector3 s_fur = new(0.82f, 0.82f, 0.86f);
     private static readonly Vector3 s_oldFur = new(0.52f, 0.52f, 0.56f);
 
@@ -83,6 +85,8 @@ public sealed class FallenKeepGame : SampleGame
     private readonly Score _score = new();
     private GltfModel _wolf = null!;
     private GltfModel _spider = null!;
+    private GltfModel _viking = null!;
+    private GltfModel _werewolf = null!;
     private List<(Person Person, Animator Animator, float Heading)> _friends = [];
     private Person? _friend;
     private bool _isFlicked;
@@ -159,9 +163,12 @@ public sealed class FallenKeepGame : SampleGame
         _hollow = GltfModel.Load(Path.Combine(assets, "Hollow/hollow_warrior.glb"));
         _wolf = GltfModel.Load(Path.Combine(assets, "Wolf/wolf.glb"));
         _spider = GltfModel.Load(Path.Combine(assets, "Spider/spider.glb"));
+        _viking = GltfModel.Load(Path.Combine(assets, "Viking/viking.glb"));
+        _werewolf = GltfModel.Load(Path.Combine(assets, "Werewolf/werewolf.glb"));
         var friends = People.All.Select(person => GltfModel.Load(Path.Combine(assets, s_friends[person.Friend]))).ToList();
         _friends = [.. People.All.Zip(friends, (person, model) => (person, new Animator(model, "Idle"), person.Heading))];
-        _renderer = new WorldRenderer(GraphicsDevice, assets, _castle, scenery, [_model, _guardian, _blackKnight, _hollow, _wolf, _spider, .. friends]) { IsFine = !_isScripted };
+        _renderer = new WorldRenderer(
+            GraphicsDevice, assets, _castle, scenery, [_model, _guardian, _blackKnight, _hollow, _wolf, _spider, _viking, _werewolf, .. friends]) { IsFine = !_isScripted };
         _travels = new Travels(_model);
         _lettering = new Lettering(GraphicsDevice, assets);
         _sounds = new Sounds(assets);
@@ -327,6 +334,12 @@ public sealed class FallenKeepGame : SampleGame
             return $"{(HasPad ? "Push the right stick to a side" : "Move the mouse to a side")}: look at another foe";
         }
 
+        if (_battle.Foes.Exists(foe => foe is { IsAwake: true, Body.IsGuarding: true } && Vector2.Distance(foe.Body.Place, Player.Place) < 5)
+            && _journey.Grimoire.Offer(Lesson.Shield))
+        {
+            return $"{(HasPad ? "RT" : "Right click")}: a heavy strike tears the shield aside";
+        }
+
         // explains the lock in the first fight, when it is needed, and then the parry
         return !_battle.IsFighting ? null
             : _battle.Target is null && _journey.Grimoire.Offer(Lesson.Lock) ? $"{(HasPad ? "Press the right stick" : KeyPositions.GetLabel(Keys.C))}: keep the foe in view"
@@ -380,7 +393,8 @@ public sealed class FallenKeepGame : SampleGame
     private void ComeBack(Vector2 place, string title, float heading = MathHelper.Pi)
     {
         var knight = new Knight(place, heading, _travels.Get, _journey.Build);
-        var foes = Garrison.Create(_travels.Get, _journey.IsGuardianBeaten, _journey.IsBlackKnightBeaten, _journey.IsKeeperBeaten, _journey.Has(Deed.HammerFound));
+        var foes = Garrison.Create(
+            _travels.Get, _journey.IsGuardianBeaten, _journey.IsBlackKnightBeaten, _journey.IsKeeperBeaten, _journey.Has(Deed.HammerFound), _journey.Has(Deed.BeastSlain));
         for (var i = 0; i < (_journey.IsBlackKnightBeaten ? 1 : 0) + (_journey.IsEmpty(1) ? 1 : 0) + _journey.Flasks; i++)
         {
             knight.AddDrink();
@@ -393,6 +407,8 @@ public sealed class FallenKeepGame : SampleGame
             : foe.IsKeeper ? new Actor(_hollow, foe.Body, s_keeper, Vector3.One, "Hammer")
             : foe.Body.Beast == Beast.Wolf ? new Actor(_wolf, foe.Body, foe.Body.Size > 1.1f ? s_oldFur : s_fur, Vector3.One)
             : foe.Body.Beast == Beast.Spider ? new Actor(_spider, foe.Body, s_shell, Vector3.One)
+            : foe.IsWerewolf ? new Actor(_werewolf, foe.Body, s_pelt, Vector3.One)
+            : foe.IsNorthman ? new Actor(_viking, foe.Body, s_north, Vector3.One)
             : foe.IsSquire ? new Actor(_hollow, foe.Body, s_squire, Vector3.One, "Dagger")
             : foe.IsHollow ? new Actor(_hollow, foe.Body, s_hollow, Vector3.One)
             : new Actor(_model, foe.Body, s_rust, s_oldBlade)))];
@@ -566,6 +582,7 @@ public sealed class FallenKeepGame : SampleGame
                 Happening.Hit => ("hit", 0.5f),
                 Happening.HeavyHit => ("heavy", 0.75f),
                 Happening.Parry => ("parry", 0.5f),
+                Happening.Block => ("parry", 0.22f),
                 Happening.Growl => ("growl", 0.4f),
                 Happening.Bark => ("bark", 0.3f),
                 Happening.Yelp => ("yelp", 0.3f),
@@ -584,7 +601,7 @@ public sealed class FallenKeepGame : SampleGame
             {
                 Happening.Hit => new Vector2(isPlayer ? 0.6f : 0.15f, 0.35f),
                 Happening.HeavyHit => new Vector2(isPlayer ? 0.9f : 0.45f, 0.4f),
-                Happening.Parry => new Vector2(0.3f, 0.6f),
+                Happening.Parry or Happening.Block => new Vector2(0.3f, 0.6f),
                 _ => _shake
             };
         }
@@ -614,7 +631,8 @@ public sealed class FallenKeepGame : SampleGame
         grimoire.Step(elapsed);
         foreach (var (lesson, isDone) in new[]
         {
-            (Lesson.Crouch, Player.IsCrouched), (Lesson.Lock, _battle.Target is not null), (Lesson.Stab, _battle.Foes.Exists(foe => foe.Body.IsStabbed))
+            (Lesson.Crouch, Player.IsCrouched), (Lesson.Lock, _battle.Target is not null), (Lesson.Stab, _battle.Foes.Exists(foe => foe.Body.IsStabbed)),
+            (Lesson.Shield, _battle.Foes.Exists(foe => foe is { IsNorthman: true, Body.IsOpen: true }))
         })
         {
             if (isDone)
@@ -656,6 +674,12 @@ public sealed class FallenKeepGame : SampleGame
             {
                 _journey.Do(Deed.HammerFound);
                 ShowTitle("The hammer of Brannoc");
+            }
+
+            if (foe.IsWerewolf)
+            {
+                _journey.Do(Deed.BeastSlain);
+                ShowTitle("The beast is a man again");
             }
 
             if (foe.Body.Beast != Beast.Wolf)

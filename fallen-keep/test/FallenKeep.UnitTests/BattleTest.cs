@@ -378,6 +378,51 @@ public class BattleTest
     }
 
     [Fact]
+    public void ShieldStopsAQuickStrike_ButAHeavyOneOpensTheFoe()
+    {
+        var foe = Start(new Vector2(0, 1.6f), sight: 0, Build.Northman);
+
+        Step(new KnightOrder(Vector2.Zero, false, true, false), 0.3f);
+        foe.Body.Health.Should().Be(foe.Body.MostHealth);
+        _battle.Player.IsStriking.Should().BeTrue();
+
+        foe = Start(new Vector2(0, 1.6f), sight: 0, Build.Northman);
+        Step(new KnightOrder(Vector2.Zero, false, false, false) { IsHeavy = true }, 0.7f);
+        foe.Body.IsOpen.Should().BeTrue();
+        foe.Body.Health.Should().BeLessThan(foe.Body.MostHealth);
+    }
+
+    [Fact]
+    public void ShieldDoesNotHelpFromBehind()
+    {
+        // stands a little too far for a stab
+        var foe = Start(new Vector2(0, 2.1f), sight: 0, Build.Northman, 0);
+
+        Step(new KnightOrder(Vector2.Zero, false, true, false), 0.4f);
+
+        foe.Body.Health.Should().BeLessThan(foe.Body.MostHealth);
+    }
+
+    [Fact]
+    public void WerewolfRoars_ThenUsesHisClawsAndLeaps()
+    {
+        var foe = Start(new Vector2(0, 9), build: Build.Werewolf);
+        var clips = new HashSet<string>();
+        for (var i = 0; i < 60 * 60; i++)
+        {
+            Step(s_nothing, Frame);
+            clips.Add(foe.Body.Clip);
+            _battle.Opening.Should().BeNull();
+            if (_battle.Player.IsDead)
+            {
+                foe = Start(new Vector2(0, 5.8f), build: Build.Werewolf);
+            }
+        }
+
+        clips.Should().Contain(["Roar", "ClawA", "ClawB", "Slam", "Pounce"]).And.NotContain(["SlashA", "Heavy", "Thrust", "Bite"]);
+    }
+
+    [Fact]
     public void FallenFoeIsReportedOnce()
     {
         var foe = Start(new Vector2(0, 1.5f), sight: 0, Build.Spider with { Health = 20 });
@@ -517,9 +562,9 @@ public class BattleTest
         return foe.ActShare * length > from - 0.07f;
     }
 
-    private static Foe CreateFoe(Vector2 way, float sight, Build? build = null)
+    private static Foe CreateFoe(Vector2 way, float sight, Build? build = null, float? heading = null)
     {
-        return new Foe("Test", build ?? Build.Soldier, s_court + way, MathF.Atan2(-way.X, -way.Y), sight, 24, s_travels.Get);
+        return new Foe("Test", build ?? Build.Soldier, s_court + way, heading ?? MathF.Atan2(-way.X, -way.Y), sight, 24, s_travels.Get);
     }
 
     private float StrikeADummy(KnightOrder order)
@@ -531,9 +576,9 @@ public class BattleTest
         return before - foe.Body.Health;
     }
 
-    private Foe Start(Vector2 way, float sight = 13, Build? build = null)
+    private Foe Start(Vector2 way, float sight = 13, Build? build = null, float? heading = null)
     {
-        var foe = CreateFoe(way, sight, build);
+        var foe = CreateFoe(way, sight, build, heading);
         _battle.Start(new Knight(s_court, 0, s_travels.Get), [foe]);
         return foe;
     }

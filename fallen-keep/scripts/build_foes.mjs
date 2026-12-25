@@ -1,7 +1,7 @@
 // Gives the moves of knight.glb to another knight, whose bones have other names and whose arms rest in another pose.
 // The result is in git, so this script only runs again to change a move or to add a foe:
 //   npm install --prefix <packages> @gltf-transform/core@4 three@0.180.0 sharp
-//   node fallen-keep/scripts/build_foes.mjs <packages> <original .glb> <stelae, black or hollow>
+//   node fallen-keep/scripts/build_foes.mjs <packages> <original .glb> <stelae, black, hollow or viking>
 
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -66,6 +66,28 @@ const foes = {
     isSword: mesh => mesh.getName() === 'Sword',
     holder: 'RightHand',
     size: 2048
+  },
+  // comes from split_viking.mjs, and holds his spear and his shield all the time
+  viking: {
+    file: 'Viking/viking.glb',
+    bones: [
+      ['CenterRoot', 'pelvis'], ['CenterSpineA', 'spine_01'], ['CenterSpineB', 'spine_03'], ['CenterNeck', 'neck_01'], ['CenterHead', 'head'],
+      ...[['Left', 'l'], ['Right', 'r']].flatMap(([side, letter]) => [
+        [`${side}Collar`, `clavicle_${letter}`], [`${side}Shoulder`, `upperarm_${letter}`, `${side}Elbow`], [`${side}Elbow`, `lowerarm_${letter}`, `${side}Hand`],
+        [`${side}Hand`, `hand_${letter}`, `${side}MiddleFingerA`], [`${side}Hip`, `thigh_${letter}`, `${side}Knee`], [`${side}Knee`, `calf_${letter}`, `${side}Foot`],
+        [`${side}Foot`, `foot_${letter}`], [`${side}MiddleToe`, `ball_${letter}`],
+        ...['Index', 'Ring', 'Pinky', 'Middle', 'Thumb'].flatMap(finger => ['A', 'B', 'C'].map((joint, i) => [
+          `${side}${finger}${finger === 'Thumb' ? '' : 'Finger'}${joint}`, `${finger.toLowerCase()}_0${i + 1}_${letter}`,
+          i < 2 ? `${side}${finger}${finger === 'Thumb' ? '' : 'Finger'}${'BC'[i]}` : undefined
+        ]))
+      ])
+    ],
+    isSword: mesh => mesh.getName() === 'Sword',
+    // is the bone from which the point of the spear is the farthest end
+    holder: 'foot_l',
+    grip: 0.42,
+    isAlwaysArmed: true,
+    size: 1024
   }
 };
 const foe = foes[kind];
@@ -122,7 +144,8 @@ function play(animation) {
 const original = (await io.read(source)).getRoot();
 const nodes = original.listNodes().filter(node => node.getMesh());
 const swordNode = nodes.find(node => foe.isSword(node.getMesh()));
-const bodyNodes = nodes.filter(node => node !== swordNode);
+const shieldNode = nodes.find(node => node.getMesh().getName() === 'Shield');
+const bodyNodes = nodes.filter(node => node !== swordNode && node !== shieldNode);
 const joints = bodyNodes[0].getSkin().listJoints();
 const names = joints.map(joint => simplify(joint.getName()));
 const parents = joints.map(joint => joints.indexOf(joint.getParentNode()));
@@ -166,7 +189,8 @@ function measureSword() {
   const tip = farthest(hand);
   const blade = tip.clone().sub(farthest(tip)).normalize();
   const middle = places.reduce((sum, place) => sum.add(place), new Vector3()).divideScalar(places.length);
-  const grip = middle.addScaledVector(blade, hand.clone().sub(middle).dot(blade));
+  const butt = farthest(tip);
+  const grip = middle.addScaledVector(blade, (foe.grip ? butt.clone().lerp(tip, foe.grip) : hand).clone().sub(middle).dot(blade));
   // turns around the blade, and keeps the direction in which the sword is the widest
   const side = new Vector3(1, 0, 0).cross(blade).lengthSq() > 0.1 ? new Vector3(1, 0, 0).cross(blade).normalize() : new Vector3(0, 0, 1).cross(blade).normalize();
   const other = blade.clone().cross(side);
@@ -200,7 +224,7 @@ function tie(pose, bone, getPlace, tool = sword, toolSize = swordSize) {
 }
 
 const intoBone = (from, place) => place.clone().sub(restOf(from).position).applyQuaternion(restOf(from).rotation.clone().invert());
-const palm = names.includes('MiddleFinger1_R')
+const palm = ownName.has('RightMiddleFingerA')
   ? ['RightMiddleFingerA', 'RightMiddleFingerB', 'RightThumbC'].reduce((sum, name) => sum.add(restOf(name).position), new Vector3()).divideScalar(3)
   : restOf('RightHand').position.clone().add(restOf('RightHand').position.clone().sub(restOf('RightElbow').position).normalize().multiplyScalar(0.10));
 const inHand = tie(ready, 'RightHand', () => intoBone('RightHand', palm));
@@ -287,28 +311,46 @@ async function copyTexture(texture, isColor, isSurface) {
   return textures.get(texture);
 }
 
-async function addPart(name, primitive, matrix, isSword) {
+/** Adds a part that bends with the skin, or that hangs on one bone. */
+async function addPart(name, primitive, matrix, bone = -1) {
+  const isRigid = bone >= 0;
   const old = primitive.getMaterial();
   const material = result.createMaterial(name).setMetallicFactor(old.getMetallicFactor()).setRoughnessFactor(old.getRoughnessFactor())
     .setBaseColorTexture(await copyTexture(old.getBaseColorTexture(), true, false)).setNormalTexture(await copyTexture(old.getNormalTexture(), false, false))
     .setMetallicRoughnessTexture(await copyTexture(old.getMetallicRoughnessTexture(), false, true));
   const position = primitive.getAttribute('POSITION');
   const read = (semantic, change) => Array.from({ length: position.getCount() }, (_, i) => change(new Vector3(...primitive.getAttribute(semantic).getElement(i, [])))).flatMap(value => value.toArray());
-  const weapon = allNames.length - 1;
   const part = result.createPrimitive().setMaterial(material)
     .setAttribute('POSITION', floats('VEC3', read('POSITION', value => value.applyMatrix4(matrix))))
     .setAttribute('NORMAL', floats('VEC3', read('NORMAL', value => value.transformDirection(matrix))))
     .setAttribute('TEXCOORD_0', floats('VEC2', primitive.getAttribute('TEXCOORD_0').getArray()))
-    .setAttribute('JOINTS_0', store('VEC4', new Uint8Array(isSword ? Array.from({ length: position.getCount() }, () => [weapon, 0, 0, 0]).flat() : primitive.getAttribute('JOINTS_0').getArray())))
-    .setAttribute('WEIGHTS_0', floats('VEC4', isSword ? Array.from({ length: position.getCount() }, () => [1, 0, 0, 0]).flat() : primitive.getAttribute('WEIGHTS_0').getArray()))
+    .setAttribute('JOINTS_0', store('VEC4', new Uint8Array(isRigid ? Array.from({ length: position.getCount() }, () => [bone, 0, 0, 0]).flat() : primitive.getAttribute('JOINTS_0').getArray())))
+    .setAttribute('WEIGHTS_0', floats('VEC4', isRigid ? Array.from({ length: position.getCount() }, () => [1, 0, 0, 0]).flat() : primitive.getAttribute('WEIGHTS_0').getArray()))
     .setIndices(store('SCALAR', new Uint16Array(primitive.getIndices().getArray())));
   scene.addChild(result.createNode(name).setMesh(result.createMesh(name).addPrimitive(part)).setSkin(skin));
 }
 
 for (const [i, node] of bodyNodes.entries()) {
-  await addPart(`Body${i}`, node.getMesh().listPrimitives()[0], toKnightSize, false);
+  await addPart(`Body${i}`, node.getMesh().listPrimitives()[0], toKnightSize);
 }
-await addPart('Sword', sword.primitive, restWorld.at(-1).clone().multiply(inHand), true);
+const weapon = allNames.length - 1;
+await addPart('Sword', sword.primitive, restWorld.at(-1).clone().multiply(inHand), weapon);
+if (shieldNode) {
+  // ties the shield to the left arm, so that it covers the chest while he stands ready
+  const [primitive] = shieldNode.getMesh().listPrimitives();
+  const [low, high] = [primitive.getAttribute('POSITION').getMin([]), primitive.getAttribute('POSITION').getMax([])];
+  const middle = new Vector3(...low).add(new Vector3(...high)).multiplyScalar(0.5);
+  const elbow = names.indexOf(ownName.get('LeftElbow'));
+  const pose = transfer(ready, true);
+  const [arm, hand] = [elbow, names.indexOf(ownName.get('LeftHand'))].map(i => split(pose[i]).position);
+  const way = new Vector3(0.35, 0.05, 1).normalize();
+  const place = arm.clone().lerp(hand, 0.85).addScaledVector(way, 0.17);
+  // looks to the back in its file, because he wears it there
+  const turn = new Quaternion().setFromUnitVectors(new Vector3(0, 0, -1), way);
+  const held = new Matrix4().makeTranslation(place.x, place.y, place.z).multiply(new Matrix4().makeRotationFromQuaternion(turn))
+    .multiply(new Matrix4().makeScale(scale, scale, scale)).multiply(new Matrix4().makeTranslation(-middle.x, -middle.y, -middle.z));
+  await addPart('Shield', primitive, restWorld[elbow].clone().multiply(pose[elbow].clone().invert()).multiply(held), elbow);
+}
 for (const [name, toolFolder, file, length] of [['Hammer', hammerFolder, 'ornate_war_hammer_1k.gltf', 1.25], ['Dagger', daggerFolder, 'ornate_medieval_dagger_1k.gltf', 0.62]]) {
   if (!toolFolder) {
     continue;
@@ -317,13 +359,15 @@ for (const [name, toolFolder, file, length] of [['Hammer', hammerFolder, 'ornate
   const [from, to] = [hammer.getAttribute('POSITION').getMin([]), hammer.getAttribute('POSITION').getMax([])];
   // stands upright in its file, with the beak along X
   const tool = { grip: new Vector3(0, from[1] + (to[1] - from[1]) * 0.2, 0), blade: new Vector3(0, 1, 0), edge: new Vector3(1, 0, 0) };
-  await addPart(name, hammer, restWorld.at(-1).clone().multiply(tie(ready, 'RightHand', () => intoBone('RightHand', palm), tool, length / (to[1] - from[1]))), true);
+  await addPart(name, hammer, restWorld.at(-1).clone().multiply(tie(ready, 'RightHand', () => intoBone('RightHand', palm), tool, length / (to[1] - from[1]))), weapon);
 }
 
 const held = split(ready.get('RightHand').clone().invert().multiply(ready.get('weapon'))).position;
-for (const [name, animation] of [...animations].filter(([name]) => !playerMoves.includes(name))) {
-  const { times, frames } = play(animation);
-  const isInHand = split(frames[0].get('RightHand').clone().invert().multiply(frames[0].get('weapon'))).position.distanceTo(held) < 0.01;
+// shows the moves with a weapon where the others have it on the back
+const armed = { Idle: 'Ready', WalkCalm: 'Walk', Run: 'Jog', SprintCalm: 'Sprint' };
+for (const name of [...animations.keys()].filter(name => !playerMoves.includes(name))) {
+  const { times, frames } = play(animations.get(foe.isAlwaysArmed ? armed[name] ?? name : name));
+  const isInHand = foe.isAlwaysArmed || split(frames[0].get('RightHand').clone().invert().multiply(frames[0].get('weapon'))).position.distanceTo(held) < 0.01;
   const locals = frames.map(pose => toLocals(transfer(pose, isInHand)));
   const input = floats('SCALAR', times);
   const move = result.createAnimation(name);

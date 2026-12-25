@@ -7,7 +7,8 @@ public enum Beast
 {
     None,
     Wolf,
-    Spider
+    Spider,
+    Werewolf
 }
 
 /// <summary>
@@ -32,6 +33,11 @@ public sealed record Build(
     public int Souls { get; init; }
 
     public Beast Beast { get; init; }
+
+    /// <summary>
+    /// Tells if he holds a shield, which stops the quick strikes from the front.
+    /// </summary>
+    public bool HasShield { get; init; }
 
     /// <summary>
     /// Gets the height of the head, over which the marks stand.
@@ -63,6 +69,16 @@ public sealed record Build(
     /// Gets the strength of a small foe with a dagger, who comes with others, strikes and steps back.
     /// </summary>
     public static Build Squire { get; } = new(44, 1000, 9, 0.55f, 1, 8, 0, 1.7f, 4.7f, 6.4f, 0.84f) { Souls = 35, Reach = -0.25f };
+
+    /// <summary>
+    /// Gets the strength of a man from the north with a spear and a shield.
+    /// </summary>
+    public static Build Northman { get; } = new(160, 1000, 17, 0.42f, 0.8f, 34, 0, 1.5f, 3.4f, 5.4f, 1) { Souls = 110, Reach = 0.4f, HasShield = true };
+
+    /// <summary>
+    /// Gets the strength of the beast of the watchtower, who falls once.
+    /// </summary>
+    public static Build Werewolf { get; } = new(400, 1000, 24, 0.5f, 0.95f, 80, 0, 1.6f, 4.4f, 7, 1.35f) { Souls = 1200, Beast = Beast.Werewolf, Tall = 1.95f };
 
     public static Build Wolf { get; } = new(52, 1000, 12, 0.7f, 1, 6, 0, 1.5f, 4.3f, 6.8f, 1) { Souls = 45, Beast = Beast.Wolf, Tall = 0.95f };
 

@@ -32,6 +32,7 @@ public sealed class Score
         {
             { IsKeeper: true } => "keeper",
             { IsGuardian: true } => "guardian",
+            { IsWerewolf: true } => "beast",
             { IsBlackKnight: true } => "duel",
             _ => _piece
         };

@@ -96,6 +96,15 @@ public sealed class Knight(Vector2 place, float heading, Func<string, float, flo
         StepTo = 0.76f,
         IsHeavy = true
     };
+    private static readonly Act s_roar = new("Roar", 1, 1.8f, 1.8f, "", 0);
+    private static readonly Act s_slam = new("Slam", 1, 1.25f, 1.5f, "", 0, new Swing(0.60f, 0.76f, 1.7f, 2.2f)) { Step = 0.8f, StepFrom = 0.52f, StepTo = 0.72f, IsHeavy = true };
+    private static readonly Act s_leap = new("Pounce", 1, 1.3f, 1.5f, "", 0, new Swing(0.64f, 0.92f, 1.6f, 1.9f)) { Step = 4.2f, StepFrom = 0.46f, StepTo = 0.88f, IsHeavy = true };
+    private static readonly Act[] s_claws =
+    [
+        new("ClawA", 1, 0.62f, 0.9f, "", 0, new Swing(0.34f, 0.50f, 1, 2)) { Step = 0.6f, StepFrom = 0.30f, StepTo = 0.48f },
+        new("ClawB", 1, 0.62f, 0.9f, "", 0, new Swing(0.34f, 0.50f, 1, 2)) { Step = 0.6f, StepFrom = 0.30f, StepTo = 0.48f },
+        s_slam
+    ];
     private static readonly Act[] s_strikes =
     [
         new("SlashA", 1, 0.40f, 0.43f, "SlashARest", 15, new Swing(0.17f, 0.36f, 1, 2.3f)),
@@ -212,6 +221,11 @@ public sealed class Knight(Vector2 place, float heading, Func<string, float, flo
     /// Tells if he has lost his balance, and stands without defence.
     /// </summary>
     public bool IsOpen => _act == s_broken;
+
+    /// <summary>
+    /// Tells if he stands behind his shield, which he leaves for his own strikes.
+    /// </summary>
+    public bool IsGuarding => _build.HasShield && _act is null;
 
     public bool IsStabbing => _act == s_stab;
 
@@ -346,6 +360,17 @@ public sealed class Knight(Vector2 place, float heading, Func<string, float, flo
         {
             (_calm, _shock) = (0, 0);
             Show(s_broken);
+        }
+    }
+
+    /// <summary>
+    /// Lets a beast roar at the one who comes.
+    /// </summary>
+    public void Roar()
+    {
+        if (!IsBusy)
+        {
+            Show(s_roar);
         }
     }
 
@@ -572,10 +597,14 @@ public sealed class Knight(Vector2 place, float heading, Func<string, float, flo
         if ((_wantsHeavy > 0 || _wantsStrike > 0) && Stamina > 0)
         {
             // goes on with the next strike when the last one has just ended
-            var isNext = (_act is not null && s_strikes.Contains(_act)) || _restTime > 0;
+            var strikes = Beast == Beast.Werewolf ? s_claws : s_strikes;
+            var isNext = (_act is not null && strikes.Contains(_act)) || _restTime > 0;
             var isQuick = _wantsHeavy <= 0 && !_wantsLunge;
-            _strike = isQuick && isNext ? (_strike + 1) % s_strikes.Length : 0;
-            var act = Beast != Beast.None ? (_wantsLunge ? s_pounce : s_bite) : _wantsLunge ? s_thrust : isQuick ? s_strikes[_strike] : s_heavy;
+            _strike = isQuick && isNext ? (_strike + 1) % strikes.Length : 0;
+            var act = Beast is Beast.Wolf or Beast.Spider ? (_wantsLunge ? s_pounce : s_bite)
+                : _wantsLunge ? (Beast == Beast.Werewolf ? s_leap : s_thrust)
+                : isQuick ? strikes[_strike]
+                : Beast == Beast.Werewolf ? s_slam : s_heavy;
             (_wantsStrike, _wantsHeavy, _wantsLunge, _calm) = (0, 0, false, 0);
             Begin(act, order.Aim ?? order.Move, act.Clip);
             return true;

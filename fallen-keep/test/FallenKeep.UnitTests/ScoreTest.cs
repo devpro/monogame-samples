@@ -35,5 +35,6 @@ public class ScoreTest
         _score.Choose(Land.Start, foes.Find(foe => foe.IsBlackKnight)).Should().Be("duel");
         _score.Choose(Land.Start, foes.Find(foe => foe.IsKeeper)).Should().Be("keeper");
         _score.Choose(Land.Start, foes.Find(foe => foe.IsGuardian)).Should().Be("guardian");
+        _score.Choose(Land.Start, foes.Find(foe => foe.IsWerewolf)).Should().Be("beast");
     }
 }

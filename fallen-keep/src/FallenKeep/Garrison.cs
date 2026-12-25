@@ -12,8 +12,8 @@ public static class Garrison
     private static readonly (float Side, float Z, float Heading, float Beat, Build Build)[] s_posts =
     [
         (1.5f, 160, 0, 0, Build.Soldier), (-2, 140, 2.8f, 0, Build.Soldier), (3.4f, 146, 0.1f, 0, Build.Squire), (5, 143.5f, -0.2f, 0, Build.Squire),
-        (2.4f, 92, 0, -8, Build.Soldier), (-5, 83, 0.4f, 0, Build.Squire), (-6.8f, 81, 0.6f, 0, Build.Squire), (-6, 76, 0.5f, 0, Build.Hollow),
-        (3, 58, 0.2f, 0, Build.Soldier), (5, 52, -0.3f, 0, Build.Squire), (-3.6f, 50, 0.3f, 0, Build.Squire),
+        (2.4f, 92, 0, -8, Build.Northman), (-5, 83, 0.4f, 0, Build.Squire), (-6.8f, 81, 0.6f, 0, Build.Squire), (-6, 76, 0.5f, 0, Build.Hollow),
+        (3, 58, 0.2f, 0, Build.Northman), (5, 52, -0.3f, 0, Build.Squire), (-3.6f, 50, 0.3f, 0, Build.Squire),
         (-2.5f, 36, 0, 7, Build.Soldier), (4, 33, -0.4f, 0, Build.Hollow), (0, -27, 0, 0, Build.Hollow)
     ];
 
@@ -38,8 +38,10 @@ public static class Garrison
     /// <param name="isBlackKnightBeaten">Tells the same for the knight of the graveyard.</param>
     /// <param name="isKeeperBeaten">Tells the same for the keeper of the crypt.</param>
     /// <param name="isBroodmotherBeaten">Tells the same for the mother of the spiders.</param>
+    /// <param name="isWerewolfBeaten">Tells the same for the beast of the watchtower.</param>
     public static List<Foe> Create(
-        Func<string, float, float> getTravel, bool isGuardianBeaten, bool isBlackKnightBeaten = false, bool isKeeperBeaten = false, bool isBroodmotherBeaten = false)
+        Func<string, float, float> getTravel, bool isGuardianBeaten, bool isBlackKnightBeaten = false, bool isKeeperBeaten = false, bool isBroodmotherBeaten = false,
+        bool isWerewolfBeaten = false)
     {
         var foes = s_posts.Select(post => new Foe(
             GetName(post.Build), post.Build, new Vector2(Land.GetPath(post.Z) + post.Side, post.Z), post.Heading, 15, 26, getTravel)
@@ -50,6 +52,12 @@ public static class Garrison
         if (!isBroodmotherBeaten)
         {
             foes.Add(new Foe("Broodmother", Build.Broodmother, new Vector2(Depths.Middle - 43.5f, 66), 2.6f, 9, 20, getTravel));
+        }
+
+        if (!isWerewolfBeaten)
+        {
+            // walks far from the path, so that only a curious knight finds him
+            foes.Add(new Foe("Harrow, Beast of the Watchtower", Build.Werewolf, new Vector2(-31, 41), 1.4f, 15, 30, getTravel));
         }
 
         if (!isGuardianBeaten)
@@ -78,6 +86,7 @@ public static class Garrison
         return build == Build.OldWolf ? "Old wolf"
             : build.Beast == Beast.Wolf ? "Wolf"
             : build.Beast == Beast.Spider ? "Cave spider"
+            : build == Build.Northman ? "Northman"
             : build == Build.Squire ? "Hollow squire" : build == Build.Hollow ? "Hollow warrior" : "Fallen soldier";
     }
 }

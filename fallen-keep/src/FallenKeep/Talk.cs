@@ -50,6 +50,9 @@ public static class Talk
         }
 
         topics.Add(new Topic("Who are you?", "Osric. I carry what the dead no longer need.\nFew who walk to that keep walk back down.\nMay you be one of them."));
+        topics.Add(journey.Has(Deed.BeastSlain)
+            ? new Topic("The watchtower", "You killed it? I heard the howl stop.\nIt was a man once. He wore the Queen's colours.\nLet us say no more about him.")
+            : new Topic("The watchtower", "Do not go near it. It stands by the gorge, west\nof the road. A beast lives there, on two legs.\nThe wolves are afraid of it too."));
         topics.Add(new Topic("The keep",
             "The Veiled Queen shut its gates one winter night.\nHer soldiers still stand where she left them.\nNobody told them that the war is over."));
         topics.Add(journey.Has(Deed.SecondFlask) ? new Topic("A flask", "I have no more. You carry all that I had.", "Sold", null, false)

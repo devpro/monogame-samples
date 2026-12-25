@@ -43,7 +43,8 @@ public enum Deed
     VowPaid,
     FirstFlask,
     SecondFlask,
-    Root
+    Root,
+    BeastSlain
 }
 
 /// <summary>

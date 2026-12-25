@@ -14,6 +14,7 @@ public enum Happening
     HeavyHit,
     Parry,
     Fall,
+    Block,
     Growl,
     Bark,
     Yelp,
@@ -188,7 +189,12 @@ public sealed class Battle(Obstacles obstacles, Random random)
             }
             else if (_calls.Add(foe))
             {
-                Happenings.Add((foe.Body.Beast == Beast.Wolf ? Happening.Growl : Happening.Hiss, foe.Body.Place, false));
+                Happenings.Add((foe.Body.Beast == Beast.Spider ? Happening.Hiss : Happening.Growl, foe.Body.Place, false));
+                if (foe.IsWerewolf)
+                {
+                    foe.Body.Roar();
+                }
+
                 if (foe.Body.Beast == Beast.Wolf)
                 {
                     Foes.FindAll(other => other.Body.Beast == Beast.Wolf && Vector2.Distance(other.Body.Place, foe.Body.Place) < PackReach).ForEach(other => other.Wake());
@@ -315,9 +321,25 @@ public sealed class Battle(Obstacles obstacles, Random random)
             return;
         }
 
+        var isGuarded = body.IsGuarding && Vector2.Dot(-way / MathF.Max(distance, 0.01f), Knight.ToDirection(body.Heading)) > 0.3f;
+        if (isGuarded && !blow.IsHeavy)
+        {
+            _hits.Add((striker, blow.Number, body));
+            foe?.Wake();
+            _freeze = 0.045f;
+            Happenings.Add((Happening.Block, body.Place, false));
+            return;
+        }
+
         if (!body.TakeBlow(blow))
         {
             return;
+        }
+
+        if (isGuarded)
+        {
+            // tears the shield aside, so that a heavy strike is the answer to it
+            body.Break();
         }
 
         _hits.Add((striker, blow.Number, body));

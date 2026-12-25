@@ -4,7 +4,9 @@ guardian.ogg: "Blackmoor Colossus", by Matthew Pablo, under CC-BY 3.0, converted
 duel.ogg: "Darkness March", by Alexandr Zhelanov, under CC-BY 4.0: https://opengameart.org/content/darkness-march
 keeper.ogg: "The Fall of Arcana", by Matthew Pablo, under CC-BY 3.0: https://opengameart.org/content/the-fall-of-arcana-epic-game-theme-music
 crypt.ogg: "Dark Descent", by Matthew Pablo, under CC-BY 3.0: https://opengameart.org/content/dark-descent
-cave.ogg: "Crystal Cave + Mysterious Ambience", by cynicmusic (http://pixelsphere.org), joined into a loop by congusbongus, under CC-BY 3.0: https://opengameart.org/content/crystal-cave-mysterious-ambience-seamless-loop
+cave.ogg: "Sirens in Darkness", by The Cynic Project (http://pixelsphere.org), under CC0 1.0, played slower and cut at both ends: https://opengameart.org/content/sirens-in-darkness
+beast.ogg: "Medieval: Battle", by RandomMind, under CC0 1.0, cut at its end and converted from its WAV file: https://opengameart.org/content/medieval-battle
 
 CC-BY 4.0: https://creativecommons.org/licenses/by/4.0/
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
 CC-BY 3.0: https://creativecommons.org/licenses/by/3.0/

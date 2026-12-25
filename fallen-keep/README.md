@@ -17,7 +17,8 @@ Ruins stand beside the path:
 - **Chapel of Ash**: a chapel in the west, with a fire in front of it.
 - **The graveyard**: a gate in the east leads to a crypt, which the Black Knight guards.
   He falls once, and leaves one more drink for the rest of the journey.
-- **The watchtower**: the last ruin before the gorge.
+- **The watchtower**: the last ruin before the gorge, in the west.
+  Harrow, a werewolf, lives beside it.
 
 ## Under the ground
 
@@ -44,7 +45,7 @@ Friend                    | Place             | Favour                        | 
 
 An old sword stands in each fire where the knight can rest.
 The first press lights the fire, and each rest saves the journey, heals the knight and fills his drinks.
-A rest also brings the foes back to their posts, except the guardian of the court, the Black Knight, the keeper of the crypt and the mother of the spiders, who fall once.
+A rest also brings the foes back to their posts, except the guardian of the court, the Black Knight, the keeper of the crypt, the mother of the spiders and the werewolf, who fall once.
 The knight travels from one lit fire to another, and wakes at the last one when he falls.
 
 ## Souls
@@ -83,6 +84,8 @@ He raises his sword slowly, which leaves time to roll away, and only one foe str
 
 - **Fallen soldier**: a long sword and long strikes.
   Some of them walk a beat.
+- **Northman**: a spear and a shield, which stops the quick strikes from the front.
+  A heavy strike tears it aside, and opens him to a stab.
 - **Hollow warrior**: slow and strong, with a war hammer.
 - **Hollow squire**: small, quick and weak, with a dagger.
   He comes with others, strikes and steps back.
@@ -91,7 +94,8 @@ He raises his sword slowly, which leaves time to roll away, and only one foe str
   They walk around the knight, and one at a time bites or leaps.
 - **Cave spider**: quick and weak, it bites and steps back.
   The **Broodmother** is slower, far stronger, and falls once.
-- **Black Knight, Aldric and Morvane**: they fall once, and each has his own music.
+- **Harrow**: the werewolf of the watchtower roars, tears with both claws and leaps from afar.
+- **Black Knight, Aldric, Morvane and Harrow**: they fall once, and each has his own music.
 
 An animal can be parried, but not stabbed.
 Most foes look at the way that leads to them, and a few turn their back.
@@ -159,6 +163,8 @@ The files of the knights and of the ruins are made by scripts, whose first lines
 
 - `scripts/build_knight.mjs` joins the knight and his moves.
 - `scripts/build_foes.mjs` gives these moves to another knight.
+- `scripts/split_viking.mjs` takes the spear and the shield off the back of the Northman.
+- `scripts/build_werewolf.mjs` makes the moves of the werewolf.
 - `scripts/rig_hollow.mjs` gives a skeleton to the hollow warrior, whose model has none.
 - `scripts/build_beasts.mjs` makes light copies of the wolf and the spider, with their moves.
 - `scripts/build_friends.mjs` makes light copies of the friends, who breathe and look around.
@@ -178,6 +184,8 @@ The hollow warriors and the keeper are the [Hollow Warrior](https://sketchfab.co
 and the braziers are the [Fantasy Fire Pit Brazier](https://sketchfab.com/3d-models/fantasy-fire-pit-brazier-medieval-iron-stand-2666e5fcd7a34fc78fa5faea0e0ba78c) of ThE-BeAsT45459, both under CC-BY 4.0.
 The wolf is the [Gray Wolf](https://sketchfab.com/3d-models/gray-wolf-northwestern-wolf-rigged-animated-747ff8f2e4ca4a4c8df2ae315db97c7b) of [Animal Animator](https://animalanimator.com),
 and the spider is the [Wolf Spider](https://sketchfab.com/3d-models/wolf-spider-rigged-rabidosa-rabida-6392e4cfb64d407182fdad2cea9e0abe) of Dreaming In Alternation 27, both under CC-BY 4.0, with other moves.
+The Northman is the [Viking](https://sketchfab.com/3d-models/viking-rigged-for-animation-79321179bafb4d558f0cd6a4a014ba9a) of Andy Woodhead,
+and the werewolf is the [Werewolf](https://sketchfab.com/3d-models/werewolf-idle-meshy-c616d39804b44de8a020d631916e1f76) of EthanFromEngland, both under CC-BY 4.0, with other moves.
 Osric is the [Fantasy Villager](https://sketchfab.com/3d-models/fantasy-villager-1154cacb04ef4057ba379138532bcb51) of Galaxy Abundant,
 Brannoc is the [Blacksmith](https://sketchfab.com/3d-models/blacksmith-312d59262c3b4477abf4ef046f7b5706) of Vaibhav Nigam,
 and Ser Edric is [The Forgotten Knight](https://sketchfab.com/3d-models/the-forgotten-knight-d14eb14d83bd4e7ba7cbe443d76a10fd) of dark_igorek, all under CC-BY 4.0, as lighter copies.
@@ -186,8 +194,9 @@ They are lighter copies, and [their list](src/FallenKeep/Assets/Ruins/LICENSE.tx
 The music is [The Great Collapse](https://opengameart.org/content/rpg-the-great-collapse) and [The Dark Woods](https://opengameart.org/content/rpg-ambient-4-the-dark-woods) by HitCtrl,
 and [Blackmoor Colossus](https://opengameart.org/content/colossal-boss-battle-theme), [The Fall of Arcana](https://opengameart.org/content/the-fall-of-arcana-epic-game-theme-music)
 and [Dark Descent](https://opengameart.org/content/dark-descent) by Matthew Pablo, under [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/).
-The music of the cave is [Crystal Cave + Mysterious Ambience](https://opengameart.org/content/crystal-cave-mysterious-ambience-seamless-loop) by cynicmusic, under CC-BY 3.0,
-and the one of the Black Knight is [Darkness March](https://opengameart.org/content/darkness-march) by Alexandr Zhelanov, under CC-BY 4.0.
+The music of the cave is [Sirens in Darkness](https://opengameart.org/content/sirens-in-darkness) by The Cynic Project,
+and the one of the werewolf is [Medieval: Battle](https://opengameart.org/content/medieval-battle) by RandomMind, both under CC0 1.0.
+The one of the Black Knight is [Darkness March](https://opengameart.org/content/darkness-march) by Alexandr Zhelanov, under CC-BY 4.0.
 The hits are by [Will Leamon](https://opengameart.org/content/fleshy-fight-sounds), under OGA-BY 3.0.
 The other sounds are under CC0 1.0, and [their list](src/FallenKeep/Assets/Sounds/LICENSE.txt) names each pack.
 The letters are [Cinzel](https://github.com/NDISCOVER/Cinzel), under the [SIL Open Font License 1.1](src/FallenKeep/Assets/Fonts/LICENSE.txt).

@@ -52,14 +52,27 @@ public sealed class Foe(string name, Build build, Vector2 home, float heading, f
     public bool IsBroodmother => build == Build.Broodmother;
 
     // strikes and leaves again, so that the others of his group have their turn
-    private bool IsSwift => IsSquire || IsBeast;
+    private bool IsSwift => IsSquire || IsAnimal;
+
+    // leaves out the werewolf, who fights as a boss does
+    private bool IsAnimal => IsBeast && !IsWerewolf;
 
     public bool IsHollow => build == Build.Hollow;
 
     /// <summary>
+    /// Tells if this is a man from the north, whose shield stops the quick strikes.
+    /// </summary>
+    public bool IsNorthman => build == Build.Northman;
+
+    /// <summary>
+    /// Tells if this is the beast of the watchtower, who falls once.
+    /// </summary>
+    public bool IsWerewolf => build == Build.Werewolf;
+
+    /// <summary>
     /// Tells if he has a fight of his own, in which nobody surprises him.
     /// </summary>
-    public bool IsBoss => IsGuardian || IsKeeper;
+    public bool IsBoss => IsGuardian || IsKeeper || IsWerewolf;
 
     /// <summary>
     /// Tells if this is the knight of the graveyard, who falls once and leaves a drink.
@@ -104,7 +117,7 @@ public sealed class Foe(string name, Build build, Vector2 home, float heading, f
         _retreat -= elapsed;
         // goes around the player on his own side, so that a group comes from several places
         var aside = new Vector2(-way.Y, way.X) * (Home.X + Home.Y - MathF.Floor(Home.X + Home.Y) < 0.5f ? 1 : -1);
-        var room = IsBeast ? 4.4f : 3.4f;
+        var room = IsAnimal ? 4.4f : 3.4f;
         if (IsSwift && (_retreat > 0 || (!mayStrike && distance < room)))
         {
             return new KnightOrder(Vector2.Normalize(aside - (way * (distance < room ? 0.9f : 0))) * (_retreat > 0 ? 1 : 0.45f), false, false, false);
@@ -112,8 +125,8 @@ public sealed class Foe(string name, Build build, Vector2 home, float heading, f
 
         var order = new KnightOrder(Vector2.Zero, false, false, false) { Aim = way, IsWatching = true };
         // bites from close, because an animal has no blade
-        var reach = (IsBeast ? 1.75f : 2) * Body.Size;
-        if (_pause <= 0 && mayStrike && (distance < reach || (IsBoss && distance is > 3.8f and < 6) || (IsBeast && distance > 2.9f && distance < 4.4f * Body.Size)))
+        var reach = (IsAnimal ? 1.75f : 2) * Body.Size;
+        if (_pause <= 0 && mayStrike && (distance < reach || (IsBoss && distance is > 3.8f and < 6) || (IsAnimal && distance > 2.9f && distance < 4.4f * Body.Size)))
         {
             _pause = 0.7f + (random.NextSingle() * (IsBoss ? 0.8f : 1.3f));
             _retreat = 1.1f;
@@ -127,7 +140,7 @@ public sealed class Foe(string name, Build build, Vector2 home, float heading, f
                 return order with { IsHeavy = true };
             }
 
-            _chain = random.Next(IsBoss ? 1 : 0, IsBeast ? 1 : IsSquire ? 2 : 3);
+            _chain = random.Next(IsBoss ? 1 : 0, IsAnimal ? 1 : IsSquire ? 2 : 3);
             return order with { IsAttacking = true };
         }
 
