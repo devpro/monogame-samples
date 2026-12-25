@@ -199,13 +199,18 @@ const flinch = plant(shift(both(bow(still, -0.35, 0.3), (pose, side, sign) => ar
 const dazed = plant(both(bow(still, 0.65, 0.1), (pose, side, sign) => arm(pose, side, [sign * 0.35, -0.95, 0.1], [sign * 0.05, -0.95, 0.3])));
 const kneeling = both(bow(still, 0.5, 0.1), (pose, side, sign) => leg(arm(pose, side, [sign * 0.4, -0.85, 0.3], [sign * 0.1, -0.7, 0.7]), side, [sign * 0.3, -0.45, 0.85], [sign * 0.05, -0.35, -0.95]));
 
-/** Lays the whole body down around the hips. */
-function lay(pose, angle, height) {
-  const laid = apply(pose, 'Hips', new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), angle));
-  return { turns: laid.turns, move: new Vector3(0, height - rest[indexOf('Hips')].position.y, 0) };
+/** Lets the whole body fall forward around the hips. */
+function lay(pose, angle, height, ahead) {
+  const laid = turn(pose, 'Hips', ACROSS, angle);
+  return { turns: laid.turns, move: new Vector3(0, height - rest[indexOf('Hips')].position.y, ahead) };
 }
 
-const onSide = lay(both(bow(still, 0.25, 0.2), (pose, side, sign) => leg(arm(pose, side, [sign * 0.2, -0.5, 0.85], [0, -0.6, 0.8]), side, [sign * 0.1, -0.8, 0.6], [0, -0.75, -0.65])), 1.5, 0.44);
+// catches himself on his hands, then gives way and lies on his chest, with his head to a side
+const onHands = lay(both(turn(bow(still, 0.1, 0.4), 'Tail', ACROSS, -0.7), (pose, side, sign) => leg(arm(pose, side, [sign * 0.35, 0.05, 1], [sign * 0.05, 0.1, 1]), side, [sign * 0.3, -0.75, 0.75], [sign * 0.1, -0.8, -0.6])), 0.95, 0.62, 0.2);
+const spread = both(still, (pose, side, sign) => leg(pose, side, [sign * 0.28, -0.95, 0.02], [sign * 0.12, -0.98, 0.04]));
+const reaching = arm(arm(spread, 'Right', [-0.55, 0.85, 0.34], [-0.1, 1, 0.12]), 'Left', [0.75, -0.5, 0.1], [0.5, 0.5, 0.2]);
+const limp = turn(turn(turn(reaching, 'Neck', ACROSS, -0.5), 'Neck', UP, 0.55), 'Head', UP, 0.75);
+const onChest = lay(turn(turn(limp, 'Tail', ACROSS, -1.05), 'Tail', new Vector3(0, 0, 1), 0.35), 1.42, 0.19, 0.45);
 const down = plant(kneeling);
 const roar = plant(both(bow(still, -0.45, 0.2), (pose, side, sign) => arm(pose, side, [sign * 0.9, -0.35, -0.3], [sign * 0.6, -0.5, 0.6])));
 
@@ -222,7 +227,7 @@ const moves = {
   Roar: [1.8, chain([[0, claws], [0.45, roar], [1.3, bow(roar, -0.06)], [1.8, claws]])],
   Hurt: [0.55, chain([[0, claws], [0.13, flinch], [0.55, claws]])],
   Broken: [1.1, chain([[0, claws], [0.15, flinch], [0.40, dazed], [0.75, bow(dazed, 0.06)], [1.1, claws]])],
-  Death: [2.2, chain([[0, claws], [0.25, flinch], [0.75, down], [1.05, down], [1.55, onSide], [1.65, shift(onSide, 0, 0.03, 0)], [1.8, onSide], [2.2, onSide]])]
+  Death: [3, chain([[0, claws], [0.25, flinch], [0.85, down], [1.25, bow(down, 0.12, 0)], [1.65, onHands], [1.95, shift(onHands, 0, -0.05, 0.02)], [2.4, onChest], [3, onChest]])]
 };
 // is how fast the feet carry him in the game, for the three ways to walk
 const paces = { Walk: 1.5, Jog: 4.3, Sprint: 6.8 };

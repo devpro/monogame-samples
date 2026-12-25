@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Xna.Framework;
 
 namespace FallenKeep;
@@ -162,6 +163,22 @@ public sealed class Journey(int fires, JourneyData? data = null)
         var steps = _steps.ToArray();
         steps[(int)trait]++;
         return GetBuild(steps);
+    }
+
+    /// <summary>
+    /// Writes how strong a trait is, and what one more step would make of it.
+    /// </summary>
+    public string Describe(Trait trait)
+    {
+        var now = Write(Build);
+        return IsFull(trait) ? now : $"{now} to {Write(Foresee(trait))}";
+
+        string Write(Build build)
+        {
+            var value = trait switch { Trait.Health => build.Health, Trait.Stamina => build.Stamina, _ => build.Damage };
+            // hides the last digits of a sum, which are never exact
+            return value.ToString("0.#", CultureInfo.InvariantCulture);
+        }
     }
 
     public bool Has(Deed deed)

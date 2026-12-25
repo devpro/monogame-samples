@@ -16,12 +16,26 @@ public sealed class Actor(GltfModel model, Knight knight, Vector3 armour, Vector
     private int _takes = -1;
     private float _height = Land.GetFloor(knight.Place.X, knight.Place.Y);
     private float _walked;
+    private float _fall;
 
     public Knight Knight { get; } = knight;
 
     public Vector3 Place => new(Knight.Place.X, _height, Knight.Place.Y);
 
-    public Figure Figure => new(model, Place, Knight.Heading, Knight.Size, _animator.Matrices, armour, blade, weapon);
+    public Figure Figure => new(model, Place, Knight.Heading, Knight.Size, _animator.Matrices, armour, blade, weapon)
+    {
+        Ground = Vector3.Lerp(Vector3.Up, GetSlope(), Land.Ease(0.4f, 1.6f, _fall))
+    };
+
+    /// <summary>
+    /// Reads the slope under the whole body, on which a fallen one lies.
+    /// </summary>
+    private Vector3 GetSlope()
+    {
+        var (x, z, reach) = (Knight.Place.X, Knight.Place.Y, 0.8f * Knight.Size);
+        return Vector3.Normalize(new Vector3(
+            Land.GetFloor(x - reach, z) - Land.GetFloor(x + reach, z), 2 * reach, Land.GetFloor(x, z - reach) - Land.GetFloor(x, z + reach)));
+    }
 
     /// <summary>
     /// Stands on the ground at once, after the knight has gone through a door.
@@ -51,6 +65,8 @@ public sealed class Actor(GltfModel model, Knight knight, Vector3 armour, Vector
             _animator.Play(Knight.Clip, Knight.IsLooping, Knight.ClipSpeed);
         }
 
+        // waits for the blade of a stab, which still holds him up
+        _fall = Knight.Clip == "Death" ? _fall + elapsed : 0;
         _animator.Update(elapsed * pace * Knight.Rate);
         // goes up and down smoothly, because the ground has small bumps
         var floor = Land.GetFloor(Knight.Place.X, Knight.Place.Y);

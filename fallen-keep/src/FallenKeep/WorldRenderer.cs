@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using SampleKit.Models;
@@ -14,6 +15,11 @@ namespace FallenKeep;
 public readonly record struct Figure(GltfModel Model, Vector3 Place, float Heading, float Size, Matrix[] Nodes, Vector3 Armour, Vector3 Blade, string Weapon = "Sword")
 {
     /// <summary>
+    /// Gets the way that is up for him, which is the slope of the ground once he lies on it.
+    /// </summary>
+    public Vector3 Ground { get; init; } = Vector3.Up;
+
+    /// <summary>
     /// Tells if he shows a part of his model, which has more weapons than he carries.
     /// </summary>
     public bool Shows(string part)
@@ -27,22 +33,23 @@ public readonly record struct Figure(GltfModel Model, Vector3 Place, float Headi
 /// </summary>
 public sealed class WorldRenderer : IDisposable
 {
-    private const int ShadowSize = 4096;
-    private const float GrassReach = 175;
-    // is where the simple tufts begin
-    private const float GrassNear = 48;
     private const float NearRadius = 24;
     private const float FarRadius = 150;
     private const int MostLamps = 16;
+    private const int FewLamps = 5;
 
-    // is the height under which more pixels are drawn than the screen has, and how many more
+    // is the height from which a screen is fine enough, so that no more pixels are drawn than it has
     private const int FineHeight = 1800;
-    private const float FineScale = 1.5f;
+
+    // has a second shader with a simple light
+    private static readonly HashSet<string> s_simple = ["Solid", "Land", "Cave", "Armour", "Body", "Grass", "Leaves"];
 
     private static readonly Vector3 s_sun = Vector3.Normalize(new Vector3(-0.80f, 0.50f, -0.42f));
 
     // comes from above in the depths, only to lay a soft shadow under each thing
     private static readonly Vector3 s_vault = Vector3.Normalize(new Vector3(-0.22f, 1, 0.16f));
+    // is where the lid of a crate turns, in the space of its file
+    private static readonly Vector3 s_hinge = new(0, 0.30f, -0.20f);
     private static readonly BlendState s_veil = BlendState.AlphaBlend;
 
     // keeps the red of the flask, whatever the color of the armour
@@ -51,8 +58,6 @@ public sealed class WorldRenderer : IDisposable
     private readonly GraphicsDevice _device;
     private readonly Effect _effect;
     private readonly Castle _castle;
-    private readonly RenderTarget2D _nearMap;
-    private readonly RenderTarget2D _farMap;
     private readonly Dictionary<string, Texture2D> _images = [];
     private readonly List<Mesh> _ground;
     private readonly List<(Surface Surface, List<Mesh> Meshes)> _solids = [];
@@ -65,6 +70,7 @@ public sealed class WorldRenderer : IDisposable
     private readonly Mesh _farTuft;
     private readonly Dictionary<GltfModel, List<(Surface Surface, Mesh Mesh, string Name)>> _armours;
     private readonly List<(Surface Surface, Mesh Mesh, Vector3 Hinge, int Side)> _door = [];
+    private readonly List<(Surface Surface, Mesh Mesh)> _lid = [];
     private readonly Surface _night;
     private readonly Surface _glow;
     private readonly Surface _spore;
@@ -83,20 +89,30 @@ public sealed class WorldRenderer : IDisposable
     private float _farOpening;
     private Matrix _farShadow = Matrix.CreateTranslation(9, 9, 0);
     private bool _isDeep;
+    private RenderTarget2D _nearMap;
+    private RenderTarget2D _farMap;
     private RenderTarget2D? _scene;
     private RenderTarget2D? _small;
     private RenderTarget2D? _other;
 
     /// <param name="knights">The bodies that the figures wear.</param>
-    public WorldRenderer(GraphicsDevice device, string assets, Castle castle, Scenery scenery, IReadOnlyList<GltfModel> knights)
+    public WorldRenderer(GraphicsDevice device, string assets, Castle castle, Scenery scenery, IReadOnlyList<GltfModel> knights, VideoSettings video)
     {
-        (_device, _castle) = (device, castle);
+        (_device, _castle, Video) = (device, castle, video);
         _effect = new Effect(device, File.ReadAllBytes(Path.Combine(assets, "Shaders/Keep.mgfxo")));
-        _nearMap = new RenderTarget2D(device, ShadowSize, ShadowSize, false, SurfaceFormat.Single, DepthFormat.Depth24);
-        _farMap = new RenderTarget2D(device, ShadowSize, ShadowSize, false, SurfaceFormat.Single, DepthFormat.Depth24, 0, RenderTargetUsage.PreserveContents);
-        foreach (var file in Directory.GetFiles(Path.Combine(assets, "Ground"), "*.jpg").Concat(Directory.GetFiles(Path.Combine(assets, "Knight"), "*.jpg")))
+        (_nearMap, _farMap) = CreateShadowMaps();
+        var files = Directory.GetFiles(Path.Combine(assets, "Ground"), "*.jpg").Concat(Directory.GetFiles(Path.Combine(assets, "Knight"), "*.jpg"))
+            .ToDictionary(file => Path.GetFileNameWithoutExtension(file), File.ReadAllBytes);
+        // takes an image once, because the parts of a model share it
+        foreach (var image in castle.Models.Keys.Concat(castle.Door.Parts).Concat(castle.Crate.Parts).Concat(knights.SelectMany(knight => knight.Parts))
+            .SelectMany(part => new[] { part.Image, part.Relief, part.Shine }).OfType<byte[]>())
         {
-            _images[Path.GetFileNameWithoutExtension(file)] = Images.Load(device, file);
+            files.TryAdd(GetKey(image), image);
+        }
+
+        foreach (var (name, image) in files.Keys.Zip(Images.LoadMany(device, files.Values, video.HasFineImages)))
+        {
+            _images[name] = image;
         }
 
         _images["noise"] = Images.PaintNoise(device);
@@ -138,6 +154,13 @@ public sealed class WorldRenderer : IDisposable
             _door.Add((ReadSurface(part), builder.Build(device)[0], rest.Translation, side));
         }
 
+        foreach (var part in castle.Crate.Parts.Where(Castle.IsLid))
+        {
+            var builder = new MeshBuilder { Tint = new Color(0.85f, 0.8f, 0.75f, 0.1f), Place = Matrix.CreateTranslation(-s_hinge) };
+            builder.AddModel(castle.Crate, part);
+            _lid.Add((ReadSurface(part), builder.Build(device)[0]));
+        }
+
         _solids.Add((new Surface(_images["c100_weapon_cm"], _images["c100_weapon_nm"], _images["rust"]), castle.Swords.Build(device)));
         _leaves = scenery.Leaves.Build(device);
         _cloth = castle.Cloth.Build(device);
@@ -177,9 +200,20 @@ public sealed class WorldRenderer : IDisposable
     public Vector3? Souls { get; set; }
 
     /// <summary>
-    /// Gets or sets if a screen with few lines gets a finer picture, which needs a strong graphics card.
+    /// Gets or sets how far each crate is open, from 0 to 1.
     /// </summary>
-    public bool IsFine { get; set; }
+    public IReadOnlyList<float> Lids { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets how fine the picture is. A change counts from the next picture, except for the images.
+    /// </summary>
+    public VideoSettings Video { get; set; }
+
+    // gives up the far tufts too when few of them grow
+    private float GrassReach => 175 * MathF.Sqrt(Video.Grass / 100f);
+
+    // is where the simple tufts begin
+    private float GrassNear => 48 * Video.Grass / 100f;
 
     /// <param name="figures">The knights, and the player is the first one.</param>
     /// <param name="flames">How high each fire burns, from 0 to 1.</param>
@@ -238,6 +272,11 @@ public sealed class WorldRenderer : IDisposable
             Draw(isGlowing ? "Glow" : "Solid", meshes.Where(mesh => IsHere(mesh) && frustum.Intersects(mesh.Bounds)), Matrix.Identity);
         }
 
+        if (_isDeep)
+        {
+            DrawLids("Solid");
+        }
+
         SetGround();
         if (_isDeep)
         {
@@ -282,7 +321,8 @@ public sealed class WorldRenderer : IDisposable
     public void Dispose()
     {
         foreach (var mesh in _solids.Concat(_shell).SelectMany(solid => solid.Meshes).Concat(_cave).Concat(_ground).Concat(_leaves).Concat(_cloth)
-            .Concat(_armours.Values.SelectMany(parts => parts.Select(part => part.Mesh))).Concat(_door.Select(part => part.Mesh)).Append(_tuft).Append(_farTuft))
+            .Concat(_armours.Values.SelectMany(parts => parts.Select(part => part.Mesh)))
+            .Concat(_door.Select(part => part.Mesh)).Concat(_lid.Select(part => part.Mesh)).Append(_tuft).Append(_farTuft))
         {
             mesh.Dispose();
         }
@@ -308,11 +348,11 @@ public sealed class WorldRenderer : IDisposable
     /// <summary>
     /// Looks at a place from the sun. Moves by whole pixels of the map, or the shadows would tremble while the knight walks.
     /// </summary>
-    private static Matrix CreateShadow(Vector3 focus, Vector3 sun, float radius)
+    private Matrix CreateShadow(Vector3 focus, Vector3 sun, float radius)
     {
         var turn = Matrix.CreateLookAt(Vector3.Zero, -sun, Vector3.Up);
         var place = Vector3.Transform(focus, turn);
-        var pixel = 2 * radius / ShadowSize;
+        var pixel = 2 * radius / _nearMap.Width;
         place = new Vector3(MathF.Floor(place.X / pixel) * pixel, MathF.Floor(place.Y / pixel) * pixel, place.Z);
         return turn * Matrix.CreateOrthographicOffCenter(place.X - radius, place.X + radius, place.Y - radius, place.Y + radius, -place.Z - 350, -place.Z + 300);
     }
@@ -362,23 +402,40 @@ public sealed class WorldRenderer : IDisposable
 
         Texture2D Read(byte[]? image, string other)
         {
-            if (image is null)
-            {
-                return _images[other];
-            }
+            return _images[image is null ? other : GetKey(image)];
+        }
+    }
 
-            // reads an image once, because the parts of a model share it
-            var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(image));
-            return _images.TryGetValue(key, out var known) ? known : _images[key] = Images.Load(_device, image);
+    private static string GetKey(byte[] image)
+    {
+        return Convert.ToHexString(SHA256.HashData(image));
+    }
+
+    private (RenderTarget2D Near, RenderTarget2D Far) CreateShadowMaps()
+    {
+        return (Create(RenderTargetUsage.DiscardContents), Create(RenderTargetUsage.PreserveContents));
+
+        RenderTarget2D Create(RenderTargetUsage usage)
+        {
+            return new RenderTarget2D(_device, Video.Shadows, Video.Shadows, false, SurfaceFormat.Single, DepthFormat.Depth24, 0, usage);
         }
     }
 
     private void PrepareTargets()
     {
+        if (_nearMap.Width != Video.Shadows)
+        {
+            _nearMap.Dispose();
+            _farMap.Dispose();
+            (_nearMap, _farMap) = CreateShadowMaps();
+            // asks for a new wide map
+            _farMiddle = new Vector3(float.MaxValue);
+        }
+
         var (screenWidth, screenHeight) = (_device.PresentationParameters.BackBufferWidth, _device.PresentationParameters.BackBufferHeight);
-        var scale = IsFine && screenHeight < FineHeight ? FineScale : 1;
+        var scale = (screenHeight < FineHeight ? Video.Picture : Math.Min(Video.Picture, 100)) / 100f;
         var (width, height) = ((int)(screenWidth * scale), (int)(screenHeight * scale));
-        if (_scene is not null && _scene.Width == width && _scene.Height == height)
+        if (_scene is not null && _scene.Width == width && _scene.Height == height && _scene.MultiSampleCount == Video.Edges)
         {
             return;
         }
@@ -386,7 +443,7 @@ public sealed class WorldRenderer : IDisposable
         _scene?.Dispose();
         _small?.Dispose();
         _other?.Dispose();
-        _scene = new RenderTarget2D(_device, width, height, false, SurfaceFormat.HalfVector4, DepthFormat.Depth24, 4, RenderTargetUsage.DiscardContents);
+        _scene = new RenderTarget2D(_device, width, height, false, SurfaceFormat.HalfVector4, DepthFormat.Depth24, Video.Edges, RenderTargetUsage.DiscardContents);
         _small = new RenderTarget2D(_device, screenWidth / 4, screenHeight / 4, false, SurfaceFormat.HalfVector4, DepthFormat.None);
         _other = new RenderTarget2D(_device, screenWidth / 4, screenHeight / 4, false, SurfaceFormat.HalfVector4, DepthFormat.None);
     }
@@ -420,16 +477,21 @@ public sealed class WorldRenderer : IDisposable
         Set("FogLevel", _isDeep ? -5 : 8);
         Set("FogFall", 0.05f);
         Set("GrassReach", GrassReach);
+        Set("GrassShare", Video.Grass / 100f);
+        Set("ShadowSize", _nearMap.Width);
+        Set("ShadowTexel", 1f / _nearMap.Width);
         _effect.Parameters["NearShadow"].SetValue(near);
         _effect.Parameters["FarShadow"].SetValue(far);
         Set("NearMap", _nearMap);
         Set("FarMap", _farMap);
+        var most = Video.HasFullLight ? MostLamps : FewLamps;
         // turns the last lamps of the list down with their distance, so that none goes on or off at once
-        var lamps = _castle.Fires.Zip(flames, (fire, flame) => new Lamp(fire + new Vector3(0, 0.7f, 0), new Vector3(3.4f, 1.6f, 0.55f) * (_isDeep ? 0.8f : 1), 4 + (10 * flame)))
+        var warm = new Vector3(3.4f, 1.6f, 0.55f) * (_isDeep ? 0.8f : 1);
+        var lamps = _castle.Fires.Zip(flames, (fire, flame) => new Lamp(fire + new Vector3(0, 0.7f, 0), warm * flame, 4 + (10 * flame)))
             .Concat(_castle.Lamps)
-            .Select(lamp => (Lamp: lamp, Distance: Vector3.Distance(lamp.Place, knight))).OrderBy(entry => entry.Distance).Take(MostLamps + 1).ToList();
-        _effect.Parameters["LampColors"].SetValue([.. lamps.Take(MostLamps).Select(entry => entry.Lamp.Color * MathHelper.Clamp((lamps[^1].Distance - entry.Distance) / 5, 0, 1))]);
-        _effect.Parameters["LampPlaces"].SetValue([.. lamps.Take(MostLamps).Select(entry => new Vector4(entry.Lamp.Place, entry.Lamp.Reach))]);
+            .Select(lamp => (Lamp: lamp, Distance: Vector3.Distance(lamp.Place, knight))).OrderBy(entry => entry.Distance).Take(most + 1).ToList();
+        _effect.Parameters["LampColors"].SetValue([.. lamps.Take(most).Select(entry => entry.Lamp.Color * MathHelper.Clamp((lamps[^1].Distance - entry.Distance) / 5, 0, 1))]);
+        _effect.Parameters["LampPlaces"].SetValue([.. lamps.Take(most).Select(entry => new Vector4(entry.Lamp.Place, entry.Lamp.Reach))]);
     }
 
     private void SetSurface(Surface surface)
@@ -467,6 +529,7 @@ public sealed class WorldRenderer : IDisposable
 
         if (_isDeep)
         {
+            DrawLids("Depth");
             return;
         }
 
@@ -478,9 +541,14 @@ public sealed class WorldRenderer : IDisposable
         Draw("LeafDepth", _cloth.Where(mesh => frustum.Intersects(mesh.Bounds)), Matrix.Identity);
     }
 
+    private void Choose(string technique)
+    {
+        _effect.CurrentTechnique = _effect.Techniques[!Video.HasFullLight && s_simple.Contains(technique) ? $"{technique}Simple" : technique];
+    }
+
     private void Draw(string technique, IEnumerable<Mesh> meshes, Matrix world)
     {
-        _effect.CurrentTechnique = _effect.Techniques[technique];
+        Choose(technique);
         _effect.Parameters["World"].SetValue(world);
         _effect.CurrentTechnique.Passes[0].Apply();
         foreach (var mesh in meshes)
@@ -501,7 +569,14 @@ public sealed class WorldRenderer : IDisposable
         }
 
         Set("Bones", _bones);
-        return Matrix.CreateScale(figure.Size) * Matrix.CreateRotationY(figure.Heading) * Matrix.CreateTranslation(figure.Place);
+        return Matrix.CreateScale(figure.Size) * Matrix.CreateRotationY(figure.Heading) * Lean(figure.Ground) * Matrix.CreateTranslation(figure.Place);
+    }
+
+    private static Matrix Lean(Vector3 ground)
+    {
+        var axis = Vector3.Cross(Vector3.Up, ground);
+        var side = axis.Length();
+        return side < 0.001f ? Matrix.Identity : Matrix.CreateFromAxisAngle(axis / side, MathF.Atan2(side, ground.Y));
     }
 
     private void DrawKnight(Figure figure)
@@ -531,9 +606,26 @@ public sealed class WorldRenderer : IDisposable
         }
     }
 
+    /// <summary>
+    /// Draws the lid of each crate, which leans back behind it once it is open.
+    /// </summary>
+    private void DrawLids(string technique)
+    {
+        _effect.Parameters["Tint"].SetValue(Vector3.One);
+        foreach (var (crate, open) in _castle.Crates.Zip(Lids))
+        {
+            var place = Matrix.CreateRotationX(-1.85f * Land.Ease(0, 1, open)) * Matrix.CreateTranslation(s_hinge) * crate;
+            foreach (var (surface, mesh) in _lid)
+            {
+                SetSurface(surface);
+                Draw(technique, [mesh], place);
+            }
+        }
+    }
+
     private void DrawGrass(BoundingFrustum frustum, Vector3 eye)
     {
-        _effect.CurrentTechnique = _effect.Techniques["Grass"];
+        Choose("Grass");
         _effect.CurrentTechnique.Passes[0].Apply();
         foreach (var (bounds, spots, count) in _grass)
         {
@@ -542,7 +634,7 @@ public sealed class WorldRenderer : IDisposable
             var share = MathHelper.Clamp(1.08f - MathF.Pow(MathHelper.Clamp(distance / GrassReach, 0, 1), 0.55f), 0, 1);
             if (share > 0.081f && frustum.Intersects(bounds))
             {
-                (distance < GrassNear ? _tuft : _farTuft).DrawMany(spots, Math.Max(1, (int)(count * share)));
+                (distance < GrassNear ? _tuft : _farTuft).DrawMany(spots, Math.Max(1, (int)(count * share * Video.Grass / 100)));
             }
         }
     }
@@ -551,11 +643,11 @@ public sealed class WorldRenderer : IDisposable
     {
         var right = new Vector3(view.M11, 0, view.M31);
         var corners = new List<VertexPositionColorTexture>();
-        foreach (var (fire, i) in _castle.Fires.Select((fire, i) => (fire, i)).Where(entry => Depths.Contains(entry.fire.X) == _isDeep))
+        foreach (var (fire, i) in _castle.Fires.Select((fire, i) => (fire, i)).Where(entry => flames[entry.i] > 0 && Depths.Contains(entry.fire.X) == _isDeep))
         {
             foreach (var (size, shift) in new[] { (0.62f, 0f), (0.44f, 0.22f), (0.4f, -0.24f) })
             {
-                var height = 0.3f + (0.7f * flames[i]);
+                var height = MathF.Sqrt(flames[i]);
                 var color = new Color(((i * 0.3f) + shift + 0.5f) % 1, 0, 0, 1);
                 AddCard(corners, fire + (right * shift * height), right * size * height, new Vector3(0, size * 2.6f * height, 0), color);
             }

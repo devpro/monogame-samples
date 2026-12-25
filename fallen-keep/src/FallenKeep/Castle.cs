@@ -53,6 +53,7 @@ public sealed class Castle
         _statue = Load("gothic_statue");
         _pit = Load("stone_fire_pit");
         Door = Load("large_castle_door");
+        Crate = Load("wooden_crate_01");
         _knight = GltfModel.Load(Path.Combine(assets, "Knight", "knight.glb"));
         _brazier = GltfModel.Load(Path.Combine(assets, "Castle/brazier/brazier.glb"));
         BuildBridge();
@@ -94,6 +95,16 @@ public sealed class Castle
     public Obstacles Obstacles { get; } = new();
 
     public GltfModel Door { get; }
+
+    /// <summary>
+    /// Gets the crate of the treasures, whose lid is drawn apart because it opens.
+    /// </summary>
+    public GltfModel Crate { get; }
+
+    /// <summary>
+    /// Gets where each crate stands, with its size.
+    /// </summary>
+    public List<Matrix> Crates { get; } = [];
 
     /// <summary>
     /// Gets the places of the fires, over their coals.
@@ -144,6 +155,14 @@ public sealed class Castle
             (builder.Place, builder.Tint) = (place, tint);
             builder.AddModel(model, part);
         }
+    }
+
+    /// <summary>
+    /// Tells if a part of a crate moves with its lid.
+    /// </summary>
+    public static bool IsLid(ModelPart part)
+    {
+        return part.Name.Contains("_lid", StringComparison.Ordinal) || part.Name.Contains("_latch", StringComparison.Ordinal);
     }
 
     /// <summary>

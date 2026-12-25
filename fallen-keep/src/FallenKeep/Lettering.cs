@@ -145,6 +145,14 @@ public sealed class Lettering : IDisposable
     }
 
     /// <summary>
+    /// Shows how many pictures are drawn in a second, in the corner that nothing else uses.
+    /// </summary>
+    public void ShowRate(int rate)
+    {
+        Write($"{rate} FPS", new Vector2((_device.Viewport.Width / Scale) - 100, 32), 17, new Color(232, 222, 196), true);
+    }
+
+    /// <summary>
     /// Shows a menu in a plain panel, with the note of the marked line under the list.
     /// </summary>
     /// <param name="keys">Names the buttons that work in the menu.</param>

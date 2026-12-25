@@ -3,27 +3,28 @@ using System.Text.Json;
 namespace FallenKeep;
 
 /// <summary>
-/// Keeps the journey on the disk.
+/// Keeps the journey, or the choices for the picture, on the disk.
 /// </summary>
-public sealed class SaveFile(string path)
+public sealed class SaveFile<T>(string path)
+    where T : class
 {
     /// <summary>
-    /// Gets the file of the current user.
+    /// Gets a file of the current user.
     /// </summary>
-    public static SaveFile CreateDefault()
+    public static SaveFile<T> CreateDefault(string name)
     {
         var folder = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);
-        return new SaveFile(Path.Combine(folder, "monogame-samples", "fallen-keep.json"));
+        return new SaveFile<T>(Path.Combine(folder, "monogame-samples", $"{name}.json"));
     }
 
     /// <summary>
-    /// Reads the journey, or gives nothing when there is no file or when it is damaged.
+    /// Reads the file, or gives nothing when there is no file or when it is damaged.
     /// </summary>
-    public JourneyData? Load()
+    public T? Load()
     {
         try
         {
-            return JsonSerializer.Deserialize<JourneyData>(File.ReadAllText(path));
+            return JsonSerializer.Deserialize<T>(File.ReadAllText(path));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -32,9 +33,9 @@ public sealed class SaveFile(string path)
     }
 
     /// <summary>
-    /// Writes the journey, and tells if it is done. A full disk must not stop the game.
+    /// Writes the file, and tells if it is done. A full disk must not stop the game.
     /// </summary>
-    public bool Save(JourneyData data)
+    public bool Save(T data)
     {
         try
         {

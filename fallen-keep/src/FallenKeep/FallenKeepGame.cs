@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Runtime;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
@@ -24,6 +26,11 @@ public sealed class FallenKeepGame : SampleGame
     private const float StabView = 1.05f;
 
     private const int ChestSouls = 600;
+
+    // are the moments of a crate: the lid moves, the treasure shows, and the knight stands up
+    private const float LidTime = 0.7f;
+    private const float TreasureTime = 1.6f;
+    private const float ChestTime = 2.4f;
 
     // lets the music of a fight go on for some seconds, so that it does not come and go
     // is how far the stick or the mouse goes to the side for another foe
@@ -63,7 +70,9 @@ public sealed class FallenKeepGame : SampleGame
     private static readonly Vector3 s_oldBlade = new(0.26f, 0.20f, 0.17f);
 
     private readonly HoldButton _rollButton = new();
-    private readonly SaveFile? _file;
+    private readonly SaveFile<JourneyData>? _file;
+    private readonly SaveFile<VideoSettings>? _videoFile;
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly bool _isScripted;
 
     private Castle _castle = null!;
@@ -92,9 +101,15 @@ public sealed class FallenKeepGame : SampleGame
     private bool _isFlicked;
     private float _sweep;
     private float _souls;
+    private VideoSettings _video;
+    private int _drawn;
+    private int _rate;
     private bool _isResting;
     private bool _isRollBlocked;
     private float[] _flames = [];
+    private readonly float[] _lids = new float[Depths.Chests.Count];
+    private int? _chest;
+    private float _chestTime;
     private float _time;
     private float _opening;
     private float _titleTime;
@@ -111,7 +126,10 @@ public sealed class FallenKeepGame : SampleGame
         HoldsMouse = true;
         LeavesOnEscape = false;
         _isScripted = options.IsScripted;
-        _file = options.IsScripted ? null : SaveFile.CreateDefault();
+        _file = options.IsScripted ? null : SaveFile<JourneyData>.CreateDefault("fallen-keep");
+        _videoFile = options.IsScripted ? null : SaveFile<VideoSettings>.CreateDefault("fallen-keep-video");
+        // draws a script pixel for pixel, so that it gives the same picture everywhere
+        _video = options.IsScripted ? VideoSettings.Beautiful with { Picture = 100 } : _videoFile?.Load()?.Repair() ?? VideoSettings.Beautiful;
         Input.Map(Buttons.B, Keys.Space);
         Input.Map(Buttons.A, Keys.E);
         Input.Map(Buttons.X, Keys.R);
@@ -168,13 +186,16 @@ public sealed class FallenKeepGame : SampleGame
         var friends = People.All.Select(person => GltfModel.Load(Path.Combine(assets, s_friends[person.Friend]))).ToList();
         _friends = [.. People.All.Zip(friends, (person, model) => (person, new Animator(model, "Idle"), person.Heading))];
         _renderer = new WorldRenderer(
-            GraphicsDevice, assets, _castle, scenery, [_model, _guardian, _blackKnight, _hollow, _wolf, _spider, _viking, _werewolf, .. friends]) { IsFine = !_isScripted };
+            GraphicsDevice, assets, _castle, scenery, [_model, _guardian, _blackKnight, _hollow, _wolf, _spider, _viking, _werewolf, .. friends], _video);
         _travels = new Travels(_model);
         _lettering = new Lettering(GraphicsDevice, assets);
         _sounds = new Sounds(assets);
         _battle = new Battle(_castle.Obstacles, Random);
         _flames = new float[_castle.Fires.Count];
         Begin(new Journey(_castle.Shrines.Count, _file?.Load()));
+        // gives back what only the start needed, which is more than the game itself
+        GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
     }
 
     protected override void UnloadContent()
@@ -211,13 +232,14 @@ public sealed class FallenKeepGame : SampleGame
         }
 
         _time += elapsed;
-        var isFree = _menu is null && _goal is null;
+        var isFree = _menu is null && _goal is null && _chest is null;
         StepCamera(elapsed, isFree);
         _battle.Step(elapsed, isFree ? ReadOrder(elapsed) : default);
         StepActors(elapsed);
         StepSounds(elapsed);
         StepSouls(elapsed);
         StepPlaces(elapsed, isFree);
+        StepChests(elapsed);
         StepLessons(elapsed);
         StepFall(elapsed);
         StepPassage();
@@ -234,10 +256,13 @@ public sealed class FallenKeepGame : SampleGame
 
     protected override void DrawHud()
     {
+        ShowRate();
         if (_menu is { } menu)
         {
-            _lettering.ShowMenu(menu, _isResting || menu.Title != "Pause" ? [] : GetHelp(), HasPad ? "A: choose    B: back" : "E: choose    Escape: back",
-                _isResting || _friend is not null);
+            var keys = HasPad ? "A: choose    B: back" : "E: choose    Escape: back";
+            keys += menu.Lines.Any(line => line.Turn is not null) ? "    Left or right: change" : "";
+            _lettering.ShowMenu(menu, _isResting || menu.Title != "Pause" ? [] : GetHelp(), keys,
+                _isResting || _friend is not null || menu.Title == "Video");
             return;
         }
 
@@ -260,6 +285,25 @@ public sealed class FallenKeepGame : SampleGame
         if (FindHint() is { } hint)
         {
             _lettering.ShowHint(hint);
+        }
+    }
+
+    /// <summary>
+    /// Shows the frame rate, which changes twice a second only, so that it can be read.
+    /// </summary>
+    private void ShowRate()
+    {
+        _drawn++;
+        if (_clock.Elapsed.TotalSeconds >= 0.5)
+        {
+            _rate = (int)Math.Round(_drawn / _clock.Elapsed.TotalSeconds);
+            _drawn = 0;
+            _clock.Restart();
+        }
+
+        if (_video.ShowsRate)
+        {
+            _lettering.ShowRate(_rate);
         }
     }
 
@@ -294,7 +338,7 @@ public sealed class FallenKeepGame : SampleGame
 
         if (FindChest() is not null)
         {
-            return $"{ActName}: open the crate";
+            return _battle.IsFighting ? "The crate waits until the fight is over" : $"{ActName}: open the crate";
         }
 
         if (People.FindNear(Player.Place) is { } person && !_battle.IsFighting)
@@ -383,6 +427,12 @@ public sealed class FallenKeepGame : SampleGame
             _flames[i] = GetFlame(i);
         }
 
+        for (var i = 0; i < _lids.Length; i++)
+        {
+            _lids[i] = journey.IsEmpty(i) ? 1 : 0;
+        }
+
+        _renderer.Lids = _lids;
         var place = journey.Rest < 0 ? Land.Start : _castle.Rests[journey.Rest].Place;
         ComeBack(place, journey.Rest < 0 ? _castle.Rests[0].Name : _castle.Rests[journey.Rest].Name);
     }
@@ -540,14 +590,14 @@ public sealed class FallenKeepGame : SampleGame
     private void StepActors(float elapsed)
     {
         // lets the kneeling knight stay on his knee
-        if (_isResting && _hero.IsAnimationOver)
+        if ((_isResting || _chest is not null) && _hero.IsAnimationOver)
         {
             _hero.Play("Kneel", true);
         }
 
         foreach (var actor in _foes.Select(entry => entry.Actor).Prepend(_hero))
         {
-            if (actor.Step(elapsed, _battle.Pace, actor != _hero || !_isResting))
+            if (actor.Step(elapsed, _battle.Pace, actor != _hero || (!_isResting && _chest is null)))
             {
                 var isStone = actor.Knight.Place.Y < Land.BridgeStart || Depths.Contains(actor.Knight.Place);
                 PlayAt(isStone ? "stone" : "grass", actor.Knight.Place, actor.Knight.Beast != Beast.None ? 0.05f : actor != _hero ? 0.12f : Player.IsCrouched ? 0.05f : 0.16f);
@@ -832,7 +882,7 @@ public sealed class FallenKeepGame : SampleGame
     {
         for (var i = 0; i < Depths.Chests.Count; i++)
         {
-            if (!_journey.IsEmpty(i) && Vector2.Distance(Depths.Chests[i].Place, Player.Place) < ChestReach)
+            if (_chest is null && !_journey.IsEmpty(i) && Vector2.Distance(Depths.Chests[i].Place, Player.Place) < ChestReach)
             {
                 return i;
             }
@@ -842,6 +892,53 @@ public sealed class FallenKeepGame : SampleGame
     }
 
     private void OpenChest(int chest)
+    {
+        if (_battle.IsFighting)
+        {
+            return;
+        }
+
+        var way = Depths.Chests[chest].Place - Player.Place;
+        Player.MoveTo(Player.Place, MathF.Atan2(way.X, way.Y));
+        _hero.Play("KneelDown", false);
+        (_chest, _chestTime) = (chest, 0);
+    }
+
+    /// <summary>
+    /// Lets the lids follow the journey, and the knight take what lies in a crate that he opens.
+    /// </summary>
+    private void StepChests(float elapsed)
+    {
+        for (var i = 0; i < _lids.Length; i++)
+        {
+            var isOpen = _journey.IsEmpty(i) || (i == _chest && _chestTime > LidTime);
+            _lids[i] = MathHelper.Clamp(_lids[i] + (isOpen ? elapsed : -elapsed), 0, 1);
+        }
+
+        if (_chest is not { } chest)
+        {
+            return;
+        }
+
+        var before = _chestTime;
+        _chestTime += elapsed;
+        if (before <= LidTime && _chestTime > LidTime)
+        {
+            _sounds?.Play("door", 0.3f, 0, 0.3f);
+        }
+
+        if (before <= TreasureTime && _chestTime > TreasureTime)
+        {
+            Empty(chest);
+        }
+
+        if (_chestTime > ChestTime || Player.IsDead)
+        {
+            _chest = null;
+        }
+    }
+
+    private void Empty(int chest)
     {
         _journey.OpenChest(chest);
         if (chest == 0)
@@ -854,7 +951,6 @@ public sealed class FallenKeepGame : SampleGame
         }
 
         _file?.Save(_journey.ToData());
-        _sounds?.Play("door", 0.3f, 0, 0.3f);
         ShowTitle(chest == 0 ? $"{ChestSouls} souls found" : "One more drink found");
     }
 
@@ -878,8 +974,8 @@ public sealed class FallenKeepGame : SampleGame
     private float GetFlame(int fire)
     {
         var shrine = _castle.Shrines.FindIndex(item => item.Fire == fire);
-        // leaves a small glow in a fire that waits for the knight, which shows the way from far
-        return shrine < 0 || _journey.IsLit(shrine) ? 1 : 0.12f;
+        // leaves a fire dark until the knight lights it, so that a flame always means a place to rest
+        return shrine < 0 || _journey.IsLit(shrine) ? 1 : 0;
     }
 
     private void RestAt(int shrine)
@@ -948,15 +1044,9 @@ public sealed class FallenKeepGame : SampleGame
         var price = _journey.Price;
         var lines = Enum.GetValues<Trait>().Select(trait =>
         {
-            var (now, next) = (Read(_journey.Build), Read(_journey.Foresee(trait)));
             var note = _journey.IsFull(trait) ? "It cannot grow more" : _journey.CanGrow(trait) ? $"Costs {price} of {_journey.Souls} souls"
                 : $"Costs {price} souls, the knight has {_journey.Souls}";
-            return new MenuLine(trait.ToString(), () => Grow(trait), _journey.IsFull(trait) ? $"{now}" : $"{now} to {next}", note, _journey.CanGrow(trait));
-
-            float Read(Build build)
-            {
-                return trait switch { Trait.Health => build.Health, Trait.Stamina => build.Stamina, _ => build.Damage };
-            }
+            return new MenuLine(trait.ToString(), () => Grow(trait), _journey.Describe(trait), note, _journey.CanGrow(trait));
         });
         _menu = new Menu("Grow stronger", [.. lines, new MenuLine("Back", () => ShowFireMenu(1))], () => ShowFireMenu(1), index);
     }
@@ -999,7 +1089,7 @@ public sealed class FallenKeepGame : SampleGame
 
         _menu = new Menu("Pause", [
             new MenuLine("Go on", CloseMenu), new MenuLine("Grimoire", () => ShowGrimoire(Pause)),
-            new MenuLine(IsFullScreen ? "Show in a window" : "Fill the screen", SwitchScreen), new MenuLine("Begin a new journey", AskForNewJourney),
+            new MenuLine("Video", () => ShowVideo()), new MenuLine("Begin a new journey", AskForNewJourney),
             new MenuLine("Quit", Exit)
         ], CloseMenu);
     }
@@ -1010,10 +1100,40 @@ public sealed class FallenKeepGame : SampleGame
         _menu = new Menu("Grimoire", [.. Grimoire.GetPages(HasPad).Select(page => new MenuLine(page.Title, () => { }, "", page.Text)), new MenuLine("Back", leave)], leave);
     }
 
+    private void ShowVideo(int index = 0)
+    {
+        _menu = new Menu("Video", [
+            CreateLine(0, "Quality", _video.Level, "Light suits a small computer, and Beautiful a strong graphics card", _video.TurnLevel),
+            CreateLine(1, "Picture size", $"{_video.Picture}%", "The first thing to turn down when the game is slow.\nA 4K screen is drawn at 100% at most", _video.TurnPicture),
+            CreateLine(2, "Smooth edges", _video.Edges == 0 ? "Off" : $"{_video.Edges}x", "Less stairs on the edges of towers, blades and grass", _video.TurnEdges),
+            CreateLine(3, "Shadows", _video.Shadows switch { 1024 => "Simple", 2048 => "Fine", _ => "Finest" }, "How sharp the shadows are", _video.TurnShadows),
+            CreateLine(4, "Grass", $"{_video.Grass}%", "How many tufts grow, and how far they are seen", _video.TurnGrass),
+            CreateLine(5, "Light", _video.HasFullLight ? "Full" : "Simple", "Full: soft shadows, and every fire shines on the steel",
+                _ => _video with { HasFullLight = !_video.HasFullLight }),
+            CreateLine(6, "Images", _video.HasFineImages ? "Full" : "Half", "Half takes less memory.\nThis one changes at the next start of the game",
+                _ => _video with { HasFineImages = !_video.HasFineImages }),
+            CreateLine(7, "Show the frame rate", _video.ShowsRate ? "Yes" : "No", "60 or more is smooth", _ => _video with { ShowsRate = !_video.ShowsRate }),
+            new MenuLine("Full screen", SwitchScreen, IsFullScreen ? "Yes" : "No", "F11 does it too", Turn: _ => SwitchScreen()),
+            new MenuLine("Back", Pause)
+        ], Pause, index);
+
+        MenuLine CreateLine(int place, string label, string value, string note, Func<int, VideoSettings> turn)
+        {
+            return new MenuLine(label, () => Change(1), value, note, Turn: Change);
+
+            void Change(int step)
+            {
+                _renderer.Video = _video = turn(step);
+                _videoFile?.Save(_video);
+                ShowVideo(place);
+            }
+        }
+    }
+
     private void SwitchScreen()
     {
         ToggleFullScreen();
-        Pause();
+        ShowVideo(_menu?.Index ?? 0);
     }
 
     private void AskForNewJourney()
@@ -1042,7 +1162,12 @@ public sealed class FallenKeepGame : SampleGame
             _sounds?.Play("move", 0.12f);
         }
 
-        if (Input.IsPressed(Keys.Escape, Keys.Space))
+        var turn = (Input.IsRepeated(Keys.Right, Keys.D) ? 1 : 0) - (Input.IsRepeated(Keys.Left, Keys.A) ? 1 : 0);
+        if (turn != 0 && menu.Turn(turn))
+        {
+            _sounds?.Play("move", 0.12f);
+        }
+        else if (Input.IsPressed(Keys.Escape, Keys.Space))
         {
             menu.Leave();
         }

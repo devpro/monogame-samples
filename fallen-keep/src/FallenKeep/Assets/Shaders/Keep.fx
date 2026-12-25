@@ -4,8 +4,9 @@
 #define PS ps_3_0
 
 #define BONES 60
-#define SHADOW_SIZE 4096
 #define LAMPS 16
+// is how many lamps the simple light knows
+#define FEW_LAMPS 5
 
 static const float PI = 3.14159265;
 
@@ -37,6 +38,10 @@ float3 Knight;
 float3 Tint;
 float Shine;
 float GrassReach;
+float GrassShare;
+float ShadowSize;
+// is one divided by the size above, because a division here would move the edges of the shadows a little
+float ShadowTexel;
 
 // says how the picture is finished
 float2 Texel;
@@ -78,7 +83,7 @@ float Noise(float2 place)
     return tex2D(NoiseSampler, place).r;
 }
 
-float ReadShadow(sampler2D map, float4x4 projection, float3 place, float bias, out float inside)
+float ReadShadow(sampler2D map, float4x4 projection, float3 place, float bias, bool isFull, out float inside)
 {
     float4 spot = mul(float4(place, 1), projection);
     float2 uv = spot.xy * float2(0.5, -0.5) + 0.5;
@@ -86,27 +91,37 @@ float ReadShadow(sampler2D map, float4x4 projection, float3 place, float bias, o
     inside = saturate((0.96 - max(edge.x, edge.y)) * 16);
     float light = 0;
     // mixes the places around with their share, so that the border of a shadow is soft and does not crawl
-    float2 grid = uv * SHADOW_SIZE - 0.5;
+    float2 grid = uv * ShadowSize - 0.5;
     float2 part = frac(grid);
-    float2 corner = (floor(grid) + 0.5) / SHADOW_SIZE;
+    float2 corner = (floor(grid) + 0.5) * ShadowTexel;
+    if (!isFull)
+    {
+        float4 four;
+        four.x = step(spot.z - bias, tex2Dlod(map, float4(corner, 0, 0)).r);
+        four.y = step(spot.z - bias, tex2Dlod(map, float4(corner + float2(1, 0) * ShadowTexel, 0, 0)).r);
+        four.z = step(spot.z - bias, tex2Dlod(map, float4(corner + float2(0, 1) * ShadowTexel, 0, 0)).r);
+        four.w = step(spot.z - bias, tex2Dlod(map, float4(corner + float2(1, 1) * ShadowTexel, 0, 0)).r);
+        return lerp(lerp(four.x, four.y, part.x), lerp(four.z, four.w, part.x), part.y);
+    }
+
     for (int y = -1; y <= 2; y++)
     {
         for (int x = -1; x <= 2; x++)
         {
             float2 share = float2(x == -1 ? 1 - part.x : x == 2 ? part.x : 1, y == -1 ? 1 - part.y : y == 2 ? part.y : 1);
-            light += share.x * share.y * step(spot.z - bias, tex2Dlod(map, float4(corner + float2(x, y) / SHADOW_SIZE, 0, 0)).r);
+            light += share.x * share.y * step(spot.z - bias, tex2Dlod(map, float4(corner + float2(x, y) * ShadowTexel, 0, 0)).r);
         }
     }
 
     return light / 9;
 }
 
-float GetSun(float3 place, float3 normal)
+float GetSun(float3 place, float3 normal, bool isFull)
 {
     float slope = 1 - saturate(dot(normal, SunDirection));
     float nearInside, farInside;
-    float close = ReadShadow(NearSampler, NearShadow, place + normal * 0.03, 0.00004 + 0.0001 * slope, nearInside);
-    float wide = ReadShadow(FarSampler, FarShadow, place + normal * 0.3, 0.0003 + 0.0006 * slope, farInside);
+    float close = ReadShadow(NearSampler, NearShadow, place + normal * 0.03, 0.00004 + 0.0001 * slope, isFull, nearInside);
+    float wide = ReadShadow(FarSampler, FarShadow, place + normal * 0.3, 0.0003 + 0.0006 * slope, isFull, farInside);
     // lets the shadows of the clouds pass over the land
     float cloud = smoothstep(0.34, 0.56, Noise(place.xz * 0.0021 + Time * 0.0016));
     return lerp(lerp(1, wide, farInside), close, nearInside) * lerp(0.35, 1, cloud);
@@ -144,10 +159,11 @@ float3 GetReflection(float3 way, float roughness)
     return color + GetFogColor(way) * band * 0.6;
 }
 
-float3 GetLamps(float3 place, float3 normal)
+float3 GetLamps(float3 place, float3 normal, bool isFull)
 {
     float3 light = 0;
-    for (int i = 0; i < LAMPS; i++)
+    [unroll]
+    for (int i = 0; i < (isFull ? LAMPS : FEW_LAMPS); i++)
     {
         float3 way = LampPlaces[i].xyz - place;
         float distance = length(way);
@@ -177,7 +193,7 @@ float3 GetLampShine(float3 place, float3 normal, float3 eye, float alpha)
     return light;
 }
 
-float3 Shade(float3 place, float3 normal, float3 color, float occlusion, float roughness, float metallic, float sun)
+float3 Shade(float3 place, float3 normal, float3 color, float occlusion, float roughness, float metallic, float sun, bool isFull)
 {
     float3 eye = normalize(Eye - place);
     float3 halfway = normalize(eye + SunDirection);
@@ -192,7 +208,12 @@ float3 Shade(float3 place, float3 normal, float3 color, float occlusion, float r
     float3 diffuse = color * (1 - metallic);
     float3 edge = mirror + (max(1 - roughness, mirror) - mirror) * pow(1 - normalEye, 5);
     float3 result = (diffuse + mirror * highlight) * SunColor * normalSun * sun;
-    result += (diffuse + mirror * 0.35) * GetLamps(place, normal) + mirror * GetLampShine(place, normal, eye, max(alpha, 0.05));
+    result += (diffuse + mirror * 0.35) * GetLamps(place, normal, isFull);
+    if (isFull)
+    {
+        result += mirror * GetLampShine(place, normal, eye, max(alpha, 0.05));
+    }
+
     result += diffuse * GetSkyLight(normal) * occlusion;
     return result + edge * GetReflection(reflect(-eye, normal), roughness) * occlusion;
 }
@@ -277,7 +298,7 @@ Pixel SkinVS(SkinInput input)
 }
 
 // Draws walls, rocks and models. The alpha of a corner tells how much moss may grow there.
-float4 SolidPS(Pixel input) : COLOR0
+float4 PaintSolid(Pixel input, bool isFull)
 {
     float3 flat = normalize(input.Normal);
     float3 surface = tex2D(SurfaceSampler, input.Uv).rgb;
@@ -289,31 +310,31 @@ float4 SolidPS(Pixel input) : COLOR0
     color *= lerp(1, 0.55 + 0.9 * stain, input.Color.a) * lerp(1, 0.68 + 0.6 * streak, input.Color.a);
     float moss = input.Color.a * smoothstep(0.45, 0.9, flat.y + stain * 0.5) * 0.7;
     color = lerp(color, float3(0.055, 0.062, 0.022), moss);
-    float3 light = Shade(input.Place, normal, color, surface.r, max(surface.g, 0.25), surface.b, GetSun(input.Place, flat));
+    float3 light = Shade(input.Place, normal, color, surface.r, max(surface.g, 0.25), surface.b, GetSun(input.Place, flat, isFull), isFull);
     return float4(AddFog(light, input.Place), 1);
 }
 
 // Draws the armour, whose image gives the color of its shine instead of a metal.
-float4 ArmourPS(Pixel input) : COLOR0
+float4 PaintArmour(Pixel input, bool isFull)
 {
     float3 flat = normalize(input.Normal);
     float3 normal = Bump(flat, input.Place, input.Uv, ReadBump(NormalSampler, input.Uv));
     float3 color = ToLight(tex2D(ColorSampler, input.Uv).rgb) * Tint;
     float3 shine = ToLight(tex2D(SurfaceSampler, input.Uv).rgb);
     float strength = saturate(dot(shine, 0.6));
-    float3 light = Shade(input.Place, normal, color + shine * 0.3 * Tint, 1, lerp(0.75, Shine, strength), 0.25 + 0.6 * strength, GetSun(input.Place, flat));
+    float3 light = Shade(input.Place, normal, color + shine * 0.3 * Tint, 1, lerp(0.75, Shine, strength), 0.25 + 0.6 * strength, GetSun(input.Place, flat, isFull), isFull);
     return float4(AddFog(light, input.Place), 1);
 }
 
 // Draws a body whose image tells which parts are a metal, and cuts the holes of its torn cloth.
-float4 BodyPS(Pixel input) : COLOR0
+float4 PaintBody(Pixel input, bool isFull)
 {
     float4 image = tex2D(ColorSampler, input.Uv);
     clip(image.a - 0.5);
     float3 flat = normalize(input.Normal);
     float3 normal = Bump(flat, input.Place, input.Uv, ReadBump(NormalSampler, input.Uv));
     float3 surface = tex2D(SurfaceSampler, input.Uv).rgb;
-    float3 light = Shade(input.Place, normal, ToLight(image.rgb) * Tint, surface.r, max(surface.g, 0.25), surface.b * 0.85, GetSun(input.Place, flat));
+    float3 light = Shade(input.Place, normal, ToLight(image.rgb) * Tint, surface.r, max(surface.g, 0.25), surface.b * 0.85, GetSun(input.Place, flat, isFull), isFull);
     return float4(AddFog(light, input.Place), 1);
 }
 
@@ -323,7 +344,7 @@ float3 ReadSides(sampler2D map, float3 place, float3 share)
 }
 
 // Mixes the ground: grass on the flat parts, rock on the steep ones, and earth on the path, which the red of a corner marks.
-float4 LandPS(Pixel input) : COLOR0
+float4 PaintLand(Pixel input, bool isFull)
 {
     float3 flat = normalize(input.Normal);
     float2 uv = input.Place.xz * 0.23;
@@ -348,12 +369,12 @@ float4 LandPS(Pixel input) : COLOR0
     float3 edges = ReadSides(RockNormalSampler, spot, share) * 2 - 1;
     color = lerp(color, stone, rock);
     normal = normalize(lerp(normal, normalize(flat + float3(edges.x, -edges.y, edges.x) * 0.9), rock));
-    float3 light = Shade(input.Place, normal, color, 0.9, 0.92, 0, GetSun(input.Place, flat));
+    float3 light = Shade(input.Place, normal, color, 0.9, 0.92, 0, GetSun(input.Place, flat, isFull), isFull);
     return float4(AddFog(light, input.Place), 1);
 }
 
 // Draws the rock of the cave: stone on the walls, trodden earth on the ground, and water that stands in its low places.
-float4 CavePS(Pixel input) : COLOR0
+float4 PaintCave(Pixel input, bool isFull)
 {
     float3 flat = normalize(input.Normal);
     float3 share = pow(abs(flat), 4);
@@ -370,7 +391,7 @@ float4 CavePS(Pixel input) : COLOR0
     float water = smoothstep(0.50, 0.66, Noise(input.Place.xz * 0.037 + 0.2)) * ground;
     color *= lerp(1, 0.35, water);
     normal = normalize(lerp(normal, flat, water * 0.93));
-    float3 light = Shade(input.Place, normal, color, input.Color.r, lerp(0.88, 0.16, water), 0, GetSun(input.Place, flat));
+    float3 light = Shade(input.Place, normal, color, input.Color.r, lerp(0.88, 0.16, water), 0, GetSun(input.Place, flat, isFull), isFull);
     return float4(AddFog(light, input.Place), 1);
 }
 
@@ -405,9 +426,9 @@ Pixel GrassVS(GrassInput input)
     float3 root = input.Spot.xyz;
     float distance = length(root - Eye);
     // gives up the blades one by one with the distance and widens the rest, so that none appears at once
-    float share = saturate(1.08 - pow(saturate(distance / GrassReach), 0.55));
+    float share = saturate(1.08 - pow(saturate(distance / GrassReach), 0.55)) * GrassShare;
     float size = input.Spot.w * smoothstep(input.Look.z, input.Look.z + 0.08, share);
-    float width = 1 + distance * 0.05;
+    float width = (1 + distance * 0.05) / sqrt(GrassShare);
     float3 blade = float3(input.Position.x * width, input.Position.y, input.Position.z * width);
     blade = float3(blade.x * input.Look.x - blade.z * input.Look.y, blade.y, blade.x * input.Look.y + blade.z * input.Look.x) * size;
     float wind = GetWind(root.xz);
@@ -427,7 +448,7 @@ Pixel GrassVS(GrassInput input)
     return output;
 }
 
-float4 GrassPS(Pixel input) : COLOR0
+float4 PaintGrass(Pixel input, bool isFull)
 {
     float wide = Noise(input.Place.xz * 0.011);
     float fine = Noise(input.Place.xz * 0.045 + 0.3);
@@ -437,13 +458,13 @@ float4 GrassPS(Pixel input) : COLOR0
     float flower = step(0.90, input.Color.r) * smoothstep(0.40, 0.55, fine) * smoothstep(0.88, 0.95, input.Uv.y) * saturate(1.4 - length(input.Place - Eye) / 45);
     high = lerp(high, float3(0.40, 0.36, 0.25), flower);
     float3 color = lerp(low, high, input.Uv.y);
-    float sun = GetSun(input.Place, float3(0, 1, 0));
+    float sun = GetSun(input.Place, float3(0, 1, 0), isFull);
     float3 way = normalize(input.Place - Eye);
     // lets the sun shine through the blades that stand against it
     float through = pow(saturate(dot(way, SunDirection)), 3) * 1.6 + 0.35;
     float3 light = color * SunColor * sun * (0.55 + through * input.Uv.y);
     light += color * GetSkyLight(float3(0, 1, 0)) * (0.35 + 0.65 * input.Uv.y);
-    light += color * GetLamps(input.Place, float3(0, 1, 0));
+    light += color * GetLamps(input.Place, float3(0, 1, 0), isFull);
     return float4(AddFog(light, input.Place), 1);
 }
 
@@ -461,13 +482,13 @@ Pixel LeafVS(SolidInput input)
     return output;
 }
 
-float4 LeafPS(Pixel input) : COLOR0
+float4 PaintLeaf(Pixel input, bool isFull)
 {
     float4 leaf = tex2D(ColorSampler, input.Uv);
     clip(leaf.a - 0.4);
     float3 color = ToLight(leaf.rgb) * input.Color.rgb;
     float3 normal = normalize(input.Normal);
-    float sun = GetSun(input.Place, normal);
+    float sun = GetSun(input.Place, normal, isFull);
     float through = pow(saturate(dot(normalize(input.Place - Eye), SunDirection)), 3) * 1.3 + 0.3;
     float3 light = color * SunColor * sun * (saturate(dot(normal, SunDirection) * 0.6 + 0.4) + through) + color * GetSkyLight(normal);
     return float4(AddFog(light, input.Place), 1);
@@ -669,16 +690,34 @@ float4 FinishPS(ScreenPixel input) : COLOR0
     return float4(color * Fade, 1);
 }
 
+// makes two shaders of each surface, because a choice at each pixel costs as much as the full light
+#define LEVELS(name) float4 name##PS(Pixel input) : COLOR0 { return Paint##name(input, true); } float4 name##SimplePS(Pixel input) : COLOR0 { return Paint##name(input, false); }
+
+LEVELS(Solid)
+LEVELS(Armour)
+LEVELS(Body)
+LEVELS(Land)
+LEVELS(Cave)
+LEVELS(Grass)
+LEVELS(Leaf)
+
 #define PASS(name, vertex, pixel) technique name { pass P0 { VertexShader = compile VS vertex(); PixelShader = compile PS pixel(); } }
 
 PASS(Solid, SolidVS, SolidPS)
+PASS(SolidSimple, SolidVS, SolidSimplePS)
 PASS(Land, SolidVS, LandPS)
+PASS(LandSimple, SolidVS, LandSimplePS)
 PASS(Cave, SolidVS, CavePS)
+PASS(CaveSimple, SolidVS, CaveSimplePS)
 PASS(Glow, SolidVS, GlowPS)
 PASS(Armour, SkinVS, ArmourPS)
+PASS(ArmourSimple, SkinVS, ArmourSimplePS)
 PASS(Body, SkinVS, BodyPS)
+PASS(BodySimple, SkinVS, BodySimplePS)
 PASS(Grass, GrassVS, GrassPS)
+PASS(GrassSimple, GrassVS, GrassSimplePS)
 PASS(Leaves, LeafVS, LeafPS)
+PASS(LeavesSimple, LeafVS, LeafSimplePS)
 PASS(Sky, ScreenVS, SkyPS)
 PASS(Mist, MistVS, MistPS)
 PASS(Flame, MistVS, FlamePS)

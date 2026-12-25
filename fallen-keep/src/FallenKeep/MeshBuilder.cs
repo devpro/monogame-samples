@@ -28,9 +28,14 @@ public sealed class MeshBuilder
     /// </summary>
     public float Scale { get; set; } = 0.28f;
 
+    /// <summary>
+    /// Sends the shapes to the graphics card, and forgets them, because they take much memory.
+    /// </summary>
     public List<Mesh> Build(GraphicsDevice device)
     {
-        return [.. _blocks.Values.Select(block => Mesh.Create(device, block.Vertices, block.Indices))];
+        List<Mesh> meshes = [.. _blocks.Values.Select(block => Mesh.Create(device, block.Vertices, block.Indices))];
+        _blocks.Clear();
+        return meshes;
     }
 
     /// <summary>

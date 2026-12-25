@@ -28,7 +28,7 @@ Ruins stand beside the path:
   Spiders live there, and their mother sleeps on the hammer of the smith.
   Its way out comes up in the west of the valley, and opens from the inside only.
 
-Each of them has a fire and a crate with a treasure.
+Each of them has a fire and a crate with a treasure, which stays open once it is empty.
 
 ## Friends
 
@@ -44,7 +44,7 @@ Friend                    | Place             | Favour                        | 
 ## Fires
 
 An old sword stands in each fire where the knight can rest.
-The first press lights the fire, and each rest saves the journey, heals the knight and fills his drinks.
+It stays dark until the knight comes: the first press lights it, and each rest saves the journey, heals the knight and fills his drinks.
 A rest also brings the foes back to their posts, except the guardian of the court, the Black Knight, the keeper of the crypt, the mother of the spiders and the werewolf, who fall once.
 The knight travels from one lit fire to another, and wakes at the last one when he falls.
 
@@ -122,6 +122,21 @@ F11                  |                          | Switch to full screen and back
 
 Each advice shows when it is of use, until it is done once or read, and stays in the **Grimoire** of the pause menu and of each fire.
 
+## Video
+
+**Pause > Video** changes the picture while the game runs, and keeps the choice on this computer.
+
+Level         | Picture size | Smooth edges | Shadows | Grass | Light  | Images
+--------------|--------------|--------------|---------|-------|--------|-------
+**Beautiful** | 150%         | 4x           | Finest  | 100%  | Full   | Full
+**Balanced**  | 100%         | 2x           | Fine    | 70%   | Full   | Full
+**Light**     | 67%          | 2x           | Simple  | 40%   | Simple | Half
+
+The game starts with **Beautiful**, for a strong graphics card, and **Light** suits a computer without one.
+Each line can also be changed alone, and the images change at the next start.
+A screen of 1800 lines or more gets 100% at most.
+The page can show the frame rate too.
+
 ## Code
 
 File                            | Role
@@ -131,7 +146,7 @@ File                            | Role
 `Knight.cs`, `Build.cs`         | Walk, roll and strike with a strength, and choose the animation
 `Foe.cs`, `Garrison.cs`         | Lead a foe, and list the foes with their posts
 `Battle.cs`                     | Steps the player and the foes, and lets the blades hit
-`Journey.cs`, `SaveFile.cs`     | Remember the lit fires, the souls and the strength, and keep them on the disk
+`Journey.cs`, `SaveFile.cs`     | Remember the lit fires, the souls and the strength, and keep a file on the disk
 `People.cs`, `Talk.cs`          | List the friends, and know what they say, ask for and sell
 `HoldButton.cs`, `Menu.cs`      | Tell a short press from a hold, and hold a list of choices
 `Actor.cs`                      | Plays the animations of a knight, and counts his steps
@@ -144,6 +159,7 @@ File                            | Role
 `Scenery.cs`                    | Makes the ground, the rocks, the trees, the grass and the swords of an old battle
 `MeshBuilder.cs`, `Mesh.cs`     | Join the shapes, and draw many copies of one shape
 `WorldRenderer.cs`, `Images.cs` | Draw the shadows, the land, the sky, the mist and the glow, and load the images
+`VideoSettings.cs`              | Holds the choices for the picture, and the three levels
 `Lettering.cs`                  | Writes the names of the places, the help, the bars and the menus
 `Sounds.cs`, `WindSound.cs`     | Play the blades and the steps, and make the wind
 `MusicPlayer.cs`                | Reads the music while it plays, and fades from one piece to the next

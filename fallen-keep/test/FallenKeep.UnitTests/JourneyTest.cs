@@ -29,6 +29,20 @@ public sealed class JourneyTest : IDisposable
     }
 
     [Fact]
+    public void StrengthIsWrittenWithOneDigitAtMost()
+    {
+        for (var step = 0; step < 70; step++)
+        {
+            var journey = new Journey(1, new JourneyData(0, [], false, false, Health: step / 7, Stamina: step / 7, Strength: step / 7, Blade: step % 7));
+
+            foreach (var trait in Enum.GetValues<Trait>())
+            {
+                journey.Describe(trait).Should().MatchRegex(@"^\d+(\.\d)?( to \d+(\.\d)?)?$");
+            }
+        }
+    }
+
+    [Fact]
     public void JourneyComesBackFromTheDisk()
     {
         var journey = new Journey(4) { IsGateOpen = true };
@@ -37,8 +51,8 @@ public sealed class JourneyTest : IDisposable
         journey.RestAt(0);
         journey.RestAt(3);
 
-        new SaveFile(_path).Save(journey.ToData()).Should().BeTrue();
-        var copy = new Journey(4, new SaveFile(_path).Load());
+        new SaveFile<JourneyData>(_path).Save(journey.ToData()).Should().BeTrue();
+        var copy = new Journey(4, new SaveFile<JourneyData>(_path).Load());
 
         copy.Rest.Should().Be(0, "the knight cannot rest at a cold fire");
         copy.LitFires.Should().Equal(0, 2);
@@ -51,7 +65,7 @@ public sealed class JourneyTest : IDisposable
     {
         File.WriteAllText(_path, """{"Rest":1,"LitFires":[0,1],"IsGateOpen":true,"IsGuardianBeaten":true}""");
 
-        var journey = new Journey(5, new SaveFile(_path).Load());
+        var journey = new Journey(5, new SaveFile<JourneyData>(_path).Load());
 
         journey.Rest.Should().Be(1);
         journey.IsGuardianBeaten.Should().BeTrue();
@@ -104,8 +118,8 @@ public sealed class JourneyTest : IDisposable
         journey.Lose(new Vector2(4, 90));
         journey.Gain(60);
 
-        new SaveFile(_path).Save(journey.ToData());
-        var copy = new Journey(5, new SaveFile(_path).Load());
+        new SaveFile<JourneyData>(_path).Save(journey.ToData());
+        var copy = new Journey(5, new SaveFile<JourneyData>(_path).Load());
 
         copy.Souls.Should().Be(60);
         copy.Lost.Should().Be(new LostSouls(4, 90, 400));
@@ -118,6 +132,6 @@ public sealed class JourneyTest : IDisposable
     {
         File.WriteAllText(_path, "{ half a file");
 
-        new Journey(4, new SaveFile(_path).Load()).Rest.Should().Be(-1);
+        new Journey(4, new SaveFile<JourneyData>(_path).Load()).Rest.Should().Be(-1);
     }
 }

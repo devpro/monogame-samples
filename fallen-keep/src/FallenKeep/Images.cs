@@ -1,5 +1,7 @@
+using System.Runtime.InteropServices;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using StbImageSharp;
 
 namespace FallenKeep;
 
@@ -8,16 +10,38 @@ namespace FallenKeep;
 /// </summary>
 public static class Images
 {
-    public static Texture2D Load(GraphicsDevice device, string path)
+    // is the width up to which an image always keeps its size
+    private const int SmallSize = 1024;
+
+    /// <summary>
+    /// Loads many images, several at once, because the start would wait for them longer than for all the rest.
+    /// </summary>
+    /// <param name="isFine">Tells if a large image keeps its size, or only half of it.</param>
+    public static IEnumerable<Texture2D> LoadMany(GraphicsDevice device, IEnumerable<byte[]> images, bool isFine)
     {
-        return Load(device, File.ReadAllBytes(path));
+        // goes on by small groups, because an open image takes many times the memory of its file
+        foreach (var group in images.Chunk(8))
+        {
+            foreach (var image in group.AsParallel().AsOrdered().Select(Open).ToList())
+            {
+                using var source = new Texture2D(device, image.Width, image.Height);
+                source.SetData(image.Data);
+                yield return AddCopies(device, source, isFine || source.Width <= SmallSize ? 1 : 2);
+            }
+        }
     }
 
-    public static Texture2D Load(GraphicsDevice device, byte[] image)
+    private static ImageResult Open(byte[] file)
     {
-        using var stream = new MemoryStream(image);
-        using var source = Texture2D.FromStream(device, stream);
-        return AddCopies(device, source);
+        var image = ImageResult.FromMemory(file, ColorComponents.RedGreenBlueAlpha);
+        // takes the color out of the clear pixels, which would show at the border of a hole
+        var pixels = MemoryMarshal.Cast<byte, uint>(image.Data.AsSpan());
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            pixels[i] = pixels[i] >> 24 == 0 ? 0 : pixels[i];
+        }
+
+        return image;
     }
 
     public static Texture2D CreatePlain(GraphicsDevice device, Color color)
@@ -137,13 +161,14 @@ public static class Images
     /// <summary>
     /// Lets the graphics card make the smaller copies, because the images are many and large.
     /// </summary>
-    private static RenderTarget2D AddCopies(GraphicsDevice device, Texture2D source)
+    private static RenderTarget2D AddCopies(GraphicsDevice device, Texture2D source, int divisor = 1)
     {
-        var target = new RenderTarget2D(device, source.Width, source.Height, true, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
+        var target = new RenderTarget2D(
+            device, source.Width / divisor, source.Height / divisor, true, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
         using var batch = new SpriteBatch(device);
         device.SetRenderTarget(target);
-        batch.Begin(SpriteSortMode.Immediate, BlendState.Opaque, SamplerState.PointClamp);
-        batch.Draw(source, Vector2.Zero, Color.White);
+        batch.Begin(SpriteSortMode.Immediate, BlendState.Opaque, divisor == 1 ? SamplerState.PointClamp : SamplerState.LinearClamp);
+        batch.Draw(source, target.Bounds, Color.White);
         batch.End();
         device.SetRenderTarget(null);
         return target;

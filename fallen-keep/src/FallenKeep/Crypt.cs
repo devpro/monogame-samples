@@ -30,17 +30,21 @@ public static class Crypt
     }
 
     /// <summary>
-    /// Puts the crate of a treasure, with a lantern on it that shows it from far.
+    /// Puts the crate of a treasure, with a lantern beside it that shows it from far.
     /// </summary>
     public static void AddCrate(Castle castle, string assets, int chest)
     {
         var (place, heading) = Depths.Chests[chest];
         var y = Land.GetFloor(place.X, place.Y);
         var stands = Matrix.CreateRotationY(heading) * Matrix.CreateTranslation(place.X, y, place.Y);
-        castle.AddModel(Load(assets, "wooden_crate_01"), Matrix.CreateScale(1.55f) * stands, new Color(0.85f, 0.8f, 0.75f, 0.1f));
-        castle.AddModel(Load(assets, "wooden_lantern_01"), Matrix.CreateScale(0.95f) * Matrix.CreateRotationY(0.4f) * Matrix.CreateTranslation(0.3f, 0.52f, 0) * stands,
+        var crate = Matrix.CreateScale(1.55f) * stands;
+        castle.AddModel(castle.Crate, crate, new Color(0.85f, 0.8f, 0.75f, 0.1f), part => !Castle.IsLid(part));
+        castle.Crates.Add(crate);
+        // leaves the lid free
+        var side = new Vector3(0.95f, 0, 0.1f);
+        castle.AddModel(Load(assets, "wooden_lantern_01"), Matrix.CreateScale(0.95f) * Matrix.CreateRotationY(0.4f) * Matrix.CreateTranslation(side) * stands,
             new Color(1f, 1f, 1f, 0f));
-        var flame = Vector3.Transform(new Vector3(0.3f, 0.68f, 0), stands);
+        var flame = Vector3.Transform(side + new Vector3(0, 0.16f, 0), stands);
         castle.Shapes[Stone.Glow].Place = Matrix.CreateTranslation(flame);
         castle.Shapes[Stone.Glow].AddTube(new Vector3(0, -0.05f, 0), 0.018f, 0.004f, 0.08f, 8);
         castle.Lamps.Add(new Lamp(flame + new Vector3(0, 0.25f, 0), new Vector3(1.5f, 0.85f, 0.36f), 5));
