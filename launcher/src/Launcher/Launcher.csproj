@@ -29,7 +29,6 @@
     <SampleProject Include="..\..\..\stardust-salvage\src\StardustSalvage\StardustSalvage.csproj" />
     <SampleProject Include="..\..\..\tiny-civilization\src\TinyCivilization\TinyCivilization.csproj" />
     <SampleProject Include="..\..\..\war-of-realms\src\WarOfRealms\WarOfRealms.csproj" />
-    <SampleProject Include="..\..\..\windy-city\src\WindyCity\WindyCity.csproj" />
     <ProjectReference Include="@(SampleProject)" />
   </ItemGroup>
 </Project>

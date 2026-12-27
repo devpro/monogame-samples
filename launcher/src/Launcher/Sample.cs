@@ -20,7 +20,6 @@ public sealed record Sample(string Title, string Folder, string Project, string 
         new("Stardust Salvage", "stardust-salvage", "StardustSalvage", "Adventure of two robots in nine worlds."),
         new("Tiny Civilization", "tiny-civilization", "TinyCivilization", "Cities, units and research against one rival, turn by turn."),
         new("War of Realms", "war-of-realms", "WarOfRealms", "War of armies and heroes against a shadow, turn by turn."),
-        new("Windy City", "windy-city", "WindyCity", "Race and free drive in the real streets of Chicago."),
         new("Dungeon Slime", "dungeon-slime", "DesktopApp", "The official 2D tutorial. It only opens an empty window for now.")
     ];
 }
