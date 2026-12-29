@@ -12,6 +12,8 @@ public sealed class SkySounds : IDisposable
     private static readonly float[] s_scale = [523.25f, 587.33f, 659.25f, 783.99f, 880, 1046.5f];
 
     private const float MusicVolume = 0.5f;
+    private const float FadeOutTime = 1.2f;
+    private const float FadeInTime = 1.8f;
 
     private readonly string _folder;
     private readonly List<SoundEffect> _all = [];
@@ -23,7 +25,11 @@ public sealed class SkySounds : IDisposable
     private readonly SoundEffectInstance? _lava;
     private readonly SoundEffect[] _calls = [];
     private readonly SoundEffect[] _shots = [];
+    private readonly MoodWatch _watch = new();
+    private readonly Dictionary<string, TimeSpan> _places = [];
     private Song? _track;
+    private string _name = string.Empty;
+    private float _strength = 1;
     private float _callWait = 2;
     private int _call;
     private int _shot;
@@ -45,6 +51,9 @@ public sealed class SkySounds : IDisposable
             _events[VoyageEvent.Hurt] = Create(Tones.Slide(150, 70, 0.45f));
             _events[VoyageEvent.Fainted] = Create(Tones.Slide(300, 55, 1.8f));
             _events[VoyageEvent.Lit] = Create(Tones.Bell(261.63f, 4.5f));
+            _events[VoyageEvent.ErrandStep] = Create(Tones.Bell(523.25f, 1.6f));
+            _events[VoyageEvent.ErrandLost] = Create(Tones.Slide(294, 147, 1.1f));
+            _events[VoyageEvent.ErrandDone] = Create(Tones.Bell(392, 3));
             _events[VoyageEvent.BossGone] = Create(Tones.Bell(130.81f, 6));
             _events[VoyageEvent.Rolled] = Create(Tones.Slide(260, 620, 0.42f));
             _rain = Repeat(Load(sounds, "rain.wav"));
@@ -60,15 +69,17 @@ public sealed class SkySounds : IDisposable
     }
 
     /// <summary>
-    /// Gets the file with the music of a region.
+    /// Gets the file with the music of a region, or of a fight in it.
     /// </summary>
-    public static string GetTrack(RegionKind kind)
+    public static string GetTrack(RegionKind kind, Mood mood)
     {
-        return kind switch
+        return (mood, kind) switch
         {
-            RegionKind.Snow or RegionKind.Night => "snowfall.ogg",
-            RegionKind.Rain or RegionKind.Ember => "undertow.ogg",
-            RegionKind.Blossom or RegionKind.Clouds => "aurora.ogg",
+            (Mood.Fight, _) => "race-the-sun.ogg",
+            (Mood.Boss, _) => "ignis.ogg",
+            (_, RegionKind.Snow or RegionKind.Night) => "snowfall.ogg",
+            (_, RegionKind.Rain or RegionKind.Ember) => "undertow.ogg",
+            (_, RegionKind.Blossom or RegionKind.Clouds) => "aurora.ogg",
             _ => "distant-sun.ogg"
         };
     }
@@ -80,23 +91,23 @@ public sealed class SkySounds : IDisposable
             return;
         }
 
-        StopMusic();
-        var name = GetTrack(kind);
-        _track = Song.FromUri(name, new Uri(Path.Combine(_folder, name)));
-        (MediaPlayer.IsRepeating, MediaPlayer.Volume) = (true, 0);
-        MediaPlayer.Play(_track);
+        _watch.Reset();
+        _places.Clear();
+        _strength = 1;
+        Play(GetTrack(kind, Mood.Calm));
     }
 
     /// <summary>
     /// Follows the speed of the ship, or calms down while a menu is open.
     /// </summary>
-    public void Update(Voyage voyage, bool isFlying, float dark, float elapsed)
+    public void Update(Voyage voyage, bool isFlying, bool isTelling, float dark, float elapsed)
     {
-        if (_track is not null)
+        if (isTelling)
         {
-            // follows the picture, which gets dark between two regions, so that no music stops at once
-            MediaPlayer.Volume = MusicVolume * (1 - dark);
+            _watch.Step(voyage.IsInFight, voyage.IsBossNear, elapsed);
         }
+
+        FollowMood(voyage.Region.Kind, dark, elapsed);
 
         var flight = voyage.Flight;
         _moteTime += elapsed;
@@ -181,6 +192,40 @@ public sealed class SkySounds : IDisposable
         _calls[_call % _calls.Length].Play(0.08f + (0.42f * MathF.Pow(1 - (distance / 1500), 2)), -0.12f + (0.08f * (_call % 4)), 0);
         _call++;
         _callWait = 8 + (_call % 3 * 2.5f);
+    }
+
+    /// <summary>
+    /// Fades to another track when the mood changes.
+    /// </summary>
+    private void FollowMood(RegionKind kind, float dark, float elapsed)
+    {
+        if (_track is null)
+        {
+            return;
+        }
+
+        var name = GetTrack(kind, _watch.Mood);
+        _strength = MathHelper.Clamp(_strength + (name == _name ? elapsed / FadeInTime : -elapsed / FadeOutTime), 0, 1);
+        if (name != _name && _strength <= 0)
+        {
+            _places[_name] = MediaPlayer.PlayPosition;
+            Play(name);
+        }
+
+        // follows the picture, which gets dark between two regions, so that no music stops at once
+        MediaPlayer.Volume = MusicVolume * (1 - dark) * _strength;
+    }
+
+    /// <summary>
+    /// Goes on where a track stopped, or each fight would begin with the same notes.
+    /// </summary>
+    private void Play(string name)
+    {
+        StopMusic();
+        _name = name;
+        _track = Song.FromUri(name, new Uri(Path.Combine(_folder, name)));
+        (MediaPlayer.IsRepeating, MediaPlayer.Volume) = (true, 0);
+        MediaPlayer.Play(_track, _places.GetValueOrDefault(name));
     }
 
     private void StopMusic()

@@ -94,7 +94,11 @@ public sealed class VideoPanel
 
         if (video.ShowsRate)
         {
-            hud.CenteredText($"{_rate:0} pictures per second", screenWidth / 2f, 8, s_text);
+            var rate = $"{_rate:0} fps";
+            var width = hud.Measure(rate, 1);
+            // stays small and in the corner, on a plain ground, because the sky behind can be as bright as the letters
+            hud.Rectangle(screenWidth - width - 16, 4, width + 12, 18, s_panel);
+            hud.Text(rate, screenWidth - width - 10, 7, s_text, 1);
         }
 
         if (!IsOpen)

@@ -91,7 +91,7 @@ public class VoyageTest
     public void Step_BringsTheShipBack_WhenTheShieldIsGone()
     {
         var voyage = new Voyage(Region.All[4], new Random(1));
-        var lantern = voyage.Lanterns[0];
+        var lantern = voyage.Lanterns[1];
         var hasFainted = false;
         for (var i = 0; i < 60 * 240 && !hasFainted; i++)
         {
@@ -118,7 +118,7 @@ public class VoyageTest
         var voyage = new Voyage(Region.All[4], new Random(1));
         while (voyage.FoeShots.Count == 0)
         {
-            voyage.Flight.Push(voyage.Lanterns[0].Flame + new Vector3(0, 40, 60));
+            voyage.Flight.Push(voyage.Lanterns[1].Flame + new Vector3(0, 40, 60));
             voyage.Step(default, Step);
         }
 
@@ -128,6 +128,40 @@ public class VoyageTest
         voyage.FoeShots.Should().BeEmpty();
         voyage.Shield.Should().Be(Voyage.MaxShield);
         voyage.TakeEvents().Should().Contain([VoyageEvent.Rolled, VoyageEvent.Dodged]);
+    }
+
+    [Fact]
+    public void Step_SendsTheLightToTheSight_WhenThePilotAims()
+    {
+        var voyage = new Voyage(Region.All[0], new Random(1));
+        var eye = voyage.Flight.Position - (voyage.Flight.Forward * 21) + new Vector3(0, 6, 0);
+        // looks far to the side, where the ship never aims by itself
+        var way = Vector3.Normalize(voyage.Flight.Forward + (voyage.Flight.World.Right * 0.7f) + new Vector3(0, 0.2f, 0));
+
+        voyage.Step(new Controls(0, 0, false, true, true, Sight: new Sight(eye, way)), Step);
+
+        voyage.Target.Should().BeNull();
+        voyage.Shots.Should().HaveCount(2);
+        voyage.Shots.Should().OnlyContain(shot => Vector3.Dot(Vector3.Normalize(shot.Velocity), way) > 0.995f);
+    }
+
+    [Fact]
+    public void Step_LetsTheSightHitAFoe_ThatIsNotAheadOfTheShip()
+    {
+        var voyage = new Voyage(Region.All[0], new Random(1));
+        var lantern = voyage.Lanterns[1];
+        var hits = 0;
+        for (var i = 0; i < 60 * 20 && hits == 0; i++)
+        {
+            voyage.Flight.Push(lantern.Flame + new Vector3(0, 90, 0));
+            var eye = voyage.Flight.Position + new Vector3(0, 6, 0);
+            var foe = voyage.Foes.MinBy(foe => Vector3.Dot(Vector3.Normalize(foe.Position - eye), voyage.Flight.Forward))!;
+            var spot = foe.Position + (foe.Velocity * Vector3.Distance(foe.Position, eye) / 430);
+            voyage.Step(new Controls(0, 0, false, true, true, Sight: new Sight(eye, Vector3.Normalize(spot - eye))), Step);
+            hits += voyage.TakeEvents().Count(happened => happened == VoyageEvent.FoeHit);
+        }
+
+        hits.Should().BePositive();
     }
 
     [Fact]

@@ -30,7 +30,25 @@ public static class AutoPilot
             return Steer(flight, goal, true) with { IsFast = foe.IsThief && distance > 220, IsRolling = isInDanger };
         }
 
-        return Steer(flight, lantern.Flame, false);
+        return voyage.Errand is { IsSeen: true } errand ? Serve(voyage, errand, lantern) : Steer(flight, lantern.Flame, false);
+    }
+
+    private static Controls Serve(Voyage voyage, Errand errand, Lantern lantern)
+    {
+        var flight = voyage.Flight;
+        if (errand.Kind == ErrandKind.Hold)
+        {
+            // flies around the lantern, and fires at what comes ahead
+            var angle = MathF.Atan2(flight.Position.Z - lantern.Flame.Z, flight.Position.X - lantern.Flame.X) + 0.6f;
+            var place = lantern.Flame + new Vector3(MathF.Cos(angle) * 170, 25, MathF.Sin(angle) * 170);
+            return Steer(flight, place, true) with { IsRolling = voyage.FoeShots.Any(shot => Vector3.Distance(shot.Position, flight.Position) < 26) };
+        }
+
+        var goal = errand.GetGoal(flight.Position);
+        var controls = Steer(flight, goal, errand.Kind == ErrandKind.Wake);
+        // flies on first when the place is beside the ship, or it would turn around it for ever
+        var isBeside = Vector3.Distance(goal, flight.Position) < 170 && Vector3.Dot(Vector3.Normalize(goal - flight.Position), flight.Forward) < 0.6f;
+        return isBeside && errand.Kind != ErrandKind.Escort ? controls with { Turn = 0, Climb = 0 } : controls;
     }
 
     /// <summary>

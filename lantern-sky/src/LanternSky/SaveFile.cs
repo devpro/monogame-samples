@@ -5,7 +5,7 @@ namespace LanternSky;
 /// <summary>
 /// What is kept between two games: the region where the ship is, the last one that is open, and the most motes found in each.
 /// </summary>
-public sealed record Progress(int Region, int Open, IReadOnlyList<int> Motes, bool IsInverted, bool IsFinished)
+public sealed record Progress(int Region, int Open, IReadOnlyList<int> Motes, bool IsInverted, bool IsFinished, bool HasFreeAim = false)
 {
     public static Progress Start { get; } = new(0, 0, [.. LanternSky.Region.All.Select(_ => 0)], false, false);
 

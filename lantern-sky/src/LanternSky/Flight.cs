@@ -5,7 +5,12 @@ namespace LanternSky;
 /// <summary>
 /// What the pilot asks for. The turn goes from -1 on the left to 1 on the right, and the climb from -1 down to 1 up.
 /// </summary>
-public readonly record struct Controls(float Turn, float Climb, bool IsFast, bool IsSlow, bool IsFiring, bool IsRolling = false);
+public readonly record struct Controls(float Turn, float Climb, bool IsFast, bool IsSlow, bool IsFiring, bool IsRolling = false, Sight? Sight = null);
+
+/// <summary>
+/// The line from the eye of the pilot through the sight, for a pilot who aims without the help of the ship.
+/// </summary>
+public readonly record struct Sight(Vector3 Eye, Vector3 Way);
 
 /// <summary>
 /// Moves the ship. It always flies ahead and finds its level by itself, so that nobody has to hold it in the air.

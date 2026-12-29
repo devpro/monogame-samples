@@ -16,6 +16,9 @@ public enum VoyageEvent
     BossGone,
     Rolled,
     Dodged,
+    ErrandStep,
+    ErrandLost,
+    ErrandDone,
     RegionDone
 }
 
@@ -69,6 +72,7 @@ public sealed class Voyage
     private readonly Random _random;
     private readonly List<VoyageEvent> _events = [];
     private readonly List<Lantern> _lanterns;
+    private readonly List<Errand> _errands = [];
     private readonly List<Foe> _foes = [];
     private readonly List<Vector3> _gone = [];
     private readonly List<Vector3> _motes = [];
@@ -79,6 +83,7 @@ public sealed class Voyage
     private float _safeTime;
     private float _faintTime;
     private float _spawnWait = 6;
+    private float _raidWait = 3;
     private float _time;
     private readonly Vector3 _start;
     private Vector3 _haven;
@@ -92,11 +97,13 @@ public sealed class Voyage
         _start = FindLow(new Vector3(0, 0, 420), Vector3.Right, 420);
         PlaceFoes();
         PlaceMotes();
+        PlaceErrands();
         // looks along the motes, which lead to the first lantern
         _haven = Raise(_start, 45);
         var way = _motes[2] - _haven;
         _havenYaw = MathF.Atan2(-way.X, -way.Z);
         Flight = new Flight(_haven, _havenYaw);
+        Next = FindNext();
     }
 
     public Region Region { get; }
@@ -148,9 +155,16 @@ public sealed class Voyage
     public float ShieldLight => MathHelper.Clamp(_safeTime, 0, 1);
 
     /// <summary>
-    /// Gets the nearest lantern without a light.
+    /// Gets the lantern that comes next. It stays the same until another one is much nearer, or an errand would lose its way.
     /// </summary>
-    public Lantern? Next => _lanterns.Where(lantern => !lantern.IsLit).MinBy(lantern => Vector3.Distance(lantern.Flame, Flight.Position));
+    public Lantern? Next { get; private set; }
+
+    /// <summary>
+    /// Gets what the next lantern still needs, if it needs something.
+    /// </summary>
+    public Errand? Errand => Next is { } next ? FindErrand(next) : null;
+
+    public IReadOnlyList<Errand> Errands => _errands;
 
     /// <summary>
     /// Counts what still keeps a lantern dark.
@@ -192,6 +206,7 @@ public sealed class Voyage
             return;
         }
 
+        Next = FindNext();
         _safeTime = MathF.Max(0, _safeTime - elapsed);
         if (Flight.Step(controls, Land, elapsed))
         {
@@ -210,7 +225,113 @@ public sealed class Voyage
         MoveBoss(elapsed);
         MoveShots(elapsed);
         CollectMotes(elapsed);
+        StepErrand(elapsed);
         LightLanterns();
+        Next = FindNext();
+    }
+
+    private Lantern? FindNext()
+    {
+        var nearest = _lanterns.Where(lantern => !lantern.IsLit).MinBy(lantern => Vector3.Distance(lantern.Flame, Flight.Position));
+        if (nearest is null || Next is not { IsLit: false } next || FindErrand(next)?.IsRunning != true && IsMuchNearer(nearest, next))
+        {
+            return nearest;
+        }
+
+        return next;
+    }
+
+    private bool IsMuchNearer(Lantern one, Lantern other)
+    {
+        return Vector3.Distance(one.Flame, Flight.Position) < Vector3.Distance(other.Flame, Flight.Position) * 0.6f;
+    }
+
+    private Errand? FindErrand(Lantern lantern)
+    {
+        var index = _lanterns.IndexOf(lantern);
+        return _errands.Find(errand => errand.Lantern == index && !errand.IsDone);
+    }
+
+    private void StepErrand(float elapsed)
+    {
+        if (Errand is not { } errand)
+        {
+            return;
+        }
+
+        var count = _events.Count;
+        errand.Step(Flight.Position, Land, elapsed, _events);
+        if (errand.Kind == ErrandKind.Race && _events.Skip(count).Contains(VoyageEvent.ErrandStep))
+        {
+            Flight.Refill(0.25f);
+        }
+
+        if (errand.Kind != ErrandKind.Hold)
+        {
+            return;
+        }
+
+        if (errand.IsDone)
+        {
+            // breaks what is left of the raid, because the light is too strong for it now
+            _gone.AddRange(_foes.Where(foe => foe.IsHelper).Select(foe => foe.Position));
+            _foes.RemoveAll(foe => foe.IsHelper);
+            _foeShots.Clear();
+            return;
+        }
+
+        _raidWait -= errand.Share > 0 ? elapsed : 0;
+        if (_raidWait <= 0 && _foes.Count(foe => foe.IsHelper) < 4)
+        {
+            _raidWait = 4;
+            AddFoe(FoeKind.Copy, errand.Lantern, _random.NextSingle() * MathHelper.TwoPi, true);
+        }
+    }
+
+    private void PlaceErrands()
+    {
+        for (var i = 0; i < _lanterns.Count; i++)
+        {
+            var kind = _lanterns[i].Plan.Errand;
+            if (kind != ErrandKind.None)
+            {
+                _errands.Add(new Errand(kind, i, _lanterns[i].Flame, [.. FindSpots(kind, _lanterns[i])]));
+            }
+        }
+    }
+
+    private IEnumerable<Vector3> FindSpots(ErrandKind kind, Lantern lantern)
+    {
+        // begins on the side of the middle, where there is always room
+        var start = MathF.Atan2(-lantern.Foot.Z, -lantern.Foot.X);
+        var side = _random.Next(2) == 0 ? 1 : -1;
+        return kind switch
+        {
+            // winds around the lantern, and comes nearer to it
+            ErrandKind.Race => Enumerable.Range(0, 10).Select(i => Get(start + (side * i * 0.45f), 620 - (30 * i), 110, 34)),
+            ErrandKind.Carry => [Enumerable.Range(0, 16).Select(i => Get(start + (side * i * MathHelper.Pi / 8), 760, 60, 22)).MinBy(GetTop)],
+            ErrandKind.Escort => Enumerable.Range(0, 5).Select(i => Get(start + (side * i * 0.4f), 720 - (120 * i), 110, 40)),
+            ErrandKind.Gather => Enumerable.Range(0, 8).Select(i => Get(start + (i * 2.4f), 180 + (55 * i), 60, 32)),
+            ErrandKind.Wake => Enumerable.Range(0, 6).Select(i => Get(start + (i * 2.4f), 210 + (65 * i), 60, 9)),
+            _ => []
+        };
+
+        // finds an open way, because a pillar right in front of the lantern would cost the flame
+        float GetTop(Vector3 spot)
+        {
+            return Enumerable.Range(0, 48).Max(i => Land.GetFloor(Vector2.Lerp(new Vector2(spot.X, spot.Z), new Vector2(lantern.Foot.X, lantern.Foot.Z), i / 47f)));
+        }
+
+        Vector3 Get(float angle, float radius, float reach, float height)
+        {
+            var way = new Vector3(MathF.Cos(angle), 0, MathF.Sin(angle));
+            var place = FindLow(lantern.Foot + (way * radius), way, reach);
+            var flat = new Vector2(place.X, place.Z);
+            // stands over the ground around it too, except for what grows on it
+            var around = kind == ErrandKind.Wake ? 0 : 34;
+            var floor = Enumerable.Range(0, 8).Max(i => Land.GetFloor(flat + (new Vector2(MathF.Cos(i * MathHelper.PiOver4), MathF.Sin(i * MathHelper.PiOver4)) * around)));
+            return new Vector3(place.X, floor + height, place.Z);
+        }
     }
 
     private void PlaceFoes()
@@ -285,6 +406,7 @@ public sealed class Voyage
             (Shield, _safeTime) = (MaxShield, 3);
             _foeShots.Clear();
             _shots.Clear();
+            Errand?.Restart();
             foreach (var foe in _foes)
             {
                 (foe.IsAwake, foe.Position) = (false, GetRoundPlace(foe));
@@ -302,6 +424,7 @@ public sealed class Voyage
 
         (_calmTime, _safeTime) = (0, 1.1f);
         Shield--;
+        Errand?.Shake();
         _events.Add(Shield > 0 ? VoyageEvent.Hurt : VoyageEvent.Fainted);
         if (Shield <= 0)
         {
@@ -334,7 +457,8 @@ public sealed class Voyage
 
     private void Fire(Controls controls, float elapsed)
     {
-        Target = FindTarget(Flight.Position)?.Place;
+        Target = controls.Sight is null ? FindTarget(Flight.Position, Flight.Forward)?.Place : null;
+        var goal = controls.Sight is { } sight ? FindGoal(sight) : (Vector3?)null;
         _fireWait -= elapsed;
         if (!controls.IsFiring || _fireWait > 0)
         {
@@ -346,7 +470,8 @@ public sealed class Voyage
         foreach (var side in (ReadOnlySpan<float>)[-1, 1])
         {
             var place = Vector3.Transform(new Vector3(side * 2.2f, -0.2f, -3), Flight.World);
-            var way = FindTarget(place) is { Spot: var spot } ? Vector3.Normalize(spot - place) : Flight.Forward;
+            var spot = goal ?? FindTarget(place, Flight.Forward)?.Spot;
+            var way = spot is { } end ? Vector3.Normalize(end - place) : Flight.Forward;
             _shots.Add(new Shot(place, way * ShotSpeed, AimRange / ShotSpeed));
         }
 
@@ -354,14 +479,35 @@ public sealed class Voyage
     }
 
     /// <summary>
+    /// Finds the point under the sight. It is as far as the foe near it, because the light leaves the wings and not the eye.
+    /// </summary>
+    private Vector3 FindGoal(Sight sight)
+    {
+        var depth = FindTarget(sight.Eye, sight.Way) is { Spot: var spot } ? Vector3.Dot(spot - sight.Eye, sight.Way) : AimRange;
+        // stays ahead of the ship, or the light of both wings would cross at once
+        return sight.Eye + (sight.Way * MathF.Max(depth, 60));
+    }
+
+    /// <summary>
     /// Finds what is ahead, and where it will be when the light arrives.
     /// </summary>
-    private (Vector3 Place, Vector3 Spot)? FindTarget(Vector3 from)
+    private (Vector3 Place, Vector3 Spot)? FindTarget(Vector3 from, Vector3 way)
     {
         var (best, found) = (s_aimCone, ((Vector3 Place, Vector3 Spot)?)null);
         foreach (var foe in _foes)
         {
             Look(foe.Position, foe.Velocity);
+        }
+
+        if (Errand is { Kind: ErrandKind.Wake, IsSeen: true } errand)
+        {
+            for (var i = 0; i < errand.Total; i++)
+            {
+                if (!errand.IsFound(i))
+                {
+                    Look(errand.Spots[i], Vector3.Zero);
+                }
+            }
         }
 
         foreach (var knot in Boss?.Knots ?? [])
@@ -375,7 +521,7 @@ public sealed class Voyage
         {
             var distance = Vector3.Distance(place, from);
             var spot = place + (velocity * (distance / ShotSpeed));
-            var share = Vector3.Dot(Vector3.Normalize(spot - from), Flight.Forward);
+            var share = Vector3.Dot(Vector3.Normalize(spot - from), way);
             if (distance < AimRange && share > best)
             {
                 (best, found) = (share, (place, spot));
@@ -585,7 +731,7 @@ public sealed class Voyage
             }
         }
 
-        return false;
+        return Errand?.Hit(bud => GetDistance(bud, start, shot.Position) < 15, _events) == true;
     }
 
     private static float GetDistance(Vector3 place, Vector3 start, Vector3 end)
@@ -619,7 +765,7 @@ public sealed class Voyage
     {
         foreach (var lantern in _lanterns)
         {
-            if (lantern.IsLit || CountGuards(lantern) > 0 || Vector3.Distance(lantern.Flame, Flight.Position) > LightReach)
+            if (lantern.IsLit || CountGuards(lantern) > 0 || FindErrand(lantern) is not null || Vector3.Distance(lantern.Flame, Flight.Position) > LightReach)
             {
                 continue;
             }

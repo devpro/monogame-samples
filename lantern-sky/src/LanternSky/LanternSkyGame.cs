@@ -33,6 +33,10 @@ public sealed class LanternSkyGame : SampleGame
     private ShipModel _ship = null!;
     private SkySounds _sounds = null!;
     private Vector2 _mouse;
+    // is the place of the sight, from -1 to 1 on each axis with up as positive, while the pilot aims
+    private Vector2? _sight;
+    private float _aimed;
+    private float _lostTime;
     private Vector3 _eye;
     private Vector3 _aim;
     private Vector3 _lastPlace;
@@ -142,7 +146,7 @@ public sealed class LanternSkyGame : SampleGame
         HoldsMouse = _screen == Screen.Flight;
         ChoosesWithStick = _screen != Screen.Flight;
         var isFlying = !IsPaused;
-        _sounds.Update(_voyage, isFlying, _dark, elapsed);
+        _sounds.Update(_voyage, isFlying, _screen == Screen.Flight, _dark, elapsed);
         Fade(elapsed);
         if (isFlying)
         {
@@ -165,6 +169,9 @@ public sealed class LanternSkyGame : SampleGame
         DrawBoss(view, projection);
         DrawPieces(view, projection);
         DrawBirds(view, projection);
+        Shapes.Begin(view, projection, _look.Sky.Low, _look.FogStart, _look.FogEnd);
+        ErrandPainter.DrawBodies(Shapes, _voyage, _eye, _time);
+        Shapes.End();
 
         if (_voyage.Dark < 0.98f)
         {
@@ -231,7 +238,7 @@ public sealed class LanternSkyGame : SampleGame
         _pieces.Clear();
         _lines.Clear();
         _lineTime = 0;
-        (_flown, _mouse, _isAutomatic, _nextRegion) = (0, Vector2.Zero, false, null);
+        (_flown, _mouse, _sight, _isAutomatic, _nextRegion) = (0, Vector2.Zero, null, false, null);
         PlaceCamera(1);
         if (_screen == Screen.Flight)
         {
@@ -281,7 +288,7 @@ public sealed class LanternSkyGame : SampleGame
             _nextRegion = region != _chosenRegion ? region : null;
         }
 
-        var isTurned = side != 0 && ((_screen == Screen.Title && _row == 1) || (_screen == Screen.Settings && _row is 0 or 1 or 2));
+        var isTurned = side != 0 && ((_screen == Screen.Title && _row == 1) || (_screen == Screen.Settings && _row is >= 0 and <= 3));
         if (IsLeaving && _screen == Screen.Pause)
         {
             _screen = Screen.Flight;
@@ -315,12 +322,15 @@ public sealed class LanternSkyGame : SampleGame
                 Save(_progress with { IsInverted = !_progress.IsInverted });
                 break;
             case (Screen.Settings, 1):
-                _hidesTexts = !_hidesTexts;
+                Save(_progress with { HasFreeAim = !_progress.HasFreeAim });
                 break;
             case (Screen.Settings, 2):
-                ToggleFullScreen();
+                _hidesTexts = !_hidesTexts;
                 break;
             case (Screen.Settings, 3):
+                ToggleFullScreen();
+                break;
+            case (Screen.Settings, 4):
                 OpenVideo();
                 break;
             case (Screen.Settings, _):
@@ -361,7 +371,8 @@ public sealed class LanternSkyGame : SampleGame
     {
         return
         [
-            $"Invert up and down: {(_progress.IsInverted ? "Yes" : "No")}", $"Texts in flight: {(_hidesTexts ? "Hidden" : "Shown")}",
+            $"Invert up and down: {(_progress.IsInverted ? "Yes" : "No")}", $"Free aim: {(_progress.HasFreeAim ? "Yes" : "No")}",
+            $"Texts in flight: {(_hidesTexts ? "Hidden" : "Shown")}",
             $"Full screen: {(IsFullScreen ? "Yes" : "No")}", "Video", "Back"
         ];
     }
@@ -377,6 +388,7 @@ public sealed class LanternSkyGame : SampleGame
         var isTelling = _screen == Screen.Flight && _dark <= 0;
         _voyage.Step(isTelling ? ReadControls(elapsed) : AutoPilot.Decide(_voyage), elapsed);
         _flown += isTelling ? elapsed : 0;
+        _lostTime -= isTelling ? elapsed : 0;
         foreach (var happened in _voyage.TakeEvents())
         {
             Handle(happened);
@@ -418,21 +430,60 @@ public sealed class LanternSkyGame : SampleGame
             _livery = (_livery + 1) % _ship.LiveryCount;
         }
 
+        MoveSight(elapsed);
         // keeps the move of the mouse for a moment, as a stick that comes back slowly
-        _mouse += Input.MouseMove / 260;
+        _mouse += _sight is null ? Input.MouseMove / 260 : Vector2.Zero;
         _mouse = Vector2.Clamp(_mouse, -Vector2.One, Vector2.One) * MathF.Exp(-1.7f * elapsed);
         var keys = new Vector2(
             (Input.IsDown(Keys.Right, Keys.D) ? 1 : 0) - (Input.IsDown(Keys.Left, Keys.A) ? 1 : 0),
             (Input.IsDown(Keys.Up, Keys.W) ? 1 : 0) - (Input.IsDown(Keys.Down, Keys.S) ? 1 : 0));
-        var stick = Input.Stick + Input.RightStick;
+        // leaves the right stick to the sight, so that the ship still steers while the pilot aims
+        var stick = Input.Stick + (_sight is null ? Input.RightStick : Vector2.Zero);
         var turn = keys.X + stick.X + _mouse.X;
         var climb = (keys.Y + stick.Y - _mouse.Y) * (_progress.IsInverted ? -1 : 1);
         var isFiring = Input.IsDown(Keys.Space) || Input.IsMouseDown;
         _fired += isFiring ? elapsed : 0;
         // gives the ship back as soon as the pilot wants to steer
         _isAutomatic &= MathF.Abs(turn) < 0.4f && MathF.Abs(climb) < 0.4f;
-        return _isAutomatic ? AutoPilot.Decide(_voyage)
+        var controls = _isAutomatic ? AutoPilot.Decide(_voyage)
             : new Controls(turn, climb, Input.IsDown(Keys.LeftShift, Keys.RightShift), Input.IsDown(Keys.LeftControl, Keys.RightControl), isFiring, Input.IsPressed(Keys.E) || Input.IsRightClicked);
+        return _sight is { } sight ? controls with { IsSlow = true, IsFast = false, IsFiring = isFiring, Sight = CreateSight(sight) } : controls;
+    }
+
+    /// <summary>
+    /// Brings the sight up while the pilot holds the key of it, and moves it over the screen.
+    /// </summary>
+    private void MoveSight(float elapsed)
+    {
+        if (!_progress.HasFreeAim || !Input.IsDown(Keys.LeftControl, Keys.RightControl))
+        {
+            _sight = null;
+            return;
+        }
+
+        if (_sight is null)
+        {
+            // starts on what the ship aims at, or far ahead of its nose
+            var start = Project(_voyage.Target ?? (_voyage.Flight.Position + (_voyage.Flight.Forward * 460))) ?? new Vector2(ScreenWidth, ScreenHeight) / 2;
+            _sight = new Vector2((start.X * 2 / ScreenWidth) - 1, 1 - (start.Y * 2 / ScreenHeight));
+        }
+
+        _aimed += elapsed;
+        var aspect = ScreenWidth / (float)ScreenHeight;
+        var stick = Input.RightStick;
+        // moves slowly for a small push, which a fine aim needs
+        var move = (stick * stick.Length() * 1.9f * elapsed) + (new Vector2(Input.MouseMove.X, -Input.MouseMove.Y) / 420);
+        _sight = Vector2.Clamp(_sight.Value + new Vector2(move.X / aspect, move.Y), new Vector2(-0.9f, -0.85f), new Vector2(0.9f, 0.85f));
+    }
+
+    private Sight CreateSight(Vector2 place)
+    {
+        var ahead = Vector3.Normalize(_aim - _eye);
+        var right = Vector3.Normalize(Vector3.Cross(ahead, Vector3.Up));
+        var up = Vector3.Cross(right, ahead);
+        var height = MathF.Tan(MathHelper.ToRadians(_lens) / 2);
+        var way = ahead + (right * (place.X * height * ScreenWidth / ScreenHeight)) + (up * (place.Y * height));
+        return new Sight(_eye, Vector3.Normalize(way));
     }
 
     private void Handle(VoyageEvent happened)
@@ -440,6 +491,15 @@ public sealed class LanternSkyGame : SampleGame
         _sounds.Play(happened);
         switch (happened)
         {
+            case VoyageEvent.ErrandStep:
+                Burst(_voyage.Flight.Position + (_voyage.Flight.Forward * _voyage.Flight.Speed * 0.1f), s_flame, 6, 26);
+                break;
+            case VoyageEvent.ErrandDone when _voyage.Next is { } next:
+                Burst(next.Flame, s_flame, 26, 60);
+                break;
+            case VoyageEvent.ErrandLost:
+                _lostTime = 5;
+                break;
             case VoyageEvent.Rolled:
                 _rolled++;
                 break;
@@ -849,6 +909,7 @@ public sealed class LanternSkyGame : SampleGame
             Light(place, size * (2 - life), color * (life * life * 0.8f));
         }
 
+        ErrandPainter.DrawLights(Shapes, _voyage, _eye, _time, Light);
         DrawRibbon();
         if (_voyage.Dark < 0.98f)
         {
@@ -965,14 +1026,16 @@ public sealed class LanternSkyGame : SampleGame
         Hud.Text("Boost", 20, ScreenHeight - 44, s_pale);
         Hud.Bar(100, ScreenHeight - 40, 170, 12, _voyage.Flight.Boost, new Color(226, 160, 90));
         DrawTarget();
+        DrawSight();
         DrawBossBar();
+        DrawErrandBar();
         DrawTitleCard();
         DrawMarker();
         var goal = GetGoal();
-        WriteNote(goal, 14, Color.White);
+        WriteNote(goal, 14);
         if (GetHint() is { } hint)
         {
-            WriteNote(hint, ScreenHeight - 48, s_gold);
+            WriteNote(hint, ScreenHeight - 48);
         }
 
         if (_lineTime > 0)
@@ -986,11 +1049,33 @@ public sealed class LanternSkyGame : SampleGame
     /// <summary>
     /// Writes a line on a plain ground, because the snow and the clouds are as bright as the letters.
     /// </summary>
-    private void WriteNote(string text, float y, Color color)
+    private void WriteNote(string text, float y)
     {
         var width = Hud.Measure(text, 2) + 28;
         Hud.Rectangle((ScreenWidth - width) / 2f, y, width, 32, s_panel);
-        Hud.CenteredText(text, ScreenWidth / 2f, y + 7, color);
+        WriteKeys(text, (ScreenWidth - width) / 2f + 14, y + 7);
+    }
+
+    /// <summary>
+    /// Writes a line with the names between brackets in another color, so that a key is not read as a word.
+    /// </summary>
+    private void WriteKeys(string text, float x, float y)
+    {
+        var start = 0;
+        while (start < text.Length)
+        {
+            var isKey = text[start] == '(';
+            var end = isKey ? text.IndexOf(')', start) + 1 : text.IndexOf('(', start);
+            end = end <= 0 ? text.Length : end;
+            // measures all that comes before, because a space at the end of a part would be lost
+            Hud.Text(text[start..end], x + Hud.Measure(text[..start], 2), y, isKey ? s_gold : Color.White);
+            start = end;
+        }
+    }
+
+    private void WriteCenteredKeys(string text, float y)
+    {
+        WriteKeys(text, MathF.Round((ScreenWidth - Hud.Measure(text, 2)) / 2f), y);
     }
 
     /// <summary>
@@ -1001,12 +1086,17 @@ public sealed class LanternSkyGame : SampleGame
         if (_voyage.Next is not { } next)
         {
             var name = HasPad ? "Start" : "Enter";
-            return _chosenRegion == Region.All.Count - 1 ? $"Every lantern burns. {name}: the end of the tale" : $"All lanterns burn. {name}: fly on to {Region.All[_chosenRegion + 1].Name}";
+            return _chosenRegion == Region.All.Count - 1 ? $"Every lantern burns. See the end of the tale ({name})" : $"All lanterns burn. Fly on to {GetNameInLine(Region.All[_chosenRegion + 1])} ({name})";
         }
 
         var guards = _voyage.CountGuards(next);
         var isNear = Vector3.Distance(next.Flame, _voyage.Flight.Position) < 800;
-        if (guards == 0)
+        if (_voyage.Errand is { IsSeen: true } errand && (guards == 0 || errand.IsRunning))
+        {
+            return GetErrandGoal(errand);
+        }
+
+        if (guards == 0 && isNear)
         {
             return "Fly close to the top of the lantern to light it";
         }
@@ -1014,6 +1104,28 @@ public sealed class LanternSkyGame : SampleGame
         return !isNear ? "Follow the motes to the next lantern"
             : _voyage.Boss is { } boss && boss.Lantern == _voyage.Lanterns.ToList().IndexOf(next) ? $"{GetBossAdvice(boss.Kind)}: {guards} left"
             : GetThief() is not null ? $"Chase the thief with the flame! Foes left: {guards}" : $"Chase the dark copies away: {guards} left";
+    }
+
+    private string GetErrandGoal(Errand errand)
+    {
+        return errand.Kind switch
+        {
+            ErrandKind.Race when _lostTime > 0 => "The next ring faded. Start again at the first one",
+            ErrandKind.Race => errand.Count == 0 ? "Fly through the first ring, then follow the others" : $"Fly through the next ring before it fades: {errand.Count}/{errand.Total}",
+            ErrandKind.Carry when _lostTime > 0 => "The rain put the flame out. Fetch another one at the fire",
+            ErrandKind.Carry => errand.IsCarrying ? "Bring the flame to the lantern before the rain puts it out" : "Fly close to the old fire to take a flame",
+            ErrandKind.Gather => $"Gather the small lights that drift in the valley: {errand.Count}/{errand.Total}",
+            ErrandKind.Escort => errand.Count == 0 ? "Fly to the bird of light"
+                : Vector3.Distance(errand.Guide, _voyage.Flight.Position) > 230 ? "The bird waits. Come closer to it" : "Stay close to the bird, it knows the way",
+            ErrandKind.Wake => $"Fire at the lamp buds to wake them: {errand.Count}/{errand.Total}",
+            _ => Vector3.Distance(_voyage.Lanterns[errand.Lantern].Flame, _voyage.Flight.Position) < Errand.HoldRange
+                ? "Stay near the lantern until it is warm" : "The lantern gets cold. Come closer to it"
+        };
+    }
+
+    private static string GetNameInLine(Region region)
+    {
+        return region.Name.StartsWith("The ", StringComparison.Ordinal) ? $"the {region.Name[4..]}" : region.Name;
     }
 
     private static string GetBossAdvice(BossKind kind)
@@ -1039,28 +1151,33 @@ public sealed class LanternSkyGame : SampleGame
     {
         if (_voyage.FoeShots.Count > 0 && _rolled < 3 && !_isAutomatic)
         {
-            return HasPad ? "B: roll through the dark shots" : "E or right button: roll through the dark shots";
+            return HasPad ? "Roll through the dark shots (B)" : "Roll through the dark shots (E or right button)";
+        }
+
+        if (_progress.HasFreeAim && _aimed < 2 && _voyage.Target is not null && !_isAutomatic)
+        {
+            return HasPad ? "Aim with the right stick (hold LT)" : "Aim with the mouse (hold Ctrl)";
         }
 
         if (GetThief() is not null && _voyage.Flight.Boost > 0.3f && !_voyage.Flight.IsBoosting && !_isAutomatic)
         {
-            return HasPad ? "Hold A: fast, to catch the thief" : "Hold Shift: fast, to catch the thief";
+            return HasPad ? "Fly fast to catch the thief (hold A)" : "Fly fast to catch the thief (hold Shift)";
         }
 
         if (_isAutomatic)
         {
-            return HasPad ? "The ship flies by itself. Move the stick to steer" : "The ship flies by itself. Steer to take it back";
+            return HasPad ? "The ship flies by itself. Steer to take it back (left stick)" : "The ship flies by itself. Steer to take it back";
         }
 
         if (_chosenRegion > 0 || _flown > 40)
         {
             return _voyage.Next is { } next && _fired < 0.5f && _voyage.CountGuards(next) > 0 && Vector3.Distance(next.Flame, _voyage.Flight.Position) < 600
-                ? HasPad ? "Hold RT: fire" : "Hold Space or the left button: fire" : null;
+                ? HasPad ? "Fire (hold RT)" : "Fire (hold Space or left button)" : null;
         }
 
-        var steer = HasPad ? "Left stick: steer" : $"{KeyPositions.GetLabel(Keys.W, Keys.A, Keys.S, Keys.D)}, arrows or mouse: steer";
-        return _flown < 14 ? steer : _flown < 24 ? (HasPad ? "Hold A: fast   Hold LT: slow" : "Hold Shift: fast   Hold Ctrl: slow")
-            : _flown < 32 ? (HasPad ? "Y: let the ship fly by itself" : "Tab: let the ship fly by itself") : HasPad ? "Start: menu and settings" : "Escape: menu and settings   F11: full screen";
+        var steer = HasPad ? "Steer (left stick)" : $"Steer ({KeyPositions.GetLabel(Keys.W, Keys.A, Keys.S, Keys.D)}, arrows or mouse)";
+        return _flown < 14 ? steer : _flown < 24 ? (HasPad ? "Fly fast (hold A)   Fly slowly (hold LT)" : "Fly fast (hold Shift)   Fly slowly (hold Ctrl)")
+            : _flown < 32 ? (HasPad ? "Let the ship fly by itself (Y)" : "Let the ship fly by itself (Tab)") : HasPad ? "Menu and settings (Start)" : "Menu and settings (Escape)   Full screen (F11)";
     }
 
     private Vector2? Project(Vector3 place)
@@ -1088,6 +1205,28 @@ public sealed class LanternSkyGame : SampleGame
         }
     }
 
+    /// <summary>
+    /// Shows where the light goes while the pilot aims. The middle stays free, so that a small foe is seen in it.
+    /// </summary>
+    private void DrawSight()
+    {
+        if (_sight is not { } sight)
+        {
+            return;
+        }
+
+        var (x, y) = (MathF.Round((sight.X + 1) * ScreenWidth / 2f), MathF.Round((1 - sight.Y) * ScreenHeight / 2f));
+        // has a dark border, because the snow and the clouds are bright
+        foreach (var (border, color) in ((int, Color)[])[(1, s_panel), (0, s_gold)])
+        {
+            Hud.Rectangle(x - 20 - border, y - 1 - border, 12 + (border * 2), 2 + (border * 2), color);
+            Hud.Rectangle(x + 8 - border, y - 1 - border, 12 + (border * 2), 2 + (border * 2), color);
+            Hud.Rectangle(x - 1 - border, y - 20 - border, 2 + (border * 2), 12 + (border * 2), color);
+            Hud.Rectangle(x - 1 - border, y + 8 - border, 2 + (border * 2), 12 + (border * 2), color);
+            Hud.Rectangle(x - 1 - border, y - 1 - border, 2 + (border * 2), 2 + (border * 2), color);
+        }
+    }
+
     private void DrawBossBar()
     {
         if (_voyage.Boss is not { } boss || !_voyage.IsBossNear)
@@ -1100,6 +1239,22 @@ public sealed class LanternSkyGame : SampleGame
         Hud.Rectangle(left - 14, 54, width + 28, 52, s_panel);
         Hud.CenteredText(boss.Name, ScreenWidth / 2f, 60, s_pale);
         Hud.Bar(left, 86, width, 10, boss.GetHealth(), new Color(156, 110, 210));
+    }
+
+    /// <summary>
+    /// Shows what is left of the time or of the flame, or how warm the lantern is.
+    /// </summary>
+    private void DrawErrandBar()
+    {
+        if (_voyage.Errand is not { IsSeen: true } errand || !(errand.Kind == ErrandKind.Hold || (errand.IsRunning && errand.Kind != ErrandKind.Escort)))
+        {
+            return;
+        }
+
+        const float width = 300;
+        var left = (ScreenWidth - width) / 2;
+        Hud.Rectangle(left - 14, 52, width + 28, 26, s_panel);
+        Hud.Bar(left, 60, width, 10, errand.Share, new Color(226, 160, 90));
     }
 
     /// <summary>
@@ -1125,7 +1280,8 @@ public sealed class LanternSkyGame : SampleGame
         }
 
         // points at a thief that flees, because the flame of the lantern is there
-        var goal = GetThief()?.Position ?? next.Flame;
+        // or at what the lantern needs
+        var goal = GetThief()?.Position ?? (_voyage.Errand is { } errand && (_voyage.CountGuards(next) == 0 || errand.IsRunning) ? errand.GetGoal(_voyage.Flight.Position) : next.Flame);
         var spot = Vector4.Transform(new Vector4(goal, 1), Matrix.CreateLookAt(_eye, _aim, Vector3.Up) * CreateProjection(_lens, 1, 9500));
         var place = new Vector2(spot.X, -spot.Y) / MathF.Max(MathF.Abs(spot.W), 0.01f);
         // brings what is behind to the lower edge, on its own side
@@ -1148,8 +1304,9 @@ public sealed class LanternSkyGame : SampleGame
         DrawMenu(string.Empty, GetTitleRows(), 330, ScreenWidth * 0.74f);
         var motes = _progress.Motes[_chosenRegion];
         var name = HasPad ? "A" : "Enter";
-        var regions = _progress.Open > 0 ? "Left, right: another region   " : string.Empty;
-        Hud.CenteredText($"{regions}{name}: choose   Most motes here: {motes}", ScreenWidth / 2f, ScreenHeight - 44, s_pale);
+        var regions = _progress.Open > 0 ? "Another region (left, right)   " : string.Empty;
+        // needs a plain ground, because the water behind has the color of the keys
+        WriteNote($"{regions}Choose ({name})   Most motes here: {motes}", ScreenHeight - 48);
     }
 
     private void DrawMenu(string title, IReadOnlyList<string> rows, float top, float center)
@@ -1177,12 +1334,13 @@ public sealed class LanternSkyGame : SampleGame
         var note = _row switch
         {
             0 => $"Stick, mouse and keys: up {(_progress.IsInverted ? "dives, as in a plane" : "climbs")}",
-            1 => HasPad ? "Hides everything but the sky" : "Hides everything but the sky. H does it too",
-            2 => HasPad ? "Fills the whole screen" : "Fills the whole screen. F11 does it too",
-            3 => "How fine the picture is, for a small or a strong computer",
-            _ => HasPad ? "B: back" : "Escape: back"
+            1 => HasPad ? "In flight, slow down and aim with the right stick (hold LT)" : "In flight, slow down and aim with the mouse (hold Ctrl)",
+            2 => HasPad ? "Hides everything but the sky" : "Hides everything but the sky (H)",
+            3 => HasPad ? "Fills the whole screen" : "Fills the whole screen (F11)",
+            4 => "How fine the picture is, for a small or a strong computer",
+            _ => HasPad ? "Go back (B)" : "Go back (Escape)"
         };
-        WriteNote(note, 526, s_gold);
+        WriteNote(note, 564);
     }
 
     private void DrawHelp()
@@ -1191,7 +1349,7 @@ public sealed class LanternSkyGame : SampleGame
         [
             ("Steer", $"{KeyPositions.GetLabel(Keys.W, Keys.A, Keys.S, Keys.D)}, arrows, mouse or left stick"),
             ("Fast flight, which uses the boost", "Shift or A"),
-            ("Slow flight", "Ctrl or LT"),
+            ("Slow flight, and free aim if it is on", "Hold Ctrl or LT"),
             ("Fire light, which finds what is ahead", "Hold Space, left button or RT"),
             ("Roll through the dark shots", "E, right button, B or RB"),
             ("Let the ship fly by itself", "Tab or Y"),
@@ -1212,7 +1370,7 @@ public sealed class LanternSkyGame : SampleGame
 
         Hud.Text("Motes fill the boost and show the way to a lantern. A shot that a roll throws aside fills it too.", left + 32, top + 432, s_pale);
         Hud.Text("The shield comes back in a calm moment. A lantern that burns stays lit.", left + 32, top + 460, s_pale);
-        Hud.Text(HasPad ? "A: back" : "Enter: back", left + 32, top + 512, s_gold);
+        WriteKeys(HasPad ? "Go back (A)" : "Go back (Enter)", left + 32, top + 512);
     }
 
     private void DrawEnd()
@@ -1233,6 +1391,6 @@ public sealed class LanternSkyGame : SampleGame
             Hud.CenteredText(lines[i], ScreenWidth / 2f, top + 112 + (i * 34), s_pale, 2);
         }
 
-        Hud.CenteredText($"Motes {_progress.Motes.Sum()}   {(HasPad ? "A" : "Enter")}: back to the title", ScreenWidth / 2f, top + 290, Color.White);
+        WriteCenteredKeys($"Motes {_progress.Motes.Sum()}   Back to the title ({(HasPad ? "A" : "Enter")})", top + 290);
     }
 }
