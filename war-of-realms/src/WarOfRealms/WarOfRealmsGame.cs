@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using SampleKit;
+using SampleKit.Drawing;
 
 namespace WarOfRealms;
 
@@ -114,6 +115,8 @@ public sealed class WarOfRealmsGame : SampleGame
     protected override void LoadContent()
     {
         base.LoadContent();
+        // follows the size of a tile, which is small here
+        (Stage.ShadeReach, Stage.ShadeEnd) = (0.45f, 120);
         _view = new MapView(GraphicsDevice, _war);
         _sounds = new WarSounds(Path.Combine(AppContext.BaseDirectory, "Assets", "sounds"));
         OpenMenu();
@@ -153,6 +156,11 @@ public sealed class WarOfRealmsGame : SampleGame
                 StepMap(elapsed);
                 break;
         }
+    }
+
+    protected override Sun? GetSun()
+    {
+        return new Sun(MapView.SunDirection, _view.Target, _view.Distance * 0.75f, 0.42f);
     }
 
     protected override void DrawWorld()
@@ -619,7 +627,7 @@ public sealed class WarOfRealmsGame : SampleGame
 
     private Point GetMouse()
     {
-        return new Point(Input.MousePosition.X / Hud.Scale, Input.MousePosition.Y / Hud.Scale);
+        return new Point((int)(Input.MousePosition.X / Hud.Scale), (int)(Input.MousePosition.Y / Hud.Scale));
     }
 
     private int FindRegion(Point position)

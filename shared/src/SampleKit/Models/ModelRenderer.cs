@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using SampleKit.Drawing;
 
 namespace SampleKit.Models;
 
@@ -10,12 +11,12 @@ public sealed class ModelRenderer : IDisposable
     private const int LargeImage = 1024;
 
     private readonly GraphicsDevice _device;
-    private readonly SkinnedEffect _effect;
+    private readonly SceneEffect _effect;
     private readonly Texture2D _white;
     private readonly Dictionary<byte[], string> _imageKeys = [];
     private readonly Dictionary<string, Texture2D> _textures = [];
     private readonly Dictionary<ModelPart, (VertexBuffer Vertices, IndexBuffer Indices)> _buffers = new(ReferenceEqualityComparer.Instance);
-    private readonly Matrix[] _bones = new Matrix[SkinnedEffect.MaxBones];
+    private readonly Matrix[] _bones = new Matrix[SceneEffect.MaxBones];
 
     /// <summary>
     /// Gets or sets how solid the models are, from 0 to 1. A model that fades needs the blend state of the device.
@@ -32,13 +33,28 @@ public sealed class ModelRenderer : IDisposable
     /// </summary>
     public Func<ModelPart, Vector3>? Paint { get; set; }
 
+    /// <summary>
+    /// Gets or sets how uneven the tones of the next models are, for a plain ground that would look empty.
+    /// </summary>
+    public float Grain
+    {
+        get => _effect.Grain;
+        set => _effect.Grain = value;
+    }
+
+    /// <summary>
+    /// Gets or sets the strength of the highlight, for metal and paint.
+    /// </summary>
+    public float Shine
+    {
+        get => _effect.Shine;
+        set => _effect.Shine = value;
+    }
+
     public ModelRenderer(GraphicsDevice device)
     {
         _device = device;
-        _effect = new SkinnedEffect(device) { SpecularColor = Vector3.Zero };
-        _effect.DirectionalLight0.Enabled = true;
-        _effect.DirectionalLight1.Enabled = false;
-        _effect.DirectionalLight2.Enabled = false;
+        _effect = new SceneEffect(device, MeshKind.Skinned);
         _white = new Texture2D(device, 1, 1);
         _white.SetData([Color.White]);
     }
@@ -65,8 +81,8 @@ public sealed class ModelRenderer : IDisposable
     public void SetLight(Vector3 ambient, Vector3 color, Vector3 direction)
     {
         _effect.AmbientLightColor = ambient;
-        _effect.DirectionalLight0.DiffuseColor = color;
-        _effect.DirectionalLight0.Direction = Vector3.Normalize(direction);
+        _effect.LightColor = color;
+        _effect.LightDirection = Vector3.Normalize(direction);
     }
 
     /// <summary>
@@ -75,6 +91,13 @@ public sealed class ModelRenderer : IDisposable
     public void Draw(GltfModel model, Matrix[] nodes, Matrix world, IReadOnlySet<string>? hidden = null)
     {
         _effect.World = world;
+        var blend = _device.BlendState;
+        if (Alpha >= 1)
+        {
+            // draws a whole model as a solid one, because only a solid one has a shadow and a soft shade
+            _device.BlendState = BlendState.Opaque;
+        }
+
         foreach (var part in model.Parts)
         {
             if (hidden is not null && (hidden.Contains(part.Name) || hidden.Contains(part.Material)))
@@ -109,6 +132,8 @@ public sealed class ModelRenderer : IDisposable
                 _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, part.Indices.Length / 3);
             }
         }
+
+        _device.BlendState = blend;
     }
 
     /// <summary>

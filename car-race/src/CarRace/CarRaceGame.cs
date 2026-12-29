@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using SampleKit;
+using SampleKit.Drawing;
 using SampleKit.Models;
 
 namespace CarRace;
@@ -15,6 +16,8 @@ public sealed class CarRaceGame : SampleGame
     private const float SceneryRadius = 9 * SceneryScale;
     private const float CarScale = 1.35f;
     private const float WheelRadius = 0.3f * CarScale;
+
+    private static readonly Vector3 s_sunWay = new(-0.55f, -0.85f, -0.5f);
 
     private readonly bool _isSilent;
     private readonly Dictionary<string, GltfModel> _models = [];
@@ -78,12 +81,28 @@ public sealed class CarRaceGame : SampleGame
         _camera = Vector3.Lerp(_camera, GetCameraTarget(), 1 - MathF.Exp(-9 * elapsed));
     }
 
+    protected override Sun? GetSun()
+    {
+        var car = _race.Player.Car;
+        return new Sun(s_sunWay, ToWorld(car.Position + (car.Forward * 32)), 62, 0.42f);
+    }
+
     protected override void DrawWorld()
     {
         var car = _race.Player.Car;
         var view = Matrix.CreateLookAt(_camera, ToWorld(car.Position + (car.Forward * 6), 1.5f), Vector3.Up);
         var projection = CreateProjection(65, 0.5f, 500);
+        Stage.DrawSky(new Sky(Background, new Color(92, 148, 208))
+        {
+            Light = new Color(120, 104, 74),
+            SunWay = -s_sunWay,
+            CloudColor = new Color(226, 232, 238),
+            Clouds = 0.5f,
+            Time = _race.Time
+        }, view, projection);
         Shapes.Begin(view, projection, Background, 120, 420);
+        // makes the grass and the asphalt uneven, because large plain colors look empty on a fine screen
+        Shapes.Grain = 0.2f;
         DrawGround();
         DrawRoad();
         foreach (var (a, b, c, d) in _marks)
@@ -92,12 +111,14 @@ public sealed class CarRaceGame : SampleGame
         }
 
         Shapes.End();
+        Shapes.Grain = 0;
 
         _renderer.Begin(view, projection);
         _renderer.SetFog(Background, 120, 420);
-        _renderer.SetLight(new Vector3(0.62f, 0.64f, 0.7f), new Vector3(0.6f, 0.56f, 0.48f), new Vector3(-0.4f, -1, -0.6f));
+        _renderer.SetLight(new Vector3(0.62f, 0.64f, 0.7f), new Vector3(0.6f, 0.56f, 0.48f), s_sunWay);
+        _renderer.Shine = 0.12f;
         // skips the scenery out of sight, which is most of it and would take most of the time
-        var frustum = new BoundingFrustum(view * projection);
+        var frustum = Stage.GetFrustum(view, projection);
         foreach (var (model, world) in _scenery)
         {
             if (!frustum.Intersects(new BoundingSphere(world.Translation, SceneryRadius)))
@@ -117,7 +138,7 @@ public sealed class CarRaceGame : SampleGame
         Shapes.Begin(view, projection);
         foreach (var racer in _race.Racers)
         {
-            Shapes.Disc(ToWorld(racer.Car.Position, 0.08f), 2.6f, Color.Black * 0.55f, Color.Transparent);
+            Shapes.Disc(ToWorld(racer.Car.Position, 0.08f), 2.6f, Color.Black * (0.55f * Stage.SpotShare), Color.Transparent);
         }
 
         var camera = Matrix.Invert(view);

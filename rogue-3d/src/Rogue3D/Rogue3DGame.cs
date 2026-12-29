@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using SampleKit;
+using SampleKit.Drawing;
 using SampleKit.Models;
 
 namespace Rogue3D;
@@ -83,6 +84,8 @@ public sealed class Rogue3DGame : SampleGame
     protected override void LoadContent()
     {
         base.LoadContent();
+        // follows the size of a tile, which is small here
+        (Stage.ShadeReach, Stage.ShadeEnd) = (0.45f, 60);
         _renderer = new ModelRenderer(GraphicsDevice);
         _sounds = new RogueSounds(Path.Combine(AppContext.BaseDirectory, "Assets", "sounds"));
         ShowLevel();
@@ -148,6 +151,12 @@ public sealed class Rogue3DGame : SampleGame
         _camera = Vector3.Lerp(_camera, GetActor(_world.Hero).Position, 1 - MathF.Exp(-6 * elapsed));
         _light.Update(_world, elapsed);
         _sounds?.Update(_world, _torches.Tiles, _menu.IsOpen, elapsed);
+    }
+
+    protected override Sun? GetSun()
+    {
+        // lets the light fall steeply, because the walls of a corridor would hide the whole floor
+        return new Sun(new Vector3(-0.4f, -1.5f, -0.45f), _camera, 15, 0.45f);
     }
 
     protected override void DrawWorld()
@@ -556,7 +565,7 @@ public sealed class Rogue3DGame : SampleGame
 
     private void ApplyLight(Vector3 light)
     {
-        _renderer.SetLight(light * 0.95f, light * 0.8f, new Vector3(-0.4f, -1, -0.7f));
+        _renderer.SetLight(light * 0.8f, light * 0.62f, new Vector3(-0.4f, -1, -0.7f));
     }
 
     /// <summary>
@@ -598,7 +607,7 @@ public sealed class Rogue3DGame : SampleGame
         DrawPools();
         foreach (var actor in actors)
         {
-            Shapes.Disc(actor.Position + new Vector3(0, 0.02f, 0), actor.Scale * 1.1f, Color.Black * (0.6f * actor.Presence), Color.Transparent);
+            Shapes.Disc(actor.Position + new Vector3(0, 0.02f, 0), actor.Scale * 1.1f, Color.Black * (0.6f * actor.Presence * Stage.SpotShare), Color.Transparent);
         }
 
         Shapes.End();

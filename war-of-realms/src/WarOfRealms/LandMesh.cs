@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using SampleKit.Drawing;
 using SampleKit.Models;
 
 namespace WarOfRealms;
@@ -10,16 +11,15 @@ namespace WarOfRealms;
 public sealed class LandMesh : IDisposable
 {
     private readonly GraphicsDevice _device;
-    private readonly BasicEffect _effect;
+    private readonly SceneEffect _effect;
     private readonly List<(int Region, Texture2D Texture, VertexBuffer Vertices)> _parts = [];
 
     public LandMesh(GraphicsDevice device, ModelRenderer renderer, Func<string, GltfModel> getModel, Board board)
     {
         _device = device;
-        _effect = new BasicEffect(device) { TextureEnabled = true, LightingEnabled = true, SpecularColor = Vector3.Zero, AmbientLightColor = MapView.Ambient };
-        _effect.DirectionalLight0.Enabled = true;
-        _effect.DirectionalLight0.DiffuseColor = MapView.Sun;
-        _effect.DirectionalLight0.Direction = Vector3.Normalize(MapView.SunDirection);
+        _effect = new SceneEffect(device, MeshKind.Lit) { AmbientLightColor = MapView.Ambient };
+        _effect.LightColor = MapView.Sun;
+        _effect.LightDirection = Vector3.Normalize(MapView.SunDirection);
         foreach (var region in board.Regions)
         {
             var vertices = new Dictionary<Texture2D, List<VertexPositionNormalTexture>>();

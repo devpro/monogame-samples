@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using SampleKit;
+using SampleKit.Drawing;
 
 namespace StardustSalvage;
 
@@ -634,7 +635,7 @@ public sealed class Effects(Shapes shapes)
             return;
         }
 
-        var strength = 0.42f * (1 - ((place.Y - floor) / 17));
+        var strength = 0.42f * (1 - ((place.Y - floor) / 17)) * (Stage.Current?.SpotShare ?? 1);
         shapes.Disc(new Vector3(place.X, floor + 0.05f, place.Z), radius * 1.3f, Color.Black * strength, Color.Transparent);
     }
 

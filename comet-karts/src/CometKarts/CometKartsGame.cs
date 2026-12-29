@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using SampleKit;
+using SampleKit.Drawing;
 using SampleKit.Models;
 
 namespace CometKarts;
@@ -55,6 +56,8 @@ public sealed class CometKartsGame : SampleGame
         _isSilent = options.IsScripted;
         _records = new Records(options.IsScripted ? null : Records.DefaultPath);
     }
+
+    private static readonly Vector3 s_sunWay = new(-0.45f, -0.8f, -0.35f);
 
     private enum Screen
     {
@@ -112,6 +115,13 @@ public sealed class CometKartsGame : SampleGame
         UpdateCamera(elapsed);
     }
 
+    protected override Sun? GetSun()
+    {
+        var kart = _race.Player.Kart;
+        var ahead = new Vector2(-MathF.Sin(_cameraYaw), -MathF.Cos(_cameraYaw)) * (_screen == Screen.Menu ? 0 : 26);
+        return new Sun(s_sunWay, ToWorld(kart.Position + ahead, kart.Height), 48, 0.42f);
+    }
+
     protected override void DrawWorld()
     {
         var (camera, target) = GetCamera();
@@ -131,7 +141,7 @@ public sealed class CometKartsGame : SampleGame
 
         _renderer.Begin(view, projection);
         _renderer.SetFog(mist, Landscape.FogStart, Landscape.FogEnd);
-        _renderer.SetLight(new Vector3(0.6f, 0.6f, 0.66f), new Vector3(0.5f, 0.46f, 0.4f), new Vector3(-0.45f, -0.8f, -0.35f));
+        _renderer.SetLight(new Vector3(0.6f, 0.6f, 0.66f), new Vector3(0.5f, 0.46f, 0.4f), s_sunWay);
         foreach (var kart in _views)
         {
             kart.DrawDriver(_renderer);
@@ -458,7 +468,7 @@ public sealed class CometKartsGame : SampleGame
         var (right, up) = (camera.Right, camera.Up);
         foreach (var kart in _race.Racers.Select(racer => racer.Kart))
         {
-            Shapes.Disc(OnGround(kart.Position, 0.1f), 1.9f, Color.Black * 0.5f, Color.Transparent);
+            Shapes.Disc(OnGround(kart.Position, 0.1f), 1.9f, Color.Black * (0.5f * Stage.SpotShare), Color.Transparent);
             if (kart.ShieldTime > 0)
             {
                 // fades at the end, to tell that the bubble is about to go
@@ -564,7 +574,7 @@ public sealed class CometKartsGame : SampleGame
         if (player.Item is { } item)
         {
             _icons ??= new ItemIcons(GraphicsDevice);
-            Hud.Picture(_icons.Get(item, size * Hud.Scale), left + margin, 16 + margin);
+            Hud.Picture(_icons.Get(item, (int)MathF.Round(size * Hud.Scale)), left + margin, 16 + margin);
             Hud.CenteredText($"{item}", ScreenWidth / 2f, 16 + side + 9, GetColor(item));
         }
     }

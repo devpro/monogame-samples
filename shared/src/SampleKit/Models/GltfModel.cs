@@ -65,6 +65,7 @@ public sealed class GltfModel
     private readonly string _folder;
     private readonly int[] _parentFirst;
     private readonly Dictionary<string, ModelClip> _clips = [];
+    private readonly Dictionary<int, byte[]> _images = [];
 
     private GltfModel(JsonElement root, byte[]? binary, string folder)
     {
@@ -378,10 +379,17 @@ public sealed class GltfModel
     private byte[] ReadImage(int texture)
     {
         var source = _root.GetProperty("textures")[texture].GetProperty("source").GetInt32();
-        var image = _root.GetProperty("images")[source];
-        return image.TryGetProperty("uri", out var uri)
-            ? File.ReadAllBytes(Path.Combine(_folder, uri.GetString()!))
-            : GetView(image.GetProperty("bufferView").GetInt32()).ToArray();
+        // keeps one copy for all the parts, because a large model has many parts with the same image
+        if (!_images.TryGetValue(source, out var bytes))
+        {
+            var image = _root.GetProperty("images")[source];
+            bytes = image.TryGetProperty("uri", out var uri)
+                ? File.ReadAllBytes(Path.Combine(_folder, uri.GetString()!))
+                : GetView(image.GetProperty("bufferView").GetInt32()).ToArray();
+            _images[source] = bytes;
+        }
+
+        return bytes;
     }
 
     private ModelClip ReadClip(string name)

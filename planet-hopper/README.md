@@ -1,6 +1,6 @@
 # Planet hopper
 
-![The menu, with the five planets](screenshot.png)
+![The first islands of a planet](screenshot.png)
 
 A platform game over the floating islands of five planets.
 Reach the ship on the last island, and collect the coins on the way.
@@ -42,6 +42,7 @@ F                  | Right trigger or RB  | Blow a bubble, toward the nearest cr
 R                  | Left trigger or LB   | Send the drone ahead
 E, at the stall    | X or B               | Look at the goods: up, down, then Space or A to buy
 Enter, Escape      | Start or Back        | Pause
+F10                |                      | Set the picture
 F11                | Right stick, pressed | Switch to full screen and back
 
 Many keyboards cannot send the space bar with several directions: the right click then makes the glide easier to steer.

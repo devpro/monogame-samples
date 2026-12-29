@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using SampleKit.Drawing;
 using SampleKit.Models;
 
 namespace NightShift;
@@ -19,7 +20,7 @@ public sealed class CityMesh(GraphicsDevice device, Func<Vector3, Vector3, Color
     // points at a cream color of the same image
     private static readonly Vector2 s_litGlass = new(0.66f, 0.55f);
 
-    private readonly BasicEffect _effect = new(device) { VertexColorEnabled = true, TextureEnabled = true };
+    private readonly SceneEffect _effect = new(device, MeshKind.ColorTexture);
     private readonly Dictionary<Point, (List<VertexPositionColorTexture> Vertices, List<int> Indices)> _open = [];
     private readonly List<(VertexBuffer Vertices, IndexBuffer Indices, BoundingBox Bounds)> _blocks = [];
 
@@ -72,7 +73,7 @@ public sealed class CityMesh(GraphicsDevice device, Func<Vector3, Vector3, Color
 
     public void Draw(Matrix view, Matrix projection, Texture2D texture)
     {
-        var frustum = new BoundingFrustum(view * projection);
+        var frustum = Stage.GetFrustum(view, projection);
         (_effect.View, _effect.Projection, _effect.Texture) = (view, projection, texture);
         device.BlendState = BlendState.Opaque;
         device.DepthStencilState = DepthStencilState.Default;

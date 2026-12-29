@@ -3,12 +3,15 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using SampleKit;
+using SampleKit.Drawing;
 using SampleKit.Models;
 
 namespace PlanetHopper;
 
 public sealed class PlanetHopperGame : SampleGame
 {
+    private static readonly Vector3 s_sunWay = new(-0.5f, -1, -0.35f);
+
     private const float HeroScale = 0.62f;
     private const float MouseSpeed = 0.0024f;
     private const float StickSpeed = 2.6f;
@@ -26,7 +29,6 @@ public sealed class PlanetHopperGame : SampleGame
     private readonly bool _isSilent;
     private readonly Dictionary<string, GltfModel> _models = [];
     private readonly List<Particle> _particles = [];
-    private readonly List<Vector3> _stars = [];
     private readonly List<Piece> _farRocks = [];
     private Adventure _adventure;
     private FollowCamera _camera;
@@ -123,25 +125,41 @@ public sealed class PlanetHopperGame : SampleGame
         ShowEvents();
     }
 
+    protected override Sun? GetSun()
+    {
+        return new Sun(s_sunWay, ViewFocus, 40, 0.5f);
+    }
+
     protected override void DrawWorld()
     {
-        DrawSky();
         var view = Matrix.CreateLookAt(ViewPosition, ViewFocus, Vector3.Up);
         var projection = CreateProjection(60, 0.15f, 260);
+        Stage.DrawSky(new Sky(_adventure.Planet.SkyLow, _adventure.Planet.SkyTop)
+        {
+            Light = new Color(96, 70, 62),
+            SunWay = -s_sunWay,
+            CloudColor = Color.Lerp(_adventure.Planet.SkyLow, new Color(210, 180, 200), 0.4f),
+            Clouds = 0.3f,
+            Stars = 0.8f,
+            Mist = 0.35f,
+            Time = _time
+        }, view, projection);
         DrawMountains(view, projection);
         _renderer.Begin(view, projection);
         var fog = _adventure.Planet.SkyLow;
         _renderer.SetFog(fog, FogStart, FogEnd);
-        var sun = new Vector3(-0.5f, -1, -0.35f);
+        var sun = s_sunWay;
         // keeps the ground darker than the rest, because its bright orange fills the screen and tires the eyes
         _renderer.SetLight(new Vector3(0.34f, 0.4f, 0.6f), new Vector3(0.36f, 0.36f, 0.34f), sun);
         _renderer.Replacement = GetGround(_adventure.Planet);
+        _renderer.Grain = 0.3f;
         foreach (var piece in _adventure.Course.Pieces.Concat(_farRocks).Where(IsGround))
         {
             DrawPiece(piece);
         }
 
         _renderer.Replacement = null;
+        _renderer.Grain = 0;
 
         _renderer.SetLight(new Vector3(0.5f, 0.48f, 0.6f), new Vector3(0.62f, 0.5f, 0.4f), sun);
         foreach (var piece in _adventure.Course.Pieces.Where(piece => !IsGround(piece)))
@@ -581,15 +599,9 @@ public sealed class PlanetHopperGame : SampleGame
 
     private void PlaceSky()
     {
-        _stars.Clear();
         _farRocks.Clear();
         // spreads the rocks along the whole way, which is not as long on each planet
         var (start, goal) = (_adventure.Course.Start, _adventure.Course.Goal);
-        for (var i = 0; i < 140; i++)
-        {
-            _stars.Add(new Vector3(Random.NextSingle(), Random.NextSingle() * 0.55f, 0.3f + (Random.NextSingle() * 0.5f)));
-        }
-
         for (var i = 0; i < 40; i++)
         {
             var side = i % 2 == 0 ? 1 : -1;
@@ -764,12 +776,12 @@ public sealed class PlanetHopperGame : SampleGame
         // shows where the hero will land, which is hard to judge otherwise
         if (_adventure.FindGround(hero.Position) is { } ground)
         {
-            Shapes.Disc(new Vector3(hero.Position.X, ground + 0.04f, hero.Position.Z), 0.6f, Color.Black * 0.6f, Color.Transparent);
+            Shapes.Disc(new Vector3(hero.Position.X, ground + 0.04f, hero.Position.Z), 0.6f, Color.Black * (0.6f * Stage.SpotShare), Color.Transparent);
         }
 
         foreach (var crate in _adventure.Crates)
         {
-            Shapes.Disc(crate + new Vector3(0, 0.03f, 0), 0.95f, Color.Black * 0.45f, Color.Transparent);
+            Shapes.Disc(crate + new Vector3(0, 0.03f, 0), 0.95f, Color.Black * (0.45f * Stage.SpotShare), Color.Transparent);
         }
 
         var camera = Matrix.Invert(view);
@@ -789,13 +801,13 @@ public sealed class PlanetHopperGame : SampleGame
 
             if (_adventure.FindGround(creature.Position) is { } floor)
             {
-                Shapes.Disc(creature.Position with { Y = floor + 0.04f }, 0.8f, Color.Black * 0.45f, Color.Transparent);
+                Shapes.Disc(creature.Position with { Y = floor + 0.04f }, 0.8f, Color.Black * (0.45f * Stage.SpotShare), Color.Transparent);
             }
         }
 
         if (_adventure.Boss is { } boss)
         {
-            Shapes.Disc(boss.Position + new Vector3(0, 0.04f, 0), 3, Color.Black * 0.5f, Color.Transparent);
+            Shapes.Disc(boss.Position + new Vector3(0, 0.04f, 0), 3, Color.Black * (0.5f * Stage.SpotShare), Color.Transparent);
             foreach (var wave in boss.Waves)
             {
                 DrawWave(wave);
@@ -1057,28 +1069,5 @@ public sealed class PlanetHopperGame : SampleGame
     /// <summary>
     /// Draws the evening sky, which turns with the camera.
     /// </summary>
-    private void DrawSky()
-    {
-        const int bands = 48;
-        Hud.Begin();
-        // moves the horizon as the camera looks up and down
-        var horizon = ScreenHeight * (0.62f - (ViewPitch * 0.55f));
-        for (var i = 0; i < bands; i++)
-        {
-            var y = ScreenHeight * i / (float)bands;
-            var amount = MathHelper.Clamp((y - horizon + (ScreenHeight * 0.75f)) / (ScreenHeight * 0.75f), 0, 1);
-            Hud.Rectangle(0, y, ScreenWidth, (ScreenHeight / (float)bands) + 1, Color.Lerp(_adventure.Planet.SkyTop, _adventure.Planet.SkyLow, amount * amount));
-        }
-
-        foreach (var star in _stars)
-        {
-            var x = (((star.X + (ViewYaw / MathHelper.TwoPi * 2)) % 1) + 1) % 1 * ScreenWidth;
-            var y = horizon - (star.Y * ScreenHeight * 1.3f) - 60;
-            Hud.Rectangle(MathF.Round(x), MathF.Round(y), 2, 2, new Color(200, 200, 225) * (star.Z * 0.7f));
-        }
-
-        Hud.End();
-    }
-
     private readonly record struct Particle(Vector3 Position, Vector3 Velocity, float Life, float Size, Color Color);
 }

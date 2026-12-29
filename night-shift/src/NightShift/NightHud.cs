@@ -24,7 +24,7 @@ public sealed class NightHud(GraphicsDevice device, Hud hud) : IDisposable
     {
         hud.Rectangle(x, y, 186, 106, s_back * 0.8f);
         var speed = $"{MathF.Abs(car.Speed) * 3.6f:0}";
-        hud.Text(speed, x + 126 - Hud.Measure(speed, 6), y + 14, Color.White, 6);
+        hud.Text(speed, x + 126 - hud.Measure(speed, 6), y + 14, Color.White, 6);
         hud.Text("km/h", x + 130, y + 46, new Color(158, 166, 188), 1);
         hud.Text(car.Speed < -0.5f ? "R" : $"{car.Gear + 1}", x + 140, y + 14, new Color(236, 200, 120), 4);
         var turns = car.EngineSpeed / car.Setup.Spec.Redline;

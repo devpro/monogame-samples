@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using SampleKit.Drawing;
 
 namespace CometKarts;
 
@@ -8,7 +9,7 @@ namespace CometKarts;
 /// </summary>
 public sealed class ColorMesh(GraphicsDevice device) : IDisposable
 {
-    private readonly BasicEffect _effect = new(device) { VertexColorEnabled = true };
+    private readonly SceneEffect _effect = new(device, MeshKind.Color);
     private readonly List<VertexPositionColor> _vertices = [];
     private VertexBuffer? _buffer;
 
@@ -25,6 +26,15 @@ public sealed class ColorMesh(GraphicsDevice device) : IDisposable
     }
 
     /// <summary>
+    /// Gets or sets if the mesh is the sky around the camera.
+    /// </summary>
+    public bool IsSky
+    {
+        get => _effect.IsSky;
+        set => _effect.IsSky = value;
+    }
+
+    /// <summary>
     /// Sends the triangles to the video card.
     /// </summary>
     public void Close()
@@ -32,6 +42,15 @@ public sealed class ColorMesh(GraphicsDevice device) : IDisposable
         _buffer = new VertexBuffer(device, VertexPositionColor.VertexDeclaration, _vertices.Count, BufferUsage.WriteOnly);
         _buffer.SetData(_vertices.ToArray());
         _vertices.Clear();
+    }
+
+    /// <summary>
+    /// Gets or sets how uneven the tones of the triangles are, for a plain ground that would look empty.
+    /// </summary>
+    public float Grain
+    {
+        get => _effect.Grain;
+        set => _effect.Grain = value;
     }
 
     public void SetFog(Color color, float start, float end)

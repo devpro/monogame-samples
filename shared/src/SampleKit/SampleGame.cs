@@ -1,13 +1,14 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using SampleKit.Drawing;
 
 namespace SampleKit;
 
 public abstract class SampleGame : Game
 {
-    private const int WindowWidth = 1280;
-    private const int WindowHeight = 720;
+    // leaves room for the borders of the window and for the task bar
+    private const float WindowShare = 0.84f;
 
     // slows the game down under 30 frames per second, because a long step would let things pass through each other
     private const float LongestStep = 1 / 30f;
@@ -15,16 +16,24 @@ public abstract class SampleGame : Game
     private readonly SampleOptions _options;
     private readonly GraphicsDeviceManager _graphics;
     private int _updates;
-    private int _windowWidth = WindowWidth;
-    private int _windowHeight = WindowHeight;
+    private readonly VideoFile _videoFile = VideoFile.CreateDefault();
+    private readonly VideoPanel _panel = new();
+    private VideoSettings _video;
+    private int _windowWidth;
+    private int _windowHeight;
 
     protected SampleGame(string title, SampleOptions options)
     {
         _options = options;
+        _video = options.IsScripted ? options.Quality : _videoFile.Load();
+        (_windowWidth, _windowHeight) = options.IsScripted ? options.Size : FindWindowSize();
+        var isFullScreen = !options.IsScripted && _video.IsFullScreen;
+        var display = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode;
         _graphics = new GraphicsDeviceManager(this)
         {
-            PreferredBackBufferWidth = WindowWidth,
-            PreferredBackBufferHeight = WindowHeight,
+            PreferredBackBufferWidth = isFullScreen ? display.Width : _windowWidth,
+            PreferredBackBufferHeight = isFullScreen ? display.Height : _windowHeight,
+            IsFullScreen = isFullScreen,
             // keeps the resolution and the refresh rate of the desktop in full screen
             HardwareModeSwitch = false,
             SynchronizeWithVerticalRetrace = true,
@@ -76,15 +85,23 @@ public abstract class SampleGame : Game
 
     protected Color Background { get; set; } = Color.Black;
 
+    protected Stage Stage { get; private set; } = null!;
+
+    /// <summary>
+    /// Gets if the panel of the video settings is open, which stops the game.
+    /// </summary>
+    protected bool IsPanelOpen => _panel.IsOpen;
+
     /// <summary>
     /// Gets the width of the screen in the units of the HUD.
     /// </summary>
-    protected int ScreenWidth => GraphicsDevice.Viewport.Width / Hud.Scale;
+    protected int ScreenWidth => (int)(GraphicsDevice.Viewport.Width / Hud.Scale);
 
-    protected int ScreenHeight => GraphicsDevice.Viewport.Height / Hud.Scale;
+    protected int ScreenHeight => (int)(GraphicsDevice.Viewport.Height / Hud.Scale);
 
     protected override void LoadContent()
     {
+        Stage = new Stage(GraphicsDevice);
         Shapes = new Shapes(GraphicsDevice);
         Hud = new Hud(GraphicsDevice);
         base.LoadContent();
@@ -94,6 +111,7 @@ public abstract class SampleGame : Game
     {
         // stops the pad, which would shake on after the game
         Input.Vibrate(0, 0);
+        Stage.Dispose();
         Shapes.Dispose();
         Hud.Dispose();
         base.UnloadContent();
@@ -105,7 +123,8 @@ public abstract class SampleGame : Game
         if (ReadsInput)
         {
             Input.Update(elapsed);
-            if (LeavesOnEscape && Input.IsDown(Keys.Escape))
+            UpdatePanel();
+            if (LeavesOnEscape && !_panel.IsOpen && Input.IsDown(Keys.Escape))
             {
                 Exit();
             }
@@ -119,12 +138,17 @@ public abstract class SampleGame : Game
         // stops at the requested frame, because a slow draw is followed by several updates
         if (!_options.IsScripted || _updates < _options.Frames)
         {
-            Step(elapsed);
+            // reads a key once only, so that the one that closes the panel does nothing else
+            if (!_panel.HoldsGame)
+            {
+                Step(elapsed);
+            }
+
             _updates++;
         }
 
         // frees the mouse when another window is used
-        var isHeld = HoldsMouse && IsActive;
+        var isHeld = HoldsMouse && IsActive && !_panel.IsOpen;
         IsMouseVisible = !isHeld;
         Input.HoldMouse(isHeld ? new Point(Window.ClientBounds.Width / 2, Window.ClientBounds.Height / 2) : null);
         base.Update(gameTime);
@@ -132,10 +156,13 @@ public abstract class SampleGame : Game
 
     protected sealed override void Draw(GameTime gameTime)
     {
-        GraphicsDevice.Clear(Background);
-        DrawWorld();
+        Stage.DrawWorld(_video, Background, GetSun(), DrawWorld);
         Hud.Begin();
         DrawHud();
+        Hud.End();
+        // comes in its own turn, because a game may leave the batch in another state
+        Hud.Begin();
+        _panel.Draw(Hud, _video, ScreenWidth, ScreenHeight, (float)gameTime.ElapsedGameTime.TotalSeconds, Input.HasGamePad);
         Hud.End();
         base.Draw(gameTime);
 
@@ -148,13 +175,24 @@ public abstract class SampleGame : Game
 
     protected abstract void Step(float elapsed);
 
+    /// <summary>
+    /// Gets the light that throws shadows, or nothing in a place without one.
+    /// </summary>
+    protected virtual Sun? GetSun()
+    {
+        return null;
+    }
+
+    /// <summary>
+    /// Draws the world. It is called twice in one frame when there is a sun, so it must not change the game.
+    /// </summary>
     protected abstract void DrawWorld();
 
     protected abstract void DrawHud();
 
     protected Matrix CreateProjection(float fieldOfView, float near, float far)
     {
-        return Matrix.CreatePerspectiveFieldOfView(MathHelper.ToRadians(fieldOfView), GraphicsDevice.Viewport.AspectRatio, near, far);
+        return Matrix.CreatePerspectiveFieldOfView(MathHelper.ToRadians(fieldOfView), GraphicsDevice.PresentationParameters.BackBufferWidth / (float)GraphicsDevice.PresentationParameters.BackBufferHeight, near, far);
     }
 
     protected override void Dispose(bool disposing)
@@ -188,6 +226,42 @@ public abstract class SampleGame : Game
         _graphics.PreferredBackBufferHeight = isFullScreen ? display.Height : _windowHeight;
         _graphics.IsFullScreen = isFullScreen;
         _graphics.ApplyChanges();
+        SetVideo(_video with { IsFullScreen = isFullScreen });
+    }
+
+    /// <summary>
+    /// Finds a window that fills most of the screen, because a small one makes the texts small too.
+    /// </summary>
+    private static (int Width, int Height) FindWindowSize()
+    {
+        var display = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode;
+        var size = MathF.Max(0.75f, MathF.Min(display.Width / 1280f, display.Height / 720f) * WindowShare);
+        return ((int)(1280 * size), (int)(720 * size));
+    }
+
+    private void SetVideo(VideoSettings video)
+    {
+        if (video == _video)
+        {
+            return;
+        }
+
+        _video = video;
+        if (!_options.IsScripted)
+        {
+            _videoFile.Save(video);
+        }
+    }
+
+    private void UpdatePanel()
+    {
+        var video = _panel.Update(Input, _video);
+        if (video.IsFullScreen != _video.IsFullScreen)
+        {
+            ToggleFullScreen();
+        }
+
+        SetVideo(video);
     }
 
     private void SaveScreenshot(string path)

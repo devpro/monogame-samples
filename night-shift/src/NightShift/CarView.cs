@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using SampleKit;
+using SampleKit.Drawing;
 using SampleKit.Models;
 
 namespace NightShift;
@@ -78,7 +79,7 @@ public sealed class CarView(GraphicsDevice device, ModelRenderer models, Func<st
     public static void DrawShadow(Shapes shapes, Vector2 position, float heading)
     {
         var world = GetPlace(position, heading);
-        var (dark, clear) = (Color.Black * 0.42f, Color.Transparent);
+        var (dark, clear) = (Color.Black * (0.42f * (Stage.Current?.SpotShare ?? 1)), Color.Transparent);
         var (inner, outer) = (new Vector2(0.75f, 1.95f), new Vector2(1.3f, 2.5f));
         for (var i = 0; i < 4; i++)
         {

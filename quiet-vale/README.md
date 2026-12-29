@@ -108,6 +108,7 @@ W and S, in orders | Wheel        | Left stick            | Choose an order, whi
 R                  |              | RB                    | Crescendo
 F                  |              | Y                     | Drink a potion
 Escape             |              | Start                 | Pause, map, sword stone and help
+F10                |              |                       | Set the picture
 F11                |              | Right stick, pressed  | Switch to full screen and back
 
 ## Code

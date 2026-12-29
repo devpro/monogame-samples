@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using SampleKit;
+using SampleKit.Drawing;
 
 namespace TinyCivilization;
 
@@ -29,6 +30,13 @@ public sealed class TinyCivilizationGame : SampleGame
         _world = CreateWorld();
         _camera = ToWorld(_world.Map.Starts[0]);
         SelectNextUnit();
+    }
+
+    protected override void LoadContent()
+    {
+        base.LoadContent();
+        // follows the size of a tile, which is small here
+        (Stage.ShadeReach, Stage.ShadeEnd) = (0.4f, 60);
     }
 
     protected override void Step(float elapsed)
@@ -86,11 +94,19 @@ public sealed class TinyCivilizationGame : SampleGame
         }
     }
 
+    protected override Sun? GetSun()
+    {
+        return new Sun(new Vector3(-0.5f, -1, -0.45f), _camera, 17, 0.36f);
+    }
+
     protected override void DrawWorld()
     {
         _view = Matrix.CreateLookAt(_camera + s_cameraOffset, _camera, Vector3.Up);
         _projection = CreateProjection(50, 0.5f, 100);
         Shapes.Begin(_view, _projection);
+        Shapes.Grain = 0.16f;
+        // goes on behind the map, which would else end in the dark
+        Shapes.Box(ToWorld(new Point(Map.Width / 2, Map.Height / 2)) + new Vector3(0, -0.36f, 0), new Vector3(120, 0.2f, 120), new Color(30, 76, 126));
         foreach (var position in Map.Positions)
         {
             DrawTile(position);
@@ -275,42 +291,129 @@ public sealed class TinyCivilizationGame : SampleGame
     {
         var terrain = _world.Map[position];
         var center = ToWorld(position);
-        var isEven = (position.X + position.Y) % 2 == 0;
+        // gives each tile its own trees and stones, which are the same in each picture
+        var random = new Random((position.X * 397) + (position.Y * 7919));
         if (terrain == Terrain.Ocean)
         {
-            var wave = MathF.Sin(_time + (position.X * 0.7f) + position.Y) * 0.02f;
-            Shapes.Box(center + new Vector3(0, -0.3f + wave, 0), new Vector3(1, 0.2f, 1), isEven ? new Color(44, 104, 170) : new Color(40, 98, 162));
+            DrawSea(position, center);
             return;
         }
 
         var color = terrain switch
         {
-            Terrain.Grass => new Color(104, 176, 76),
-            Terrain.Plains => new Color(204, 186, 104),
-            Terrain.Forest => new Color(84, 146, 66),
-            Terrain.Hills => new Color(168, 150, 90),
-            _ => new Color(130, 126, 124)
+            Terrain.Grass => new Color(104, 158, 78),
+            Terrain.Plains => new Color(196, 176, 104),
+            Terrain.Forest => new Color(82, 130, 66),
+            Terrain.Hills => new Color(142, 146, 84),
+            _ => new Color(126, 128, 112)
         };
-        Shapes.Box(center - new Vector3(0, 0.2f, 0), new Vector3(1, 0.4f, 1), isEven ? color : Color.Lerp(color, Color.Black, 0.06f));
+        // changes the tone a little, so that the tiles can be counted without a hard grid
+        Shapes.Box(center - new Vector3(0, 0.2f, 0), new Vector3(1, 0.4f, 1), Color.Lerp(color, Color.Black, random.NextSingle() * 0.07f));
         switch (terrain)
         {
-            case Terrain.Forest:
-                foreach (var (x, z) in new[] { (-0.28f, -0.25f), (0.25f, -0.3f), (-0.3f, 0.25f), (0.32f, 0.2f) })
+            case Terrain.Grass:
+                for (var i = 0; i < 2; i++)
                 {
-                    Shapes.Pyramid(center + new Vector3(x, 0, z), new Vector3(0.3f, 0.5f, 0.3f), new Color(36, 104, 48));
+                    DrawStone(GetSpot(random, center, 0.42f), 0.1f + (random.NextSingle() * 0.08f), new Color(74, 132, 62), random);
+                }
+
+                break;
+            case Terrain.Plains:
+                DrawField(center, random);
+                break;
+            case Terrain.Forest:
+                foreach (var (x, z) in new[] { (-0.3f, -0.28f), (0.02f, -0.33f), (0.3f, -0.2f), (-0.34f, 0.08f), (0.34f, 0.14f), (-0.2f, 0.34f), (0.14f, 0.36f) })
+                {
+                    DrawTree(center + new Vector3(x, 0, z), 0.75f + (random.NextSingle() * 0.45f), random);
                 }
 
                 break;
             case Terrain.Hills:
-                Shapes.Pyramid(center + new Vector3(-0.2f, 0, -0.2f), new Vector3(0.6f, 0.22f, 0.55f), new Color(146, 128, 74));
-                Shapes.Pyramid(center + new Vector3(0.22f, 0, 0.18f), new Vector3(0.55f, 0.18f, 0.5f), new Color(146, 128, 74));
+                DrawHill(center + new Vector3(-0.2f, 0, -0.18f), 0.62f, 0.4f, random);
+                DrawHill(center + new Vector3(0.22f, 0, 0.16f), 0.56f, 0.3f, random);
+                DrawHill(center + new Vector3(0.24f, 0, -0.26f), 0.4f, 0.22f, random);
                 break;
             case Terrain.Mountain:
-                Shapes.Pyramid(center, new Vector3(0.95f, 1, 0.95f), new Color(120, 114, 112));
-                // covers the top of the mountain, with the same slope
-                Shapes.Pyramid(center + new Vector3(0, 0.69f, 0), new Vector3(0.32f, 0.33f, 0.32f), Color.White);
+                DrawMountain(center, 0.92f, 0.95f + (random.NextSingle() * 0.3f), random);
+                DrawMountain(center + new Vector3(-0.27f, 0, 0.26f), 0.5f, 0.42f, random);
+                DrawMountain(center + new Vector3(0.29f, 0, 0.22f), 0.44f, 0.34f, random);
                 break;
         }
+    }
+
+    private void DrawSea(Point position, Vector3 center)
+    {
+        // counts the land around, because the water is paler near a beach
+        var shores = 0;
+        for (var i = 0; i < 9; i++)
+        {
+            var other = new Point(position.X + (i % 3) - 1, position.Y + (i / 3) - 1);
+            shores += other.X >= 0 && other.Y >= 0 && other.X < Map.Width && other.Y < Map.Height && _world.Map[other] != Terrain.Ocean ? 1 : 0;
+        }
+
+        var color = Color.Lerp(new Color(34, 84, 136), new Color(74, 146, 168), MathF.Min(1, shores / 4f));
+        // keeps all the tiles at one level, because a step between two of them would show as a line
+        Shapes.Box(center + new Vector3(0, -0.3f, 0), new Vector3(1, 0.2f, 1), color);
+        var random = new Random((position.X * 31) + (position.Y * 1009));
+        if (random.NextSingle() < 0.4f)
+        {
+            // comes and goes slowly, as a calm wave does
+            var strength = 0.5f + (0.5f * MathF.Sin((_time * 0.7f) + (random.NextSingle() * 6)));
+            var place = GetSpot(random, center, 0.3f) + new Vector3(strength * 0.1f, -0.195f, 0);
+            Shapes.Box(place, new Vector3(0.34f, 0.006f, 0.035f), Color.Lerp(color, new Color(170, 206, 214), strength * 0.55f));
+        }
+    }
+
+    private static Vector3 GetSpot(Random random, Vector3 center, float reach)
+    {
+        return center + new Vector3((random.NextSingle() - 0.5f) * 2 * reach, 0, (random.NextSingle() - 0.5f) * 2 * reach);
+    }
+
+    private void DrawStone(Vector3 place, float size, Color color, Random random)
+    {
+        Shapes.Rock(Matrix.CreateTranslation(place), new Vector3(size, size * 0.9f, size), color, random.Next(100));
+    }
+
+    private void DrawField(Vector3 center, Random random)
+    {
+        if (random.NextSingle() < 0.35f)
+        {
+            DrawTree(GetSpot(random, center, 0.32f), 0.6f, random);
+            return;
+        }
+
+        for (var row = 0; row < 5; row++)
+        {
+            var color = Color.Lerp(new Color(214, 184, 92), new Color(180, 156, 78), random.NextSingle());
+            Shapes.Box(center + new Vector3(0, 0.02f, -0.32f + (row * 0.16f)), new Vector3(0.74f, 0.07f, 0.08f), color);
+        }
+    }
+
+    private void DrawTree(Vector3 foot, float size, Random random)
+    {
+        var color = Color.Lerp(new Color(44, 96, 56), new Color(92, 132, 58), random.NextSingle());
+        var yaw = random.NextSingle() * 3;
+        Shapes.Box(foot + new Vector3(0, 0.05f * size, 0), new Vector3(0.05f, 0.12f, 0.05f) * size, new Color(104, 72, 48), yaw);
+        // turns each part, so that the tree looks round from the height of the camera
+        for (var i = 0; i < 3; i++)
+        {
+            var width = (0.34f - (i * 0.08f)) * size;
+            Shapes.Pyramid(foot + new Vector3(0, (0.09f + (i * 0.12f)) * size, 0), new Vector3(width, 0.24f * size, width), Color.Lerp(color, Color.White, i * 0.05f), yaw + (i * 0.7f));
+        }
+    }
+
+    private void DrawHill(Vector3 foot, float width, float height, Random random)
+    {
+        Shapes.Rock(Matrix.CreateTranslation(foot), new Vector3(width, height, width), new Color(134, 142, 80), random.Next(100));
+    }
+
+    private void DrawMountain(Vector3 foot, float width, float height, Random random)
+    {
+        var yaw = random.NextSingle() * 0.8f;
+        Shapes.Pyramid(foot, new Vector3(width, height, width), new Color(122, 118, 122), yaw);
+        Shapes.Pyramid(foot, new Vector3(width * 0.94f, height * 0.8f, width * 0.94f), new Color(108, 106, 112), yaw + 0.8f);
+        // covers the top of the mountain, with the same slope
+        Shapes.Pyramid(foot + new Vector3(0, height * 0.66f, 0), new Vector3(width * 0.36f, height * 0.36f, width * 0.36f), new Color(228, 232, 238), yaw);
     }
 
     private void DrawCity(City city)
@@ -333,7 +436,8 @@ public sealed class TinyCivilizationGame : SampleGame
 
     private void DrawUnit(Unit unit)
     {
-        var center = ToWorld(unit.Position);
+        // stands on the top of a hill, which would else hide it
+        var center = ToWorld(unit.Position) + new Vector3(0, _world.Map[unit.Position] == Terrain.Hills ? 0.16f : 0, 0);
         var color = unit.Owner.Color;
         if (unit.Kind == UnitKind.Warrior)
         {

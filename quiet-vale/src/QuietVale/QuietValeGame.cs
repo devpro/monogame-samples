@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using SampleKit;
+using SampleKit.Drawing;
 using SampleKit.Models;
 
 namespace QuietVale;
@@ -217,13 +218,21 @@ public sealed class QuietValeGame : SampleGame
         return _tale.Land.GetLook(_screen == Screen.Title ? _tale.Land.Square : _tale.Hero.Position, _tale.Chapter, _tale.Progress);
     }
 
+    protected override Sun? GetSun()
+    {
+        // has no sun under the ground, and a weak one behind the rain
+        return _land.Kind == LandKind.Deep
+            ? null
+            : new Sun(Scenery.SunDirection, _screen == Screen.Title ? _camera.Position : ToWorld(_tale.Hero.Position), 34, _land.IsRainy ? 0.2f : 0.45f);
+    }
+
     protected override void DrawWorld()
     {
         var view = _camera.View;
         var projection = CreateProjection(52, 0.3f, 420);
         var hero = ToWorld(_tale.Hero.Position);
         DrawSky(view, projection);
-        _scenery.Draw(view, projection, _look, _camera.Position, _screen == Screen.Title ? _camera.Position : hero + (Vector3.Up * 1.4f), 1 / 60f);
+        _scenery.Draw(view, projection, _look, _camera.Position, _screen == Screen.Title ? _camera.Position : hero + (Vector3.Up * 1.4f), Stage.IsShadow ? 0 : 1 / 60f);
         DrawLandmarks();
 
         _renderer.Begin(view, projection);
@@ -273,7 +282,7 @@ public sealed class QuietValeGame : SampleGame
             // stays on the ground while Solenne leaps
             var height = _land.Kind == LandKind.Island ? ToWorld(new Vector2(actor.Position.X, actor.Position.Z)).Y : actor.Position.Y;
             var foot = new Vector3(actor.Position.X, height, actor.Position.Z);
-            Shapes.Disc(foot + new Vector3(0, 0.07f, 0), radius, Color.Black * (0.34f * actor.Presence), Color.Transparent);
+            Shapes.Disc(foot + new Vector3(0, 0.07f, 0), radius, Color.Black * (0.34f * actor.Presence * Stage.SpotShare), Color.Transparent);
             if (_land.Kind == LandKind.Island && _sunHeight < 1.35f)
             {
                 DrawLongShadow(foot, radius, actor.Presence);

@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using SampleKit.Drawing;
 
 namespace SampleKit;
 
@@ -16,7 +17,7 @@ public sealed class Shapes(GraphicsDevice device) : IDisposable
     private static readonly Vector3[] s_normals =
         [Vector3.Up, Vector3.Down, Vector3.Left, Vector3.Right, Vector3.Forward, Vector3.Backward];
 
-    private readonly BasicEffect _effect = new(device) { VertexColorEnabled = true };
+    private readonly SceneEffect _effect = new(device, MeshKind.Color);
     private readonly VertexPositionColor[] _vertices = new VertexPositionColor[MaxVertices];
     private int _count;
 
@@ -24,6 +25,22 @@ public sealed class Shapes(GraphicsDevice device) : IDisposable
     /// Gets or sets the blending, to be changed between <see cref="End"/> and <see cref="Begin(Matrix, Matrix)"/>.
     /// </summary>
     public BlendState BlendState { get; set; } = BlendState.Opaque;
+
+    /// <summary>
+    /// Gets or sets how uneven the tones of the next shapes are, for a plain ground that would look empty.
+    /// </summary>
+    public float Grain
+    {
+        get => _effect.Grain;
+        set
+        {
+            if (value != _effect.Grain)
+            {
+                Flush();
+                _effect.Grain = value;
+            }
+        }
+    }
 
     public void Begin(Matrix view, Matrix projection)
     {
@@ -96,6 +113,48 @@ public sealed class Shapes(GraphicsDevice device) : IDisposable
     }
 
     /// <summary>
+    /// Draws a rough ball, such as a rock in space. The same number always gives the same rock.
+    /// </summary>
+    public void Rock(Matrix world, Vector3 size, Color color, int seed)
+    {
+        const int rings = 9;
+        const int sides = 14;
+        for (var ring = 0; ring < rings; ring++)
+        {
+            for (var side = 0; side < sides; side++)
+            {
+                var (a, b, c, d) = (GetPoint(ring, side), GetPoint(ring, side + 1), GetPoint(ring + 1, side + 1), GetPoint(ring + 1, side));
+                var middle = (a + b + c + d) / 4;
+                Face(a, b, c, middle);
+                Face(a, c, d, middle);
+            }
+        }
+
+        void Face(Vector3 a, Vector3 b, Vector3 c, Vector3 middle)
+        {
+            var normal = Vector3.Cross(b - a, c - a);
+            if (normal.LengthSquared() < 1e-9f)
+            {
+                return;
+            }
+
+            normal *= Vector3.Dot(normal, middle - world.Translation) < 0 ? -1 : 1;
+            Triangle(a, b, c, Shade(color, normal));
+        }
+
+        Vector3 GetPoint(int ring, int side)
+        {
+            var (sin, cos) = MathF.SinCos(MathHelper.Pi * ring / rings);
+            var (sideSin, sideCos) = MathF.SinCos(MathHelper.TwoPi * (side % sides) / sides);
+            var way = new Vector3(sin * sideCos, cos, sin * sideSin);
+            // adds waves of three sizes, which meet again on the other side of the ball
+            var bump = (0.16f * MathF.Sin((way.X * 2.7f) + (way.Y * 2.1f) + seed)) + (0.12f * MathF.Sin((way.Z * 4.3f) - (way.Y * 3.7f) + (seed * 1.7f)))
+                + (0.07f * MathF.Sin((way.X * 8.1f) + (way.Z * 7.3f) + (seed * 2.3f)));
+            return Vector3.Transform(way * size / 2 * (1 + bump), world);
+        }
+    }
+
+    /// <summary>
     /// Draws a horizontal disc that fades from its center to its border.
     /// </summary>
     public void Disc(Vector3 center, float radius, Color color, Color border)
@@ -108,7 +167,8 @@ public sealed class Shapes(GraphicsDevice device) : IDisposable
     /// </summary>
     public void Disc(Vector3 center, Vector3 right, Vector3 up, Color color, Color border)
     {
-        const int sides = 16;
+        // is round enough for a large screen
+        const int sides = 32;
         for (var i = 0; i < sides; i++)
         {
             Triangle(center, GetPoint(i), GetPoint(i + 1), color);

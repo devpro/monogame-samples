@@ -1,13 +1,14 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Graphics.PackedVector;
+using SampleKit.Drawing;
 using SampleKit.Models;
 
 namespace StardustSalvage;
 
 /// <summary>
 /// Draws the hero, and chooses how the body moves.
-/// The model has more joints than <see cref="SkinnedEffect"/> can hold, so its triangles are sorted in groups that use few of them.
+/// The model has more joints than <see cref="SceneEffect"/> can hold, so its triangles are sorted in groups that use few of them.
 /// </summary>
 public sealed class HeroBody : IDisposable
 {
@@ -16,11 +17,11 @@ public sealed class HeroBody : IDisposable
     private const float WalkSpeed = 2.6f;
 
     private readonly GraphicsDevice _device;
-    private readonly SkinnedEffect _effect;
+    private readonly SceneEffect _effect;
     private readonly Texture2D _skin;
     private readonly Texture2D _glow;
     private readonly List<Group> _groups = [];
-    private readonly Matrix[] _bones = new Matrix[SkinnedEffect.MaxBones];
+    private readonly Matrix[] _bones = new Matrix[SceneEffect.MaxBones];
     private readonly Animator _animator;
     private readonly Rig _rig;
     private readonly int _root;
@@ -49,10 +50,7 @@ public sealed class HeroBody : IDisposable
     {
         _device = device;
         _rig = rig;
-        _effect = new SkinnedEffect(device) { SpecularColor = new Vector3(0.1f), SpecularPower = 24 };
-        _effect.DirectionalLight0.Enabled = true;
-        _effect.DirectionalLight1.Enabled = false;
-        _effect.DirectionalLight2.Enabled = false;
+        _effect = new SceneEffect(device, MeshKind.Skinned) { Shine = 0.1f };
         _skin = LoadTexture("player_robot_albedo.png");
         _glow = LoadTexture("player_robot_emissive.png");
         foreach (var part in rig.Model.Parts)
@@ -132,7 +130,7 @@ public sealed class HeroBody : IDisposable
     public void SetLight(Vector3 ambient, Vector3 sun, Vector3 way)
     {
         (_light, _sun) = (ambient, sun);
-        _effect.DirectionalLight0.Direction = Vector3.Normalize(way);
+        _effect.LightDirection = Vector3.Normalize(way);
     }
 
     /// <summary>
@@ -398,7 +396,7 @@ public sealed class HeroBody : IDisposable
         _device.SamplerStates[0] = SamplerState.LinearWrap;
         _effect.World = world;
         _effect.AmbientLightColor = _light;
-        _effect.DirectionalLight0.DiffuseColor = _sun;
+        _effect.LightColor = _sun;
         _effect.DiffuseColor = Vector3.One;
         _effect.EmissiveColor = Vector3.Zero;
         DrawGroups(nodes, _skin);
@@ -451,7 +449,7 @@ public sealed class HeroBody : IDisposable
         {
             var corners = new[] { part.Indices[triangle * 3], part.Indices[(triangle * 3) + 1], part.Indices[(triangle * 3) + 2] };
             var missing = corners.SelectMany(corner => GetJoints(part.Vertices[corner])).Distinct().Where(joint => !joints.Contains(joint)).ToList();
-            if (joints.Count + missing.Count > SkinnedEffect.MaxBones)
+            if (joints.Count + missing.Count > SceneEffect.MaxBones)
             {
                 Close();
                 missing = [.. corners.SelectMany(corner => GetJoints(part.Vertices[corner])).Distinct()];

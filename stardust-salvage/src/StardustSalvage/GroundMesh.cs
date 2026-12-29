@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using SampleKit.Drawing;
 
 namespace StardustSalvage;
 
@@ -23,16 +24,15 @@ public sealed class GroundMesh : IDisposable
     private const int Size = 512;
 
     private readonly GraphicsDevice _device;
-    private readonly DualTextureEffect _effect;
+    private readonly SceneEffect _effect;
     private readonly List<Vertex> _vertices = [];
     private VertexBuffer? _buffer;
 
     public GroundMesh(GraphicsDevice device, Floor floor)
     {
         _device = device;
-        _effect = new DualTextureEffect(device)
+        _effect = new SceneEffect(device, MeshKind.ColorDual)
         {
-            VertexColorEnabled = true,
             Texture = CreateTexture(Floors.GetGrain(floor, Size)),
             Texture2 = CreateTexture(Floors.GetStains(Size, floor == Floor.Snow ? 0.05f : 0.13f))
         };
@@ -86,8 +86,8 @@ public sealed class GroundMesh : IDisposable
     public void Dispose()
     {
         _buffer?.Dispose();
-        _effect.Texture.Dispose();
-        _effect.Texture2.Dispose();
+        _effect.Texture?.Dispose();
+        _effect.Texture2?.Dispose();
         _effect.Dispose();
     }
 

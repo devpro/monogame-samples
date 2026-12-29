@@ -1,6 +1,6 @@
 # Stardust Salvage
 
-![The first beach of Palmira Isles](screenshot.png)
+![Tock and Dot beside their ship in Lantern Yard](screenshot.png)
 
 An adventure of two robots, with a start, an end, twelve worlds and eleven bosses.
 Every world has a hearth, which keeps it warm.
@@ -77,6 +77,7 @@ Right click, C      | Left trigger         | Aim freely with the cross
 Tab, held           | Y, held              | Choose a weapon, while the time almost stops
 Q, R, wheel, 1 to 6 | LB, RB               | Change the weapon at once
 Enter, Escape       | Start or Back        | Pause
+F10                 |                      | Set the picture
 F11                 | Right stick, pressed | Switch to full screen and back
 
 The keys are read by their position: on an AZERTY keyboard, run with Z, Q, S, D.

@@ -1,6 +1,6 @@
 # Rogue 3D
 
-![The hero in a dungeon](screenshot.png)
+![The hero in the Autumn Wood](screenshot.png)
 
 The hero goes through eight places to find the amulet, some under the sky and some under the ground, and the skeletons attack at the same time.
 Every game has new levels.
@@ -55,6 +55,7 @@ E, right click    | X                    | Spin
 Ctrl              | Left shoulder        | Block while it is held
 Shift             | B                    | Dash
 F                 | Y                    | Drink a potion
+F10               |                      | Set the picture
 F11               | Right stick, pressed | Switch to full screen and back
 Escape, Enter     | Back, Start          | Open the menu
 

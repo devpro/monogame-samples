@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using SampleKit;
+using SampleKit.Drawing;
 using SampleKit.Models;
 
 namespace NightShift;
@@ -150,6 +151,14 @@ public sealed class NightShiftGame : SampleGame
         var isHeard = _screen is Screen.Drive;
         _sounds.Update(isHeard ? Player : null, _throttle, elapsed);
         MoveCamera(elapsed);
+    }
+
+    protected override Sun? GetSun()
+    {
+        // lets the last light of the evening come lower than the lamps, but not so low that a whole street lies in the shadow of its houses
+        return _screen == Screen.Garage
+            ? new Sun(new Vector3(0.5f, -1, -0.3f), _stage, 6, 0.4f)
+            : new Sun(new Vector3(0.7f, -0.8f, -0.25f), At(Player.Position + (Player.Forward * 26), 0), 56, 0.4f);
     }
 
     protected override void DrawWorld()
@@ -1098,7 +1107,8 @@ public sealed class NightShiftGame : SampleGame
         // moves the car to the right of the menu
         var side = Vector3.Normalize(Vector3.Cross(target - eye, Vector3.Up)) * 2.1f;
         var view = Matrix.CreateLookAt(eye - side, target - side, Vector3.Up);
-        GraphicsDevice.Clear(new Color(44, 50, 70));
+        var hall = new Color(44, 50, 70);
+        Stage.DrawSky(new Sky(hall, hall), view, projection);
         // blends the floor too, because an opaque one would cut the shadow that lies on it
         Shapes.BlendState = BlendState.AlphaBlend;
         Shapes.Begin(view, projection);

@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using SampleKit.Drawing;
 using SampleKit.Models;
 
 namespace Rogue3D;
@@ -40,7 +41,7 @@ public sealed class LevelMesh : IDisposable
     private static readonly string[] s_dirtFloors = ["floor_dirt_small_A", "floor_dirt_small_B", "floor_dirt_small_C", "floor_dirt_small_D"];
 
     private readonly GraphicsDevice _device;
-    private readonly DualTextureEffect _effect;
+    private readonly SceneEffect _effect;
     private readonly Texture2D _visibility;
     private readonly Color[] _visibilityPixels = new Color[Dungeon.Width * Dungeon.Height];
     private readonly VertexBuffer _vertexBuffer;
@@ -103,9 +104,9 @@ public sealed class LevelMesh : IDisposable
         _indexBuffer = new IndexBuffer(device, IndexElementSize.ThirtyTwoBits, _indices.Count, BufferUsage.WriteOnly);
         _indexBuffer.SetData(_indices.ToArray());
         _visibility = new Texture2D(device, Dungeon.Width, Dungeon.Height);
-        _effect = new DualTextureEffect(device)
+        _effect = new SceneEffect(device, MeshKind.ColorDual)
         {
-            VertexColorEnabled = true,
+            Grain = place.IsOutside ? 0.3f : 0.12f,
             // gives back the halves of the light and of the visibility, as the effect itself doubles the color once
             DiffuseColor = new Vector3(LightRange * LightRange / 2),
             Texture2 = _visibility

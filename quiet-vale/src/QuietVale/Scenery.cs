@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using SampleKit.Drawing;
 using SampleKit.Models;
 
 namespace QuietVale;
@@ -24,8 +25,8 @@ public sealed class Scenery : IDisposable
     private readonly GraphicsDevice _device;
     private readonly ModelRenderer _renderer;
     private readonly Func<string, GltfModel> _getModel;
-    private readonly BasicEffect _groundEffect;
-    private readonly BasicEffect _propEffect;
+    private readonly SceneEffect _groundEffect;
+    private readonly SceneEffect _propEffect;
     private readonly VertexBuffer _ground;
     private readonly IndexBuffer _groundIndices;
     private readonly VertexBuffer _grass;
@@ -44,10 +45,9 @@ public sealed class Scenery : IDisposable
         _renderer = renderer;
         _getModel = getModel;
         _isSnowy = land.IsSnowy;
-        _groundEffect = new BasicEffect(device) { VertexColorEnabled = true, FogEnabled = true };
-        _propEffect = new BasicEffect(device) { TextureEnabled = true, LightingEnabled = true, SpecularColor = Vector3.Zero, FogEnabled = true };
-        _propEffect.DirectionalLight0.Enabled = true;
-        _propEffect.DirectionalLight0.Direction = SunDirection;
+        _groundEffect = new SceneEffect(device, MeshKind.Color) { FogEnabled = true, Grain = 0.28f };
+        _propEffect = new SceneEffect(device, MeshKind.Lit) { FogEnabled = true };
+        _propEffect.LightDirection = SunDirection;
         (_ground, _groundIndices) = CreateGround(land);
         _grass = CreateGrass(land);
         foreach (var prop in land.Props)
@@ -92,8 +92,8 @@ public sealed class Scenery : IDisposable
         }
 
         _propEffect.AmbientLightColor = look.Ambient;
-        _propEffect.DirectionalLight0.DiffuseColor = look.Sun;
-        var frustum = new BoundingFrustum(view * projection);
+        _propEffect.LightColor = look.Sun;
+        var frustum = Stage.GetFrustum(view, projection);
         _faded.Clear();
         foreach (var (prop, world, center, radius) in _props)
         {

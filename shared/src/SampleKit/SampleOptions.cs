@@ -1,4 +1,5 @@
 using Microsoft.Xna.Framework.Input;
+using SampleKit.Drawing;
 
 namespace SampleKit;
 
@@ -12,6 +13,16 @@ public sealed record SampleOptions
     public string? ScreenshotPath { get; init; }
 
     public int Frames { get; init; } = 120;
+
+    /// <summary>
+    /// Gets the size of the window of a script, which may be larger than the screen, so that a small computer checks the picture of a large one.
+    /// </summary>
+    public (int Width, int Height) Size { get; init; } = (1280, 720);
+
+    /// <summary>
+    /// Gets the video settings of a script, which leaves those of the player alone.
+    /// </summary>
+    public VideoSettings Quality { get; init; } = VideoSettings.Beautiful;
 
     public IReadOnlyList<Keys> Press { get; init; } = [];
 
@@ -38,6 +49,8 @@ public sealed record SampleOptions
                 "--seed" => options with { Seed = int.Parse(value) },
                 "--screenshot" => options with { ScreenshotPath = value },
                 "--frames" => options with { Frames = int.Parse(value) },
+                "--size" => options with { Size = ParseSize(value) },
+                "--quality" => options with { Quality = VideoSettings.Parse(value) },
                 "--press" => options with { Press = ParseKeys(value) },
                 "--hold" => options with { Hold = ParseKeys(value) },
                 _ => throw new ArgumentException($"Unknown option {args[i]}")
@@ -45,6 +58,13 @@ public sealed record SampleOptions
         }
 
         return options;
+    }
+
+    private static (int Width, int Height) ParseSize(string value)
+    {
+        return value.Split('x') is [var width, var height] && int.TryParse(width, out var wide) && int.TryParse(height, out var high) && wide > 0 && high > 0
+            ? (wide, high)
+            : throw new ArgumentException($"Size {value} is not like 1280x720");
     }
 
     private static Keys[] ParseKeys(string value)

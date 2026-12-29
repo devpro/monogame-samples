@@ -51,10 +51,10 @@ public sealed class CityView : IDisposable
             lamps.Add(lamp.Position);
         }
 
-        _sky = new ColorMesh(device);
+        _sky = new ColorMesh(device) { IsSky = true };
         AddSky();
         _sky.Close();
-        _ground = new ColorMesh(device);
+        _ground = new ColorMesh(device) { Grain = 0.2f };
         AddGround();
         _ground.SetFog(Haze, 160, 900);
         _ground.Close();

@@ -239,7 +239,7 @@ public sealed class ValeHud : IDisposable
             }
 
             var note = obstacle ?? (stone is not null ? $"{stone.Cost} breath" : command == Command.Potion ? $"x {tale.Potions}" : "Ready");
-            _hud.Text(note, 414 - Hud.Measure(note, 2), y, obstacle is null ? new Color(170, 190, 226) : s_dim);
+            _hud.Text(note, 414 - _hud.Measure(note, 2), y, obstacle is null ? new Color(170, 190, 226) : s_dim);
         }
 
         var help = (Command)choice switch
@@ -250,7 +250,7 @@ public sealed class ValeHud : IDisposable
             var command => new Stone((StoneKind)command).Spell
         };
         _hud.Text(help, 36, top + 324, Gold);
-        _hud.Rectangle(24, top + 364, Hud.Measure(confirm, 2) + 20, 24, new Color(12, 14, 28) * 0.7f);
+        _hud.Rectangle(24, top + 364, _hud.Measure(confirm, 2) + 20, 24, new Color(12, 14, 28) * 0.7f);
         _hud.Text(confirm, 34, top + 369, s_paper);
     }
 
@@ -268,7 +268,7 @@ public sealed class ValeHud : IDisposable
 
         var count = (int)letters;
         // cuts the lines from the whole text, so that a word never jumps to the next line while it is written
-        var lines = Hud.Wrap(line.Text, width - 48, 3);
+        var lines = _hud.Wrap(line.Text, width - 48, 3);
         y += line.Speaker.Length > 0 ? 34 : 12;
         foreach (var text in lines)
         {
@@ -279,20 +279,20 @@ public sealed class ValeHud : IDisposable
 
         if (count >= 0)
         {
-            _hud.Text(next, left + width - Hud.Measure(next, 2) - 14, top + 134, Gold);
+            _hud.Text(next, left + width - _hud.Measure(next, 2) - 14, top + 134, Gold);
         }
     }
 
     public void DrawSubtitle(Line line, int screenWidth, int screenHeight)
     {
         var text = $"{line.Speaker}: {line.Text}";
-        var lines = Hud.Wrap(text, screenWidth - 720, 3);
+        var lines = _hud.Wrap(text, screenWidth - 720, 3);
         var y = screenHeight - 50f - (lines.Count * 28);
-        var box = lines.Max(part => Hud.Measure(part, 3)) + 28;
+        var box = lines.Max(part => _hud.Measure(part, 3)) + 28;
         _hud.Rectangle((screenWidth - box) / 2f, y - 10, box, (lines.Count * 28) + 14, new Color(12, 14, 28) * 0.6f);
         foreach (var part in lines)
         {
-            _hud.Prose(part, (screenWidth - Hud.Measure(part, 3)) / 2f, y, s_paper);
+            _hud.Prose(part, (screenWidth - _hud.Measure(part, 3)) / 2f, y, s_paper);
             y += 28;
         }
     }
@@ -326,7 +326,7 @@ public sealed class ValeHud : IDisposable
 
     public void DrawPrompt(string text, float y, int screenWidth, Color color)
     {
-        var width = Hud.Measure(text, 2) + 28;
+        var width = _hud.Measure(text, 2) + 28;
         _hud.Rectangle((screenWidth - width) / 2f, y, width, 30, new Color(12, 14, 28) * 0.72f);
         _hud.CenteredText(text, screenWidth / 2f, y + 8, color);
     }
@@ -379,7 +379,7 @@ public sealed class ValeHud : IDisposable
             var isKnown = tale.Has(area.Name);
             var place = ToMap(area.Center);
             var name = isKnown ? area.Name.Replace("The ", "") : "?";
-            var x = MathHelper.Clamp(left + place.X, left + (Hud.Measure(name, 2) / 2f) + 6, left + MapSize - (Hud.Measure(name, 2) / 2f) - 6);
+            var x = MathHelper.Clamp(left + place.X, left + (_hud.Measure(name, 2) / 2f) + 6, left + MapSize - (_hud.Measure(name, 2) / 2f) - 6);
             _hud.CenteredText(name, x, top + place.Y - 24, isKnown ? s_paper : s_dim);
         }
 

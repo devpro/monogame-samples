@@ -62,6 +62,7 @@ Enter            | Button             | Start                | End the turn
 Page Up and Down | Wheel              | Triggers             | Zoom
 None             | Right button, drag | Right stick          | Move the map
 Escape           | Button             | Back                 | Pause, help and quit
+F10              |                    |                      | Set the picture
 F11              |                    | Right stick, pressed | Switch to full screen and back
 
 ## Code

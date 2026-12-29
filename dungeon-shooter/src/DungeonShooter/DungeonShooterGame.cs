@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using SampleKit;
+using SampleKit.Drawing;
 using SampleKit.Models;
 
 namespace DungeonShooter;
@@ -123,7 +124,7 @@ public sealed class DungeonShooterGame : SampleGame
 
         _renderer.Begin(view, projection);
         _renderer.SetFog(Background, FogStart, FogEnd);
-        var frustum = new BoundingFrustum(view * projection);
+        var frustum = Stage.GetFrustum(view, projection);
         DrawObjects(view, projection, frustum);
         foreach (var monster in _battle.Monsters)
         {

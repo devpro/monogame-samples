@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using SampleKit.Drawing;
 using SampleKit.Models;
 
 namespace DungeonShooter;
@@ -27,7 +28,7 @@ public sealed class LevelMesh : IDisposable
     private static readonly string[] s_corridorFloors = ["floor_dirt_small_A", "floor_dirt_small_B", "floor_dirt_small_C"];
 
     private readonly GraphicsDevice _device;
-    private readonly BasicEffect _effect;
+    private readonly SceneEffect _effect;
     private readonly List<Block> _blocks = [];
     private readonly Func<string, GltfModel> _getModel;
     private readonly Level _level;
@@ -50,10 +51,8 @@ public sealed class LevelMesh : IDisposable
             }
         }
 
-        _effect = new BasicEffect(device)
+        _effect = new SceneEffect(device, MeshKind.ColorTexture)
         {
-            VertexColorEnabled = true,
-            TextureEnabled = true,
             DiffuseColor = new Vector3(LightRange),
             Texture = renderer.GetTexture(getModel("wall_half").Parts[0].Image),
             FogEnabled = true
@@ -68,7 +67,7 @@ public sealed class LevelMesh : IDisposable
         _device.SamplerStates[0] = SamplerState.LinearWrap;
         (_effect.View, _effect.Projection) = (view, projection);
         (_effect.FogColor, _effect.FogStart, _effect.FogEnd) = (fog.ToVector3(), fogStart, fogEnd);
-        var frustum = new BoundingFrustum(view * projection);
+        var frustum = Stage.GetFrustum(view, projection);
         foreach (var block in _blocks.Where(block => frustum.Intersects(block.Bounds)))
         {
             _device.SetVertexBuffer(block.Vertices);

@@ -25,6 +25,7 @@ C              | Y                    | Select the next city
 1 or 2         | LB or RB             | Train a warrior or a settler in the city
 Left click     |                      | Select a unit or a city
 Enter          | Start                | End the turn
+F10            |                      | Set the picture
 F11            | Right stick, pressed | Switch to full screen and back
 Escape         | Back                 | Quit
 

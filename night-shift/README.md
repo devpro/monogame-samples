@@ -1,6 +1,6 @@
 # Night Shift
 
-![A race in the old town](screenshot.png)
+![The title, over the city in the evening](screenshot.png)
 
 A driving game in an open city, in the evening.
 A small car and 500 credits are the start: three licences, three races and two time trials pay for better parts and better cars.
@@ -22,6 +22,7 @@ E                   | X                    | Enter the garage or an event
 R                   | Y                    | Put the car back on the road
 C                   | Right shoulder       | Change the view
 Enter               | Start                | Choose in a menu, or pause
+F10                 |                      | Set the picture
 F11                 | Right stick, pressed | Switch to full screen and back
 Escape              | Back                 | Open the menu, or go back
 

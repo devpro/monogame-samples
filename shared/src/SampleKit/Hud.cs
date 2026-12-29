@@ -1,76 +1,46 @@
+using FontStashSharp;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using SampleKit.Drawing;
 
 namespace SampleKit;
 
 /// <summary>
-/// Draws text and rectangles over the 3D scene, with a 5x7 pixel font that needs no asset file.
+/// Draws text and rectangles over the 3D scene. The letters are drawn at the pixels of the screen, so that they are sharp at every size.
 /// </summary>
 public sealed class Hud : IDisposable
 {
     public const int LineHeight = 10;
 
-    private const int DesignHeight = 720;
-    private const char FirstGlyph = ' ';
-    private const char LastGlyph = 'z';
-    private const int GlyphWidth = 5;
-    private const int GlyphHeight = 8;
-    private const int Advance = GlyphWidth + 1;
-
-    // holds one byte per column, with the top pixel in the lowest bit
-    private const string Glyphs =
-        "0000000000" + "00005F0000" + "0007000700" + "147F147F14" + "242A7F2A12" + "2313086462" + "3649562050" + "0008070300"
-        + "001C224100" + "0041221C00" + "2A1C7F1C2A" + "08083E0808" + "0080703000" + "0808080808" + "0000606000" + "2010080402"
-        + "3E5149453E" + "00427F4000" + "7249494946" + "2141494D33" + "1814127F10" + "2745454539" + "3C4A494931" + "4121110907"
-        + "3649494936" + "464949291E" + "0000140000" + "0040340000" + "0008142241" + "1414141414" + "0041221408" + "0201590906"
-        + "3E415D594E" + "7C1211127C" + "7F49494936" + "3E41414122" + "7F4141413E" + "7F49494941" + "7F09090901" + "3E41415173"
-        + "7F0808087F" + "00417F4100" + "2040413F01" + "7F08142241" + "7F40404040" + "7F021C027F" + "7F0408107F" + "3E4141413E"
-        + "7F09090906" + "3E4151215E" + "7F09192946" + "2649494932" + "03017F0103" + "3F4040403F" + "1F2040201F" + "3F4038403F"
-        + "6314081463" + "0304780403" + "6159494D43"
-        // skips the six signs that stand between the capitals and the small letters
-        + "000000000000000000000000000000" + "000000000000000000000000000000"
-        + "2054545478" + "7F48444438" + "3844444420" + "384444487F" + "3854545418" + "087E090102" + "18A4A4A47C" + "7F08040478"
-        + "00447D4000" + "4080847D00" + "7F10284400" + "00417F4000" + "7C04180478" + "7C08040478" + "3844444438" + "FC24242418"
-        + "18242418FC" + "7C08040408" + "4854545420" + "043F444020" + "3C4040207C" + "1C2040201C" + "3C4030403C" + "4428102844"
-        + "1CA0A0A07C" + "4464544C44";
+    private const float DesignHeight = 720;
+    private const float LetterSize = 10.5f;
+    private const float LetterTop = -1.6f;
 
     private readonly SpriteBatch _spriteBatch;
     private readonly Texture2D _pixel;
-    private readonly Texture2D _font;
+    private readonly FontSystem _letters = new();
 
     public Hud(GraphicsDevice device)
     {
         _spriteBatch = new SpriteBatch(device);
         _pixel = new Texture2D(device, 1, 1);
         _pixel.SetData([Color.White]);
-
-        var columns = Convert.FromHexString(Glyphs);
-        var pixels = new Color[columns.Length * GlyphHeight];
-        for (var x = 0; x < columns.Length; x++)
-        {
-            for (var y = 0; y < GlyphHeight; y++)
-            {
-                pixels[(y * columns.Length) + x] = (columns[x] >> y & 1) == 1 ? Color.White : Color.Transparent;
-            }
-        }
-
-        _font = new Texture2D(device, columns.Length, GlyphHeight);
-        _font.SetData(pixels);
+        _letters.AddFont(Resources.Read("overpass-bold.ttf"));
     }
 
     /// <summary>
-    /// Gets the size of a HUD unit in pixels. Stays a whole number, so that the font is sharp on a large screen.
+    /// Gets the size of a HUD unit in pixels, so that the HUD takes the same part of a small and of a large screen.
     /// </summary>
-    public int Scale => Math.Max(1, _spriteBatch.GraphicsDevice.Viewport.Height / DesignHeight);
+    public float Scale => MathF.Max(0.5f, MathF.Min(_spriteBatch.GraphicsDevice.Viewport.Height / DesignHeight, _spriteBatch.GraphicsDevice.Viewport.Width / 1100f));
 
-    public static int Measure(string text, int scale)
+    public int Measure(string text, int scale)
     {
-        return ((text.Length * Advance) - 1) * scale;
+        return (int)MathF.Ceiling(GetLetters(scale).MeasureString(text).X / Scale);
     }
 
     public void Begin()
     {
-        _spriteBatch.Begin(samplerState: SamplerState.PointClamp, transformMatrix: Matrix.CreateScale(Scale));
+        _spriteBatch.Begin(samplerState: SamplerState.LinearClamp, transformMatrix: Matrix.CreateScale(Scale));
     }
 
     public void End()
@@ -80,7 +50,10 @@ public sealed class Hud : IDisposable
 
     public void Rectangle(float x, float y, float width, float height, Color color)
     {
-        _spriteBatch.Draw(_pixel, new Vector2(x, y), null, color, 0, Vector2.Zero, new Vector2(width, height), SpriteEffects.None, 0);
+        // ends on whole pixels, because a border between two would be blurred
+        var (left, top) = (MathF.Round(x * Scale), MathF.Round(y * Scale));
+        var size = new Vector2(MathF.Round((x + width) * Scale) - left, MathF.Round((y + height) * Scale) - top) / Scale;
+        _spriteBatch.Draw(_pixel, new Vector2(left, top) / Scale, null, color, 0, Vector2.Zero, size, SpriteEffects.None, 0);
     }
 
     /// <summary>
@@ -115,9 +88,9 @@ public sealed class Hud : IDisposable
 
     public void Text(string text, float x, float y, Color color, int scale = 2)
     {
-        // follows the strength of the color, so that a text can fade with its shadow
-        WriteText(text, x + scale, y + scale, Color.Black * (0.7f * color.A / byte.MaxValue), scale);
-        WriteText(text, x, y, color, scale);
+        // needs a thin shadow only, which follows the strength of the color, so that a text can fade with it
+        WriteLetters(text, x + 1, y + 1, Color.Black * (0.55f * color.A / byte.MaxValue), scale);
+        WriteLetters(text, x, y, color, scale);
     }
 
     public void CenteredText(string text, float centerX, float y, Color color, int scale = 2)
@@ -126,20 +99,17 @@ public sealed class Hud : IDisposable
     }
 
     /// <summary>
-    /// Writes a text with its small letters, which are easier to read in a long sentence.
+    /// Writes a longer text, a little larger than a label.
     /// </summary>
     public void Prose(string text, float x, float y, Color color, int scale = 3)
     {
-        // stays on whole units, because half of one shows a piece of the next letter
-        (x, y) = (MathF.Round(x), MathF.Round(y));
-        WriteGlyphs(text, x + scale, y + scale, Color.Black * (0.7f * color.A / byte.MaxValue), scale);
-        WriteGlyphs(text, x, y, color, scale);
+        Text(text, x, y, color, scale);
     }
 
     /// <summary>
     /// Cuts a text into lines between its words.
     /// </summary>
-    public static IReadOnlyList<string> Wrap(string text, float width, int scale)
+    public IReadOnlyList<string> Wrap(string text, float width, int scale)
     {
         var lines = new List<string>();
         foreach (var word in text.Split(' '))
@@ -174,22 +144,19 @@ public sealed class Hud : IDisposable
     {
         _spriteBatch.Dispose();
         _pixel.Dispose();
-        _font.Dispose();
+        _letters.Dispose();
     }
 
-    private void WriteText(string text, float x, float y, Color color, int scale)
+    private SpriteFontBase GetLetters(int scale)
     {
-        WriteGlyphs(text.ToUpperInvariant(), x, y, color, scale);
+        // makes the smallest text a little larger, because it would be hard to read
+        return _letters.GetFont(LetterSize * (scale == 1 ? 1.25f : scale) * Scale);
     }
 
-    private void WriteGlyphs(string text, float x, float y, Color color, int scale)
+    private void WriteLetters(string text, float x, float y, Color color, int scale)
     {
-        foreach (var character in text)
-        {
-            var glyph = character is >= FirstGlyph and <= LastGlyph ? character : '?';
-            var source = new Rectangle((glyph - FirstGlyph) * GlyphWidth, 0, GlyphWidth, GlyphHeight);
-            _spriteBatch.Draw(_font, new Vector2(x, y), source, color, 0, Vector2.Zero, scale, SpriteEffects.None, 0);
-            x += Advance * scale;
-        }
+        var place = new Vector2(MathF.Round(x * Scale) / Scale, MathF.Round((y + (LetterTop * scale)) * Scale) / Scale);
+        // is drawn at the pixels of the screen, and the batch makes everything larger
+        _spriteBatch.DrawString(GetLetters(scale), text, place, color, scale: new Vector2(1 / Scale));
     }
 }

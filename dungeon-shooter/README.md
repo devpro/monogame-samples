@@ -20,6 +20,7 @@ E, mouse wheel     | Y or RB              | Take the next weapon
 Page up, page down |                      | Change the speed of the mouse
 Left, right        |                      | Turn, without a mouse
 Enter              | Start                | Start again, once the hero is dead
+F10                |                      | Set the picture
 F11                | Right stick, pressed | Switch to full screen and back
 Escape             | Back                 | Quit
 

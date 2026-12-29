@@ -12,6 +12,7 @@ Key            | Xbox game pad        | Action
 Arrows or WASD | Left stick           | Move
 Space          | A or right trigger   | Fire
 Enter          | Start                | Start again, once the ship is lost
+F10            |                      | Set the picture
 F11            | Right stick, pressed | Switch to full screen and back
 Escape         | Back                 | Quit
 

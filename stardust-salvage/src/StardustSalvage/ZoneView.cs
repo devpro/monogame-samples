@@ -26,7 +26,7 @@ public sealed class ZoneView : IDisposable
         // stands in for the light that the sky and the ground send back
         _ambient = zone.Look.Ambient * 0.92f;
         _ground = new ColorMesh(device);
-        _sky = new ColorMesh(device);
+        _sky = new ColorMesh(device) { IsSky = true };
         _soil = new GroundMesh(device, zone.Weather == Weather.Snow ? Floor.Snow : IsSandy(zone) ? Floor.Sand : Floor.Earth);
         _plates = new GroundMesh(device, Floor.Plates);
         BuildSky();

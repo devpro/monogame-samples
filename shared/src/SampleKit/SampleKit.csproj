@@ -5,6 +5,11 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="FontStashSharp.MonoGame" />
     <PackageReference Include="MonoGame.Framework.DesktopGL" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Drawing\Scene.mgfxo" LogicalName="Scene.mgfxo" />
+    <EmbeddedResource Include="Drawing\overpass-bold.ttf" LogicalName="overpass-bold.ttf" />
   </ItemGroup>
 </Project>

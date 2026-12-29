@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using SampleKit;
+using SampleKit.Drawing;
 
 namespace StardustSalvage;
 
@@ -201,6 +202,11 @@ public sealed class StardustSalvageGame : SampleGame
         var piece = _screen == Screen.Title ? 0 : _mission.Boss is { IsAlive: true } && _screen == Screen.Play ? Score.Boss : Score.GetPiece(_mission.Chapter);
         _sounds?.UpdateMusic(piece, isFight, _screen is Screen.Pause or Screen.Shop or Screen.Map ? 0.5f : _screen == Screen.Talk ? 0.7f : 1, elapsed);
         _sounds?.Update(_screen == Screen.Play ? _mission : null, elapsed);
+    }
+
+    protected override Sun? GetSun()
+    {
+        return new Sun(_mission.Zone.Look.SunWay, _screen is Screen.Title or Screen.Ending ? _mission.Zone.Ship : _mission.Hero.Position, 42, 0.45f);
     }
 
     protected override void DrawWorld()

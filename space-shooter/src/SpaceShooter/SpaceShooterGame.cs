@@ -1,6 +1,8 @@
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using SampleKit;
+using SampleKit.Drawing;
 
 namespace SpaceShooter;
 
@@ -63,15 +65,36 @@ public sealed class SpaceShooterGame : SampleGame
         }
     }
 
+    protected override void LoadContent()
+    {
+        base.LoadContent();
+        // lets the shots and the engines glow, which stand before a dark sky
+        (Stage.GlowStart, Stage.Glow) = (0.7f, 0.7f);
+    }
+
+    protected override Sun? GetSun()
+    {
+        return new Sun(new Vector3(-0.4f, -1, -0.6f), _battle.Ship + new Vector3(0, 0, -6), 14, 0.5f);
+    }
+
     protected override void DrawWorld()
     {
         // follows the ship by half, so that the ship moves on the screen too
         var focus = _battle.Ship * 0.5f;
         var view = Matrix.CreateLookAt(focus + new Vector3(0, 2.5f, 13), focus + new Vector3(0, 0.5f, -20), Vector3.Up);
-        Shapes.Begin(view, CreateProjection(60, 0.5f, 260), Background, 70, 190);
+        var projection = CreateProjection(60, 0.5f, 260);
+        Stage.DrawSky(new Sky(new Color(8, 10, 26), new Color(4, 5, 16))
+        {
+            Light = new Color(150, 84, 96),
+            SunWay = new Vector3(0.4f, 0.35f, -1),
+            CloudColor = new Color(60, 104, 170),
+            Stars = 1,
+            Mist = 0.9f
+        }, view, projection);
+        Shapes.Begin(view, projection, Background, 70, 190);
         foreach (var star in _stars)
         {
-            Shapes.Box(star, new Vector3(0.1f, 0.1f, 1.6f), Color.White);
+            Shapes.Box(star, new Vector3(0.05f, 0.05f, 1.6f), new Color(150, 165, 200));
         }
 
         foreach (var enemy in _battle.Enemies)
@@ -101,13 +124,59 @@ public sealed class SpaceShooterGame : SampleGame
             Shapes.Box(particle.Position, new Vector3(0.45f * particle.Life), particle.Color, particle.Life * 8);
         }
 
-        // blinks while the ship is protected
-        if (!_battle.IsOver && (_battle.Protection <= 0 || (int)(_time * 14) % 2 == 0))
+        if (!_battle.IsOver)
         {
             DrawShip();
         }
 
         Shapes.End();
+        DrawLights(view, projection);
+    }
+
+    /// <summary>
+    /// Draws the soft lights around what burns and shines.
+    /// </summary>
+    private void DrawLights(Matrix view, Matrix projection)
+    {
+        var camera = Matrix.Invert(view);
+        Shapes.BlendState = BlendState.Additive;
+        Shapes.Begin(view, projection);
+        foreach (var shot in _battle.Shots)
+        {
+            Light(shot.Position, 0.9f, new Color(40, 150, 170));
+        }
+
+        foreach (var shot in _battle.EnemyShots)
+        {
+            Light(shot.Position, 1.3f, new Color(170, 60, 20));
+        }
+
+        foreach (var particle in _particles)
+        {
+            Light(particle.Position, 1.5f * particle.Life, new Color(110, 52, 18) * particle.Life);
+        }
+
+        if (!_battle.IsOver)
+        {
+            foreach (var side in (float[])[-1, 1])
+            {
+                Light(_battle.Ship + new Vector3(side * 0.45f, 0, 1.6f), 0.9f, new Color(150, 80, 26));
+            }
+
+            if (_battle.Protection > 0)
+            {
+                // shows the shield as a calm light, because a ship that blinks is hard on the eyes
+                Light(_battle.Ship, 3.4f, new Color(50, 110, 150) * MathF.Min(1, _battle.Protection * 2));
+            }
+        }
+
+        Shapes.End();
+        Shapes.BlendState = BlendState.Opaque;
+
+        void Light(Vector3 place, float size, Color color)
+        {
+            Shapes.Disc(place, camera.Right * size, camera.Up * size, color, Color.Transparent);
+        }
     }
 
     protected override void DrawHud()
@@ -165,7 +234,7 @@ public sealed class SpaceShooterGame : SampleGame
         foreach (var side in (float[])[-1, 1])
         {
             DrawPart(world, new Vector3(side * 1.6f, 0.1f, 0.4f), new Vector3(0.12f, 0.5f, 1.3f), Color.Crimson);
-            var flame = 0.5f + (MathF.Sin((_time * 40) + side) * 0.2f);
+            var flame = 0.6f + (MathF.Sin((_time * 7) + side) * 0.12f);
             DrawPart(world, new Vector3(side * 0.45f, 0, 1.1f + (flame / 2)), new Vector3(0.25f, 0.25f, flame), Color.Orange);
         }
     }
@@ -177,8 +246,7 @@ public sealed class SpaceShooterGame : SampleGame
         {
             case EnemyKind.Asteroid:
                 var spin = Matrix.CreateFromYawPitchRoll(enemy.Age + enemy.Phase, enemy.Age * 0.7f, enemy.Phase) * place;
-                DrawPart(spin, Vector3.Zero, new Vector3(2.2f, 1.8f, 2), new Color(170, 150, 130));
-                DrawPart(spin, new Vector3(0.3f, 0.2f, 0.2f), new Vector3(1.6f, 2.3f, 1.5f), new Color(150, 132, 114));
+                Shapes.Rock(spin, new Vector3(2.5f, 2.3f, 2.4f), new Color(164, 146, 130), (int)(enemy.Phase * 100));
                 break;
             case EnemyKind.Drone:
                 var roll = Matrix.CreateRotationZ(enemy.Age * 3) * place;

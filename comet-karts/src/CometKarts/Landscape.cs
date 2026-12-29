@@ -28,7 +28,7 @@ public sealed class Landscape : IDisposable
         _colors = track.World.Colors;
         // keeps the same scenery for each race of a world
         _random = new Random(track.Count);
-        _land = new ColorMesh(device);
+        _land = new ColorMesh(device) { Grain = 0.24f };
         _land.SetFog(_colors.SkyLow, FogStart, FogEnd);
         AddLand();
         AddRoad();
@@ -41,7 +41,7 @@ public sealed class Landscape : IDisposable
         AddBorder();
         AddScenery();
         _land.Close();
-        _sky = new ColorMesh(device);
+        _sky = new ColorMesh(device) { IsSky = true };
         AddSky();
         _sky.Close();
     }

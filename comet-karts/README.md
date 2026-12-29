@@ -1,6 +1,6 @@
 # Comet Karts
 
-![A drift in Frost Ridge](screenshot.png)
+![The start of a race through the hills](screenshot.png)
 
 Three laps against five drivers, in three worlds, with items to catch on the way.
 The land, the karts and the worlds are made by the code of the sample.
@@ -26,6 +26,7 @@ Space             | Left shoulder        | Hop, and drift while it is held
 Left Ctrl         | Right shoulder       | Boost during a drift
 E or right Shift  | X                    | Use the item
 Escape            | Start                | Pause
+F10               |                      | Set the picture
 F11               | Right stick, pressed | Switch to full screen and back
 
 To drift, hold the key and turn.

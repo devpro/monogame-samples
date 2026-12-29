@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using SampleKit.Drawing;
 
 namespace StardustSalvage;
 
@@ -8,7 +9,7 @@ namespace StardustSalvage;
 /// </summary>
 public sealed class ColorMesh(GraphicsDevice device) : IDisposable
 {
-    private readonly BasicEffect _effect = new(device) { VertexColorEnabled = true };
+    private readonly SceneEffect _effect = new(device, MeshKind.Color);
     private readonly List<VertexPositionColor> _vertices = [];
     private VertexBuffer? _buffer;
 
@@ -22,6 +23,15 @@ public sealed class ColorMesh(GraphicsDevice device) : IDisposable
         _vertices.Add(new VertexPositionColor(a, colorA));
         _vertices.Add(new VertexPositionColor(b, colorB));
         _vertices.Add(new VertexPositionColor(c, colorC));
+    }
+
+    /// <summary>
+    /// Gets or sets if the mesh is the sky around the camera.
+    /// </summary>
+    public bool IsSky
+    {
+        get => _effect.IsSky;
+        set => _effect.IsSky = value;
     }
 
     /// <summary>

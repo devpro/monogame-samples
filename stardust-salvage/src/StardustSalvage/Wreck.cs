@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using SampleKit.Drawing;
 using SampleKit.Models;
 
 namespace StardustSalvage;
@@ -12,7 +13,7 @@ public sealed class Wreck(GraphicsDevice device, Func<byte[]?, Texture2D> getTex
 {
     private const int Most = 9;
 
-    private readonly BasicEffect _effect = new(device) { LightingEnabled = true, TextureEnabled = true, FogEnabled = true };
+    private readonly SceneEffect _effect = new(device, MeshKind.Lit) { FogEnabled = true };
     private readonly ConcurrentDictionary<GltfModel, int[][]> _cuts = [];
     private readonly List<Piece> _pieces = [];
     private readonly Random _random = new(5);
@@ -101,10 +102,8 @@ public sealed class Wreck(GraphicsDevice device, Func<byte[]?, Texture2D> getTex
         (_effect.View, _effect.Projection) = (view, projection);
         (_effect.FogColor, _effect.FogStart, _effect.FogEnd) = (look.Horizon.ToVector3(), look.FogStart, look.FogEnd);
         _effect.AmbientLightColor = look.Ambient * 0.95f;
-        _effect.DirectionalLight0.Enabled = true;
-        _effect.DirectionalLight0.DiffuseColor = look.Sun * 1.35f;
-        _effect.DirectionalLight0.Direction = Vector3.Normalize(look.SunWay);
-        _effect.SpecularColor = Vector3.Zero;
+        _effect.LightColor = look.Sun * 1.35f;
+        _effect.LightDirection = Vector3.Normalize(look.SunWay);
         device.BlendState = BlendState.AlphaBlend;
         device.DepthStencilState = DepthStencilState.Default;
         device.RasterizerState = RasterizerState.CullNone;
