@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using SampleKit.Drawing;
 using Xunit;
@@ -10,10 +11,11 @@ public class VideoPanelTest
     private readonly InputReader _input;
     private readonly VideoPanel _panel = new();
     private Keys[] _keys = [];
+    private GamePadState _gamePad = GamePadState.Default;
 
     public VideoPanelTest()
     {
-        _input = new InputReader(new SampleOptions(), () => new KeyboardState(_keys), () => default, () => GamePadState.Default);
+        _input = new InputReader(new SampleOptions(), () => new KeyboardState(_keys), () => default, () => _gamePad);
     }
 
     [Fact]
@@ -40,6 +42,31 @@ public class VideoPanelTest
         _input.Update(0.02f);
         _panel.Update(_input, VideoSettings.Beautiful);
         _panel.HoldsGame.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Update_WorksWithAGamePadOnly_OnceTheGameOpensThePanel()
+    {
+        _input.Map(Buttons.A, Keys.LeftShift);
+        _input.HasStickArrows = true;
+        _panel.Open();
+
+        PressPad(new GamePadState(new Vector2(0, -1), Vector2.Zero, 0, 0, []), VideoSettings.Beautiful).Should().Be(VideoSettings.Beautiful);
+        PressPad(new GamePadState(Vector2.Zero, Vector2.Zero, 0, 0, [Buttons.A]), VideoSettings.Beautiful).Picture.Should().Be(50);
+        _panel.IsOpen.Should().BeTrue();
+
+        PressPad(new GamePadState(Vector2.Zero, Vector2.Zero, 0, 0, [Buttons.B]), VideoSettings.Beautiful);
+        _panel.IsOpen.Should().BeFalse();
+    }
+
+    private VideoSettings PressPad(GamePadState pad, VideoSettings video)
+    {
+        _gamePad = pad;
+        _input.Update(0.02f);
+        video = _panel.Update(_input, video);
+        _gamePad = new GamePadState(Vector2.Zero, Vector2.Zero, 0, 0, []);
+        _input.Update(0.02f);
+        return _panel.Update(_input, video);
     }
 
     private VideoSettings Press(Keys key, VideoSettings video)

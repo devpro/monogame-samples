@@ -31,6 +31,24 @@ public static class Tones
     }
 
     /// <summary>
+    /// Makes a short breath of air. It has no tone, because one that comes back with each shot of a row soon tires the ear.
+    /// </summary>
+    public static float[] Breath(float length, int seed)
+    {
+        var random = new Random(seed);
+        var (low, lower) = (0f, 0f);
+        return Make(length, time =>
+        {
+            var part = time / length;
+            // loses its bright part first, as something that flies away
+            var softness = 0.22f * (1 - (part * 0.8f));
+            low += ((random.NextSingle() * 2) - 1 - low) * softness;
+            lower += (low - lower) * softness;
+            return lower * 2.2f * MathF.Min(1, time * 60) * (1 - part) * (1 - part);
+        });
+    }
+
+    /// <summary>
     /// Makes a wind that can be repeated without a joint.
     /// </summary>
     public static float[] Wind(float length, float softness, int seed)
@@ -58,23 +76,6 @@ public static class Tones
         return [.. noise.Take(count).Select(value => value / peak * 0.9f)];
     }
 
-    /// <summary>
-    /// Makes two bars of soft and deep drums, which can be repeated.
-    /// </summary>
-    public static float[] Drums()
-    {
-        const float beat = 0.3f;
-        var song = new float[(int)(beat * 16 * Rate)];
-        foreach (var (place, frequency, volume) in ((int, float, float)[])
-            [(0, 58, 0.8f), (3, 58, 0.45f), (4, 82, 0.5f), (6, 58, 0.6f), (8, 58, 0.8f), (10, 82, 0.4f), (11, 58, 0.5f), (12, 98, 0.5f), (14, 82, 0.45f), (15, 98, 0.3f)])
-        {
-            // falls a little in its tone, as the skin of a large drum does
-            Mix(song, place * beat, 0.8f, volume, (time, _) => MathF.Min(1, time * 130) * MathF.Exp(-time * 7) * MathF.Sin(MathF.Tau * ((frequency * time) + (1.6f * (1 - MathF.Exp(-time * 14))))));
-        }
-
-        return song;
-    }
-
     public static byte[] ToBytes(float[] tone)
     {
         var bytes = new byte[tone.Length * 2];
@@ -84,16 +85,6 @@ public static class Tones
         }
 
         return bytes;
-    }
-
-    private static void Mix(float[] song, float start, float length, float volume, Func<float, float, float> getValue)
-    {
-        var first = (int)(start * Rate);
-        for (var i = 0; i < (int)(length * Rate); i++)
-        {
-            var time = i / (float)Rate;
-            song[(first + i) % song.Length] += getValue(time, time / length) * volume;
-        }
     }
 
     private static float Wave(float frequency, float time)

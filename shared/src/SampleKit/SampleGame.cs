@@ -81,6 +81,11 @@ public abstract class SampleGame : Game
     /// </summary>
     protected bool ReadsInput { get; set; } = true;
 
+    /// <summary>
+    /// Gets or sets if the left stick chooses in a menu, for a game that steers with it at other times.
+    /// </summary>
+    protected bool ChoosesWithStick { get; set; }
+
     protected bool IsFullScreen => _graphics.IsFullScreen;
 
     protected Color Background { get; set; } = Color.Black;
@@ -122,6 +127,7 @@ public abstract class SampleGame : Game
         var elapsed = MathF.Min((float)gameTime.ElapsedGameTime.TotalSeconds, LongestStep);
         if (ReadsInput)
         {
+            Input.HasStickArrows = ChoosesWithStick || _panel.IsOpen;
             Input.Update(elapsed);
             UpdatePanel();
             if (LeavesOnEscape && !_panel.IsOpen && Input.IsDown(Keys.Escape))
@@ -216,6 +222,14 @@ public abstract class SampleGame : Game
             (_graphics.PreferredBackBufferWidth, _graphics.PreferredBackBufferHeight) = (width, height);
             _graphics.ApplyChanges();
         }
+    }
+
+    /// <summary>
+    /// Opens the page of the video settings, so that a menu leads to it without the key.
+    /// </summary>
+    protected void OpenVideo()
+    {
+        _panel.Open();
     }
 
     protected void ToggleFullScreen()

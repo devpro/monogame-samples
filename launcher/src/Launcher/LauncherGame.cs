@@ -45,6 +45,8 @@ public sealed class LauncherGame : SampleGame
         Background = s_background;
         Input.MapStickToArrows();
         Input.Map(Buttons.A, Keys.Enter);
+        // leads to the settings of all the samples, most of which have no page of their own for a game pad
+        Input.Map(Buttons.Start, Keys.F10);
     }
 
     private int PageLeft => (ScreenWidth - PageWidth) / 2;
@@ -130,8 +132,8 @@ public sealed class LauncherGame : SampleGame
         DrawSample(_list.Current, left + PictureLeft, top + ListTop);
 
         var hint = Input.HasGamePad
-            ? "Stick or D-pad: choose   A: play   Back: quit   Right stick, pressed: full screen"
-            : "Up, Down: choose   Enter: play   Escape: quit   F10: picture   F11: full screen";
+            ? "Stick or D-pad: choose   A: play   Start: video and full screen   Back: quit"
+            : "Up, Down: choose   Enter: play   Escape: quit   F10: video   F11: full screen";
         Hud.Prose(_process is null ? hint : "Close the game to come back here", left + ListLeft, top + 665, s_hint, 2);
     }
 

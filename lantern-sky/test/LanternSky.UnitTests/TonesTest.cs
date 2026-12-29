@@ -6,12 +6,13 @@ namespace LanternSky.UnitTests;
 public class TonesTest
 {
     [Fact]
-    public void Drums_AreNeverTooLoud_AndHaveNoJointAtTheirEnd()
+    public void Breath_IsNeverTooLoud_AndStartsAndEndsSoftly()
     {
-        var song = Tones.Drums();
+        var breath = Tones.Breath(0.2f, 1);
 
-        song.Max(MathF.Abs).Should().BeInRange(0.1f, 1);
-        MathF.Abs(song[^1] - song[0]).Should().BeLessThan(0.05f);
+        breath.Max(MathF.Abs).Should().BeInRange(0.1f, 1);
+        MathF.Abs(breath[0]).Should().BeLessThan(0.01f);
+        MathF.Abs(breath[^1]).Should().BeLessThan(0.01f);
     }
 
     [Fact]

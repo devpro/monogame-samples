@@ -26,6 +26,12 @@ public sealed class InputReader(
     // is high enough to ignore a stick that is pushed a little to the side
     private const float StickThreshold = 0.5f;
 
+    private static readonly (Buttons Button, Keys Key)[] s_stickArrows =
+    [
+        (Buttons.LeftThumbstickUp, Keys.Up), (Buttons.LeftThumbstickDown, Keys.Down),
+        (Buttons.LeftThumbstickLeft, Keys.Left), (Buttons.LeftThumbstickRight, Keys.Right)
+    ];
+
     private readonly Dictionary<Keys, float> _heldTimes = [];
     private readonly Dictionary<Buttons, Keys> _buttons = new()
     {
@@ -39,6 +45,7 @@ public sealed class InputReader(
     };
 
     private GamePadState _gamePad;
+    private GamePadState _previousGamePad;
     private Point? _mouseOrigin;
     private KeyboardState _keyboard;
     private KeyboardState _previousKeyboard;
@@ -56,6 +63,11 @@ public sealed class InputReader(
     }
 
     public bool HasGamePad => _gamePad.IsConnected;
+
+    /// <summary>
+    /// Gets or sets if the left stick acts as the arrows too, while a menu is open in a game that steers with the stick.
+    /// </summary>
+    public bool HasStickArrows { get; set; }
 
     /// <summary>
     /// Gets the device that was used last, to name its buttons. It is a connected game pad before the first use.
@@ -123,6 +135,14 @@ public sealed class InputReader(
     }
 
     /// <summary>
+    /// Takes the key of a button away, for a game in which it would be pressed by accident.
+    /// </summary>
+    public void Unmap(Buttons button)
+    {
+        _buttons.Remove(button);
+    }
+
+    /// <summary>
     /// Makes the left stick act as the arrows, for a game that moves by whole tiles.
     /// </summary>
     public void MapStickToArrows()
@@ -163,6 +183,7 @@ public sealed class InputReader(
         }
         else
         {
+            _previousGamePad = _gamePad;
             _gamePad = readGamePad();
             _keyboard = AddButtons(readKeyboard());
             _mouse = readMouse();
@@ -207,6 +228,14 @@ public sealed class InputReader(
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Tells if a button is pressed, whatever key it acts as. A shared page needs it, because each game gives the buttons other keys.
+    /// </summary>
+    public bool IsButtonPressed(Buttons button)
+    {
+        return _gamePad.IsButtonDown(button) && _previousGamePad.IsButtonUp(button);
     }
 
     /// <summary>
@@ -273,12 +302,17 @@ public sealed class InputReader(
         }
 
         var keys = _buttons.Where(entry => IsButtonDown(entry.Key)).Select(entry => entry.Value);
-        return new KeyboardState([.. keyboard.GetPressedKeys(), .. keys]);
+        return new KeyboardState([.. keyboard.GetPressedKeys(), .. keys, .. HasStickArrows ? GetStickArrows() : []]);
+    }
+
+    private IEnumerable<Keys> GetStickArrows()
+    {
+        return s_stickArrows.Where(entry => IsButtonDown(entry.Button)).Select(entry => entry.Key);
     }
 
     private InputDevice? FindDevice()
     {
-        if (_gamePad.IsConnected && (LeftTrigger > StickThreshold || RightTrigger > StickThreshold || _buttons.Keys.Any(IsButtonDown)))
+        if (_gamePad.IsConnected && (LeftTrigger > StickThreshold || RightTrigger > StickThreshold || _buttons.Keys.Any(IsButtonDown) || (HasStickArrows && GetStickArrows().Any())))
         {
             return InputDevice.GamePad;
         }

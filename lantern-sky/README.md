@@ -32,17 +32,17 @@ Key                    | Xbox game pad        | Action
 -----------------------|----------------------|------------------------------------------
 Arrows, WASD or mouse  | Left stick           | Steer
 Shift                  | A                    | Fly fast, which uses the boost
-Ctrl                   | B or left trigger    | Fly slowly
+Ctrl                   | Left trigger         | Fly slowly
 Space or left button   | Right trigger        | Hold to fire light, which finds what is ahead
-E or right button      | RB or LB             | Roll through the dark shots
+E or right button      | B, RB or LB          | Roll through the dark shots
 Tab                    | Y                    | Let the ship fly by itself
 C                      | X                    | Change the colors of the ship
-H                      |                      | Hide the texts
-F10                    |                      | Set the picture
-F11                    | Right stick, pressed | Switch to full screen and back
-Escape                 | Back                 | Open the menu
+H                      | In the settings      | Hide the texts
+F10                    | In the settings      | Open the video settings
+F11                    | In the settings      | Switch to full screen and back
+Escape or Enter        | Start or Back        | Open the menu
 
-The menu can turn the up key over, so that it dives.
+**Settings** in the menu inverts up and down, hides the texts, switches to full screen and opens the video settings.
 
 ## Code
 

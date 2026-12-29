@@ -19,13 +19,14 @@ public sealed class SkySounds : IDisposable
     private readonly SoundEffect[] _motes = [];
     private readonly SoundEffectInstance? _wind;
     private readonly SoundEffectInstance? _engine;
-    private readonly SoundEffectInstance? _drums;
     private readonly SoundEffectInstance? _rain;
     private readonly SoundEffectInstance? _lava;
     private readonly SoundEffect[] _calls = [];
+    private readonly SoundEffect[] _shots = [];
     private Song? _track;
     private float _callWait = 2;
     private int _call;
+    private int _shot;
     private int _mote;
     private float _moteTime;
 
@@ -36,7 +37,7 @@ public sealed class SkySounds : IDisposable
         try
         {
             _motes = [.. s_scale.Select(frequency => Create(Tones.Bell(frequency, 0.9f)))];
-            _events[VoyageEvent.Fired] = Create(Tones.Slide(940, 420, 0.11f));
+            _shots = [.. Enumerable.Range(1, 4).Select(seed => Create(Tones.Breath(0.2f, seed)))];
             _events[VoyageEvent.FoeFired] = Create(Tones.Slide(210, 120, 0.4f));
             _events[VoyageEvent.FoeHit] = Create(Tones.Bell(392, 0.16f));
             _events[VoyageEvent.FoeGone] = Create(Tones.Slide(330, 90, 0.8f));
@@ -46,7 +47,6 @@ public sealed class SkySounds : IDisposable
             _events[VoyageEvent.Lit] = Create(Tones.Bell(261.63f, 4.5f));
             _events[VoyageEvent.BossGone] = Create(Tones.Bell(130.81f, 6));
             _events[VoyageEvent.Rolled] = Create(Tones.Slide(260, 620, 0.42f));
-            _drums = Repeat(Create(Tones.Drums()));
             _rain = Repeat(Load(sounds, "rain.wav"));
             _lava = Repeat(Load(sounds, "lava.wav"));
             _calls = [Load(sounds, "serpent-1.wav"), Load(sounds, "serpent-2.wav")];
@@ -100,7 +100,7 @@ public sealed class SkySounds : IDisposable
 
         var flight = voyage.Flight;
         _moteTime += elapsed;
-        if (_wind is null || _engine is null || _drums is null || _rain is null || _lava is null)
+        if (_wind is null || _engine is null || _rain is null || _lava is null)
         {
             return;
         }
@@ -110,9 +110,6 @@ public sealed class SkySounds : IDisposable
         _wind.Volume = MathHelper.Lerp(_wind.Volume, 0.07f + (speed * 0.3f), amount);
         _wind.Pitch = MathHelper.Lerp(_wind.Pitch, (speed * 0.7f) - 0.3f, amount);
         _engine.Volume = MathHelper.Lerp(_engine.Volume, isFlying ? 0.22f + (speed * 0.25f) : 0.06f, amount);
-        // brings the drums in slowly when the Hush has seen the ship
-        var fight = isFlying && voyage.IsInFight ? voyage.IsBossNear ? 0.55f : 0.36f : 0;
-        _drums.Volume = MathHelper.Lerp(_drums.Volume, fight, 1 - MathF.Exp(-0.9f * elapsed));
         var kind = voyage.Region.Kind;
         _rain.Volume = MathHelper.Lerp(_rain.Volume, kind == RegionKind.Rain ? 0.3f : 0, amount);
         // gets louder near the ground, where the lava is
@@ -135,9 +132,15 @@ public sealed class SkySounds : IDisposable
             _moteTime = 0;
             _motes[_mote].Play(0.22f, 0, 0);
         }
+        else if (happened == VoyageEvent.Fired && _shots.Length > 0)
+        {
+            // changes a little with each shot, or a row of them would sound like a machine
+            _shot++;
+            _shots[_shot % _shots.Length].Play(0.2f, -0.2f + (0.1f * (_shot % 3)), 0);
+        }
         else if (_events.TryGetValue(happened, out var sound))
         {
-            sound.Play(happened switch { VoyageEvent.Fired => 0.1f, VoyageEvent.FoeHit => 0.12f, VoyageEvent.Lit => 0.5f, _ => 0.3f }, 0, 0);
+            sound.Play(happened switch { VoyageEvent.FoeHit => 0.12f, VoyageEvent.Lit => 0.5f, _ => 0.3f }, 0, 0);
         }
     }
 
@@ -146,7 +149,6 @@ public sealed class SkySounds : IDisposable
         StopMusic();
         _wind?.Dispose();
         _engine?.Dispose();
-        _drums?.Dispose();
         _rain?.Dispose();
         _lava?.Dispose();
         foreach (var sound in _all)

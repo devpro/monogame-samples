@@ -26,6 +26,7 @@ public sealed class LanternSkyGame : SampleGame
     private readonly List<(Vector3 Place, Vector3 Speed, float Size, int Seed)> _pieces = [];
     private Progress _progress;
     private Screen _screen = Screen.Title;
+    private Screen _home = Screen.Title;
     private Voyage _voyage = null!;
     private Look _look = null!;
     private Landscape? _landscape;
@@ -63,9 +64,11 @@ public sealed class LanternSkyGame : SampleGame
         Input.Map(Buttons.LeftShoulder, Keys.E);
         Input.Map(Buttons.A, Keys.LeftShift);
         Input.Map(Buttons.LeftTrigger, Keys.LeftControl);
-        Input.Map(Buttons.B, Keys.LeftControl);
+        Input.Map(Buttons.B, Keys.E);
         Input.Map(Buttons.Y, Keys.Tab);
         Input.Map(Buttons.X, Keys.C);
+        // leaves the full screen to the settings, because a hard turn can press the stick by accident
+        Input.Unmap(Buttons.RightStick);
     }
 
     private enum Screen
@@ -74,10 +77,17 @@ public sealed class LanternSkyGame : SampleGame
         Help,
         Flight,
         Pause,
+        Settings,
         End
     }
 
-    private bool HasMenu => _screen is Screen.Title or Screen.Pause;
+    private bool HasMenu => _screen is Screen.Title or Screen.Pause or Screen.Settings;
+
+    private bool IsPaused => _screen == Screen.Pause || (_screen == Screen.Settings && _home == Screen.Pause);
+
+    private bool IsAtTitle => _screen == Screen.Title || (_screen == Screen.Settings && _home == Screen.Title);
+
+    private bool IsLeaving => Input.IsPressed(Keys.Escape) || Input.IsButtonPressed(Buttons.B);
 
     private bool HasPad => Input.Device == InputDevice.GamePad;
 
@@ -118,18 +128,20 @@ public sealed class LanternSkyGame : SampleGame
         }
         else if (_screen is Screen.Help or Screen.End)
         {
-            if (Input.IsPressed(Keys.Enter, Keys.Escape, Keys.Space, Keys.LeftShift))
+            if (Input.IsPressed(Keys.Enter, Keys.Space, Keys.LeftShift) || IsLeaving)
             {
                 (_screen, _row) = (Screen.Title, 0);
             }
         }
-        else if (Input.IsPressed(Keys.Escape))
+        // keeps the key for the next region once every lantern burns, as the goal says
+        else if (Input.IsPressed(Keys.Escape) || (Input.IsPressed(Keys.Enter) && !_voyage.IsDone))
         {
             (_screen, _row) = (Screen.Pause, 0);
         }
 
         HoldsMouse = _screen == Screen.Flight;
-        var isFlying = _screen != Screen.Pause;
+        ChoosesWithStick = _screen != Screen.Flight;
+        var isFlying = !IsPaused;
         _sounds.Update(_voyage, isFlying, _dark, elapsed);
         Fade(elapsed);
         if (isFlying)
@@ -181,11 +193,14 @@ public sealed class LanternSkyGame : SampleGame
 
         switch (_screen)
         {
-            case Screen.Title when !_hidesTexts:
+            case Screen.Title:
                 DrawTitle();
                 break;
             case Screen.Pause:
                 DrawMenu("Pause", GetPauseRows(), 250, ScreenWidth / 2f);
+                break;
+            case Screen.Settings:
+                DrawSettings();
                 break;
             case Screen.Help:
                 DrawHelp();
@@ -255,7 +270,7 @@ public sealed class LanternSkyGame : SampleGame
 
     private void StepMenu()
     {
-        var rows = _screen == Screen.Title ? GetTitleRows() : GetPauseRows();
+        var rows = _screen switch { Screen.Title => GetTitleRows(), Screen.Pause => GetPauseRows(), _ => GetSettingsRows() };
         var isUp = Input.IsRepeated(Keys.Up, Keys.W);
         var isDown = Input.IsRepeated(Keys.Down, Keys.S);
         _row = (_row + (isDown ? 1 : 0) - (isUp ? 1 : 0) + rows.Count) % rows.Count;
@@ -266,11 +281,16 @@ public sealed class LanternSkyGame : SampleGame
             _nextRegion = region != _chosenRegion ? region : null;
         }
 
-        if (Input.IsPressed(Keys.Escape) && _screen == Screen.Pause)
+        var isTurned = side != 0 && ((_screen == Screen.Title && _row == 1) || (_screen == Screen.Settings && _row is 0 or 1 or 2));
+        if (IsLeaving && _screen == Screen.Pause)
         {
             _screen = Screen.Flight;
         }
-        else if (Input.IsPressed(Keys.Enter, Keys.LeftShift) || (side != 0 && _row is (1 or 2) && _screen == Screen.Title))
+        else if (IsLeaving && _screen == Screen.Settings)
+        {
+            LeaveSettings();
+        }
+        else if (Input.IsPressed(Keys.Enter, Keys.LeftShift) || isTurned)
         {
             Choose(_row);
         }
@@ -289,7 +309,22 @@ public sealed class LanternSkyGame : SampleGame
                 break;
             case (Screen.Title, 2):
             case (Screen.Pause, 1):
+                (_home, _screen, _row) = (_screen, Screen.Settings, 0);
+                break;
+            case (Screen.Settings, 0):
                 Save(_progress with { IsInverted = !_progress.IsInverted });
+                break;
+            case (Screen.Settings, 1):
+                _hidesTexts = !_hidesTexts;
+                break;
+            case (Screen.Settings, 2):
+                ToggleFullScreen();
+                break;
+            case (Screen.Settings, 3):
+                OpenVideo();
+                break;
+            case (Screen.Settings, _):
+                LeaveSettings();
                 break;
             case (Screen.Title, 3):
                 _screen = Screen.Help;
@@ -307,18 +342,33 @@ public sealed class LanternSkyGame : SampleGame
         }
     }
 
+    private void LeaveSettings()
+    {
+        // comes back to the row that led here
+        (_screen, _row) = (_home, _home == Screen.Title ? 2 : 1);
+    }
+
     private IReadOnlyList<string> GetTitleRows()
     {
         return
         [
             $"Fly: {Region.All[_nextRegion ?? _chosenRegion].Name}", $"Colors of the ship: {_livery + 1} of {_ship.LiveryCount}",
-            $"Up key: {(_progress.IsInverted ? "dives" : "climbs")}", "How to fly", "Quit"
+            "Settings", "How to fly", "Quit"
+        ];
+    }
+
+    private IReadOnlyList<string> GetSettingsRows()
+    {
+        return
+        [
+            $"Invert up and down: {(_progress.IsInverted ? "Yes" : "No")}", $"Texts in flight: {(_hidesTexts ? "Hidden" : "Shown")}",
+            $"Full screen: {(IsFullScreen ? "Yes" : "No")}", "Video", "Back"
         ];
     }
 
     private IReadOnlyList<string> GetPauseRows()
     {
-        return ["Fly on", $"Up key: {(_progress.IsInverted ? "dives" : "climbs")}", "Back to the title"];
+        return ["Fly on", "Settings", "Back to the title"];
     }
 
     private void StepFlight(float elapsed)
@@ -345,7 +395,7 @@ public sealed class LanternSkyGame : SampleGame
             (_line, _lineTime) = (_lines.Dequeue(), LineTime);
         }
 
-        if (isTelling && _voyage.IsDone && _lines.Count == 0 && _nextRegion is null && Input.IsPressed(Keys.Enter))
+        if (isTelling && _voyage.IsDone && _nextRegion is null && Input.IsPressed(Keys.Enter))
         {
             FlyOn();
         }
@@ -509,8 +559,8 @@ public sealed class LanternSkyGame : SampleGame
         var speed = MathHelper.Clamp((flight.Speed - Flight.Cruise) / (Flight.Fast - Flight.Cruise), 0, 1);
         // turns less up and down than the ship, which keeps the horizon calm
         var way = Flight.GetForward(flight.Yaw, flight.Pitch * 0.75f);
-        var side = _screen == Screen.Title ? Vector3.Cross(way, Vector3.Up) * 5 : Vector3.Zero;
-        var eye = flight.Position - (way * ((_screen == Screen.Title ? 14 : 21) + (speed * 5))) + new Vector3(0, 5.6f, 0) + side;
+        var side = IsAtTitle ? Vector3.Cross(way, Vector3.Up) * 5 : Vector3.Zero;
+        var eye = flight.Position - (way * ((IsAtTitle ? 14 : 21) + (speed * 5))) + new Vector3(0, 5.6f, 0) + side;
         var floor = _voyage.Land.GetFloor(new Vector2(eye.X, eye.Z)) + 3.5f;
         eye.Y = MathF.Max(eye.Y, floor);
         // follows the place at once and the angle slowly, or the ship would shake at a high speed
@@ -989,7 +1039,7 @@ public sealed class LanternSkyGame : SampleGame
     {
         if (_voyage.FoeShots.Count > 0 && _rolled < 3 && !_isAutomatic)
         {
-            return HasPad ? "RB: roll through the dark shots" : "E or right button: roll through the dark shots";
+            return HasPad ? "B: roll through the dark shots" : "E or right button: roll through the dark shots";
         }
 
         if (GetThief() is not null && _voyage.Flight.Boost > 0.3f && !_voyage.Flight.IsBoosting && !_isAutomatic)
@@ -1009,8 +1059,8 @@ public sealed class LanternSkyGame : SampleGame
         }
 
         var steer = HasPad ? "Left stick: steer" : $"{KeyPositions.GetLabel(Keys.W, Keys.A, Keys.S, Keys.D)}, arrows or mouse: steer";
-        return _flown < 14 ? steer : _flown < 24 ? (HasPad ? "Hold A: fast   Hold B: slow" : "Hold Shift: fast   Hold Ctrl: slow")
-            : _flown < 32 ? (HasPad ? "Y: let the ship fly by itself" : "Tab: let the ship fly by itself") : HasPad ? "Back: menu" : "Escape: menu   F10: picture";
+        return _flown < 14 ? steer : _flown < 24 ? (HasPad ? "Hold A: fast   Hold LT: slow" : "Hold Shift: fast   Hold Ctrl: slow")
+            : _flown < 32 ? (HasPad ? "Y: let the ship fly by itself" : "Tab: let the ship fly by itself") : HasPad ? "Start: menu and settings" : "Escape: menu and settings   F11: full screen";
     }
 
     private Vector2? Project(Vector3 place)
@@ -1099,7 +1149,7 @@ public sealed class LanternSkyGame : SampleGame
         var motes = _progress.Motes[_chosenRegion];
         var name = HasPad ? "A" : "Enter";
         var regions = _progress.Open > 0 ? "Left, right: another region   " : string.Empty;
-        Hud.CenteredText($"{regions}{name}: choose   F10: picture   Most motes here: {motes}", ScreenWidth / 2f, ScreenHeight - 44, s_pale);
+        Hud.CenteredText($"{regions}{name}: choose   Most motes here: {motes}", ScreenWidth / 2f, ScreenHeight - 44, s_pale);
     }
 
     private void DrawMenu(string title, IReadOnlyList<string> rows, float top, float center)
@@ -1121,20 +1171,34 @@ public sealed class LanternSkyGame : SampleGame
         }
     }
 
+    private void DrawSettings()
+    {
+        DrawMenu("Settings", GetSettingsRows(), 250, ScreenWidth / 2f);
+        var note = _row switch
+        {
+            0 => $"Stick, mouse and keys: up {(_progress.IsInverted ? "dives, as in a plane" : "climbs")}",
+            1 => HasPad ? "Hides everything but the sky" : "Hides everything but the sky. H does it too",
+            2 => HasPad ? "Fills the whole screen" : "Fills the whole screen. F11 does it too",
+            3 => "How fine the picture is, for a small or a strong computer",
+            _ => HasPad ? "B: back" : "Escape: back"
+        };
+        WriteNote(note, 526, s_gold);
+    }
+
     private void DrawHelp()
     {
         (string Name, string Keys)[] rows =
         [
             ("Steer", $"{KeyPositions.GetLabel(Keys.W, Keys.A, Keys.S, Keys.D)}, arrows, mouse or left stick"),
             ("Fast flight, which uses the boost", "Shift or A"),
-            ("Slow flight", "Ctrl, B or LT"),
+            ("Slow flight", "Ctrl or LT"),
             ("Fire light, which finds what is ahead", "Hold Space, left button or RT"),
-            ("Roll through the dark shots", "E, right button or RB"),
+            ("Roll through the dark shots", "E, right button, B or RB"),
             ("Let the ship fly by itself", "Tab or Y"),
             ("Other colors", "C or X"),
-            ("Hide the texts", "H"),
-            ("Picture settings, full screen", "F10, F11"),
-            ("Menu", "Escape or Back")
+            ("Hide the texts", "H, or the settings"),
+            ("Video settings, full screen", "F10, F11, or the settings"),
+            ("Menu and settings", "Escape, Enter or Start")
         ];
         const float width = 800;
         var (left, top) = ((ScreenWidth - width) / 2, 90f);

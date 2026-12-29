@@ -71,6 +71,17 @@ public class InputReaderTest
         _input.IsPressed(Keys.Enter).Should().BeTrue();
     }
 
+    [Fact]
+    public void RightStick_SwitchesToFullScreen_UnlessTheGameTakesItAway()
+    {
+        Update(CreateGamePad(Buttons.RightStick));
+        _input.IsPressed(Keys.F11).Should().BeTrue();
+
+        _input.Unmap(Buttons.RightStick);
+        Update(CreateGamePad(Buttons.RightStick));
+        _input.IsDown(Keys.F11).Should().BeFalse();
+    }
+
     [Theory]
     [InlineData(0.3f, false)]
     [InlineData(0.8f, true)]
