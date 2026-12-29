@@ -131,7 +131,7 @@ public sealed class LauncherGame : SampleGame
 
         var hint = Input.HasGamePad
             ? "Stick or D-pad: choose   A: play   Back: quit   Right stick, pressed: full screen"
-            : "Up, Down: choose   Enter: play   Escape: quit   F11: full screen";
+            : "Up, Down: choose   Enter: play   Escape: quit   F10: picture   F11: full screen";
         Hud.Prose(_process is null ? hint : "Close the game to come back here", left + ListLeft, top + 665, s_hint, 2);
     }
 
@@ -219,7 +219,7 @@ public sealed class LauncherGame : SampleGame
     /// </summary>
     private Texture2D? GetPicture(Sample sample)
     {
-        var isHalf = Hud.Scale == 1;
+        var isHalf = Hud.Scale < 1.5f;
         if (!_pictures.TryGetValue((sample, isHalf), out var picture))
         {
             picture = _folders.FindPicture(sample) is { } path ? Texture2D.FromFile(GraphicsDevice, path) : null;

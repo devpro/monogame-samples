@@ -4,6 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <ApplicationManifest>..\..\..\shared\app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\shared\src\SampleKit\SampleKit.csproj" />
@@ -21,6 +22,7 @@
     <SampleProject Include="..\..\..\comet-karts\src\CometKarts\CometKarts.csproj" />
     <SampleProject Include="..\..\..\dungeon-shooter\src\DungeonShooter\DungeonShooter.csproj" />
     <SampleProject Include="..\..\..\dungeon-slime\src\DesktopApp\DesktopApp.csproj" />
+    <SampleProject Include="..\..\..\lantern-sky\src\LanternSky\LanternSky.csproj" />
     <SampleProject Include="..\..\..\night-shift\src\NightShift\NightShift.csproj" />
     <SampleProject Include="..\..\..\planet-hopper\src\PlanetHopper\PlanetHopper.csproj" />
     <SampleProject Include="..\..\..\quiet-vale\src\QuietVale\QuietVale.csproj" />

@@ -9,6 +9,7 @@ Path                | Role
 `car-race`          | Arcade race against three cars
 `comet-karts`       | Kart race with items, in three worlds
 `dungeon-shooter`   | First-person shooter against skeletons, on three generated floors
+`lantern-sky`       | Flight with the wedge ship of XNA: eight regions with their weather, lanterns to light, thieves to chase, three bosses
 `night-shift`       | Driving game in an open city, with licences, races, a garage and tyres that lose their grip
 `planet-hopper`     | Third-person platform game over floating islands
 `quiet-vale`        | Role-playing game: a valley, a snowy road, old galleries, a harbour in the rain, a sunny island, a companion, stones that give spells
@@ -17,7 +18,7 @@ Path                | Role
 `tiny-civilization` | Turn-based strategy against one rival
 `war-of-realms`     | Turn-based war on hexagons, with allies and a group of heroes
 `launcher`          | Window that lists the samples and starts the chosen one: a new sample is added to its `Sample.cs` and its project file
-`shared`            | `SampleKit`: window, input, 3D shapes, animated models, text and screenshots, for every sample except `dungeon-slime`
+`shared`            | `SampleKit`: window, input, light and shadows, video settings, 3D shapes, animated models, text and screenshots, for every sample except `dungeon-slime`
 
 ## Working rules
 
@@ -112,6 +113,7 @@ A change to the drawing is checked on a screenshot, which the game takes by itse
 dotnet run --project car-race/src/CarRace -- --seed 1 --hold Up --frames 400 --screenshot <file>.png
 ```
 
+`--size 3840x2160` and `--quality Light` set the picture.
 `--press Enter,F` presses keys one after the other, and `--hold Up,Space` keeps keys down.
 
 ## Continuous integration

@@ -17,6 +17,7 @@ Key                     | Xbox game pad        | Action
 ------------------------|----------------------|-------------------------------
 Up and Down, or W and S | Left stick or D-pad  | Choose a game
 Enter, Space or a click | A or Start           | Play
+F10                     |                      | Set the picture of every sample
 F11                     | Right stick, pressed | Switch to full screen and back
 Escape                  | Back                 | Quit
 

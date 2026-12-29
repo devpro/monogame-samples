@@ -12,6 +12,7 @@ Sample                                           | Game                         
 [Car race](car-race/README.md)                   | Three laps against three cars                | Car physics, racing line, sound, tyre smoke
 [Comet Karts](comet-karts/README.md)             | Kart race with items, in three worlds        | Hills, drift, computer drivers, baked landscape
 [Dungeon shooter](dungeon-shooter/README.md)     | First-person shooter on three floors         | Mouse look, shots, monsters with states, gun view
+[Lantern Sky](lantern-sky/README.md)             | Flight that brings the light back to the sky | Wide lands, water, an FBX ship read at runtime, weather, music and recorded sounds
 [Night Shift](night-shift/README.md)             | Races and licences in an open city           | Tyre physics, racing line, garage, city in large blocks
 [Planet hopper](planet-hopper/README.md)         | Platform game over floating islands          | Third-person camera, jumps, glide, falling platforms
 [Quiet Vale](quiet-vale/README.md)               | Role-playing tale in five lands              | Open world, talks, slowed time, music made by the code
@@ -38,6 +39,7 @@ dotnet run --project rogue-3d/src/Rogue3D
 dotnet run --project car-race/src/CarRace
 dotnet run --project comet-karts/src/CometKarts
 dotnet run --project dungeon-shooter/src/DungeonShooter
+dotnet run --project lantern-sky/src/LanternSky
 dotnet run --project night-shift/src/NightShift
 dotnet run --project planet-hopper/src/PlanetHopper
 dotnet run --project quiet-vale/src/QuietVale
@@ -48,5 +50,18 @@ dotnet run --project war-of-realms/src/WarOfRealms
 ```
 
 The letters and the digits are read by their position: WASD is ZQSD on an AZERTY keyboard.
+
+## Picture
+
+F10 opens the picture settings in every game except Dungeon Slime, and all of them share one choice.
+
+Quality   | For
+----------|------------------------------------------------------------------------------------
+Beautiful | A strong graphics card, and the choice at the start: finer than the screen, with soft shadows and glow
+Balanced  | A high refresh rate, or a laptop
+Light     | An old computer
+
+The texts are always drawn at the pixels of the screen, up to 4K and more.
+They use the font [Overpass](https://github.com/RedHatOfficial/Overpass), under the SIL Open Font License 1.1.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to change them.
