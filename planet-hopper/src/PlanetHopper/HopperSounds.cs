@@ -116,6 +116,52 @@ public sealed class HopperSounds : IDisposable
             case AdventureEventKind.LevelUp:
                 Play("coin", 0.4f, 0.9f);
                 break;
+            case AdventureEventKind.Swim:
+                Play("jump", 0.16f, -0.7f);
+                break;
+            case AdventureEventKind.Splash:
+                Play("land", 0.4f, -0.4f);
+                break;
+            case AdventureEventKind.Geyser:
+                Play("jump", 0.5f, -0.9f);
+                break;
+            case AdventureEventKind.MoonSwap:
+                // comes with each jump, so it is hardly louder than the steps
+                Play("coin", 0.08f, -0.8f);
+                break;
+            case AdventureEventKind.SnowballBroken:
+                Play("break", 0.35f, 0.2f);
+                break;
+            case AdventureEventKind.CrystalBroken:
+                Play("break", 0.5f, 0.7f);
+                break;
+            case AdventureEventKind.Bell:
+                Play("coin", 0.5f, -0.9f);
+                break;
+            case AdventureEventKind.GateOpen:
+                Play("land", 0.5f, -0.8f);
+                break;
+            case AdventureEventKind.Blocked:
+                Play("land", 0.3f, 0.7f);
+                break;
+            case AdventureEventKind.Roll:
+            case AdventureEventKind.Dive:
+            case AdventureEventKind.Throw:
+                Play("jump", 0.22f, -0.6f);
+                break;
+            case AdventureEventKind.Charge:
+                Play("fall", 0.3f, -0.5f);
+                break;
+            case AdventureEventKind.Returned:
+                Play("land", 0.45f, 0.4f);
+                break;
+            case AdventureEventKind.FloodCalled:
+            case AdventureEventKind.Inhale:
+                Play("fall", 0.35f, -1);
+                break;
+            case AdventureEventKind.Swallowed:
+                Play("coin", 0.4f, -0.7f);
+                break;
             case AdventureEventKind.Hurt:
                 Play("land", 0.6f, -0.5f);
                 break;

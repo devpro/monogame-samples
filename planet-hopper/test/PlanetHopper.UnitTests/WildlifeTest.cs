@@ -101,20 +101,17 @@ public class WildlifeTest
     }
 
     [Theory]
-    [InlineData(PlanetKind.Rust)]
-    [InlineData(PlanetKind.Gale)]
-    [InlineData(PlanetKind.Moon)]
-    [InlineData(PlanetKind.Snow)]
-    [InlineData(PlanetKind.Sea)]
-    public void Creatures_AndCrates_StandOnTheIslands(PlanetKind planet)
+    [MemberData(nameof(LevelTest.Kinds), MemberType = typeof(LevelTest))]
+    public void Creatures_AndCrates_StandOnTheIslands(LevelKind level)
     {
-        var adventure = new Adventure(new Random(1), null, planet);
+        var adventure = new Adventure(new Random(1), null, level);
         adventure.Crates.Should().OnlyContain(crate => Wildlife.FindGround(adventure.Course.Solids, crate) == crate.Y);
         adventure.Crates.Should().NotContain(crate => adventure.Course.Solids.Any(solid =>
             solid.Contains(crate + new Vector3(0, 0.5f, 0)) != ContainmentType.Disjoint));
         Wildlife.FindGround(adventure.Course.Solids, adventure.Course.Stall + new Vector3(0, 0, 1.4f)).Should().Be(adventure.Course.Stall.Y);
 
-        adventure.Wildlife.Creatures.Should().OnlyContain(creature => adventure.FindGround(creature.Home) == creature.Home.Y);
+        adventure.Wildlife.Creatures.Should().OnlyContain(creature =>
+            creature.CanFly ? adventure.FindGround(creature.Home) != null : adventure.FindGround(creature.Home) == creature.Home.Y);
         adventure.Wildlife.Creatures.Should().OnlyContain(creature => !adventure.Solids.Any(solid =>
             solid.Contains(creature.Center) != ContainmentType.Disjoint));
     }

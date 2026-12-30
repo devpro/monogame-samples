@@ -12,7 +12,37 @@ public enum CreatureKind
     /// <summary>
     /// Is a mushroom that stays in its place and blows spores.
     /// </summary>
-    Puffcap
+    Puffcap,
+
+    /// <summary>
+    /// Is a beast in plates of rust, which rolls straight ahead and is dizzy after it.
+    /// </summary>
+    Tumbler,
+
+    /// <summary>
+    /// Is a small moth, which hovers out of reach and swoops.
+    /// </summary>
+    Flutter,
+
+    /// <summary>
+    /// Is a shy ghost, which comes only while the hero looks away.
+    /// </summary>
+    Shade,
+
+    /// <summary>
+    /// Is a snail, whose shell slides over the ice after a hit and sweeps the others away.
+    /// </summary>
+    Curler,
+
+    /// <summary>
+    /// Is a shell that opens slowly and snaps. Only its inside is soft.
+    /// </summary>
+    Clam,
+
+    /// <summary>
+    /// Is a round fish, which grows spikes for a while.
+    /// </summary>
+    Puffling
 }
 
 public enum CreatureState
@@ -67,6 +97,26 @@ public sealed class Creature(CreatureKind kind, Vector3 home)
     /// Gets or sets how much a puffcap has swollen. It blows at 1.
     /// </summary>
     public float Breath { get; set; }
+
+    /// <summary>
+    /// Gets or sets the time that is left of a roll, a swoop or a slide.
+    /// </summary>
+    public float Rush { get; set; }
+
+    /// <summary>
+    /// Gets or sets the way of a roll, a swoop or a slide.
+    /// </summary>
+    public Vector3 Aim { get; set; }
+
+    /// <summary>
+    /// Gets whether it needs no ground under it.
+    /// </summary>
+    public bool CanFly => Kind is CreatureKind.Flutter or CreatureKind.Shade or CreatureKind.Puffling;
+
+    /// <summary>
+    /// Gets whether a spin and a bounce do nothing to it at this moment.
+    /// </summary>
+    public bool IsArmored => (Kind == CreatureKind.Clam && Breath < 0.5f) || (Kind == CreatureKind.Puffling && Rush > 0);
 
     public Vector3 Center => Position + new Vector3(0, Height / 2, 0);
 

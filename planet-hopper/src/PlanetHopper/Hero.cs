@@ -10,7 +10,18 @@ public readonly record struct Orders(
     bool IsDronePressed = false);
 
 /// <summary>
-/// Moves the hero: runs, jumps twice, glides and spins.
+/// The air or the water around the hero: the speed that lifts a glide, the speed that carries it aside, and the height of the surface of the water.
+/// </summary>
+public readonly record struct Air(float Lift, Vector3 Push = default, float? Surface = null)
+{
+    public static implicit operator Air(float lift)
+    {
+        return new Air(lift);
+    }
+}
+
+/// <summary>
+/// Moves the hero: runs, jumps twice, glides, swims and spins.
 /// </summary>
 public sealed class Hero(Vector3 position, float gravity = 1, float grip = 1)
 {
@@ -25,6 +36,12 @@ public sealed class Hero(Vector3 position, float gravity = 1, float grip = 1)
     private const float SecondJumpSpeed = 10.6f;
     private const float GlideSpeed = 2.2f;
     private const float MaxFallSpeed = 24;
+    private const float SwimShare = 0.85f;
+    private const float RiseSpeed = 5.2f;
+    private const float SinkSpeed = 2.4f;
+
+    // is the part of the body that the water covers when the hero swims
+    private const float SwimDepth = 0.9f;
 
     // accepts a jump a little after an edge and a little before the ground, which feels fair to the player
     private const float LateJumpTime = 0.11f;
@@ -53,6 +70,8 @@ public sealed class Hero(Vector3 position, float gravity = 1, float grip = 1)
 
     public bool IsGliding { get; private set; }
 
+    public bool IsSwimming { get; private set; }
+
     public float SpinLeft { get; private set; }
 
     public bool IsSpinning => SpinLeft > 0;
@@ -61,6 +80,11 @@ public sealed class Hero(Vector3 position, float gravity = 1, float grip = 1)
     /// Tells if a jump has started in the last step.
     /// </summary>
     public bool HasJumped { get; private set; }
+
+    /// <summary>
+    /// Tells if this jump has started from the ground.
+    /// </summary>
+    public bool HasLeftGround { get; private set; }
 
     /// <summary>
     /// Gets the speed of the fall that ended in the last step, or zero.
@@ -92,6 +116,15 @@ public sealed class Hero(Vector3 position, float gravity = 1, float grip = 1)
     }
 
     /// <summary>
+    /// Moves the hero with the ferry under its feet.
+    /// </summary>
+    public void Carry(Vector3 move, IReadOnlyList<BoundingBox> solids)
+    {
+        Shift(move, solids);
+        Position += new Vector3(0, move.Y, 0);
+    }
+
+    /// <summary>
     /// Sends the hero up from a creature or a jellyfish, and gives the second jump back.
     /// </summary>
     public void Bounce(float speed = 11)
@@ -101,11 +134,12 @@ public sealed class Hero(Vector3 position, float gravity = 1, float grip = 1)
     }
 
     /// <summary>
-    /// Moves the hero. The wind is the speed of the air that lifts a glide, or zero.
+    /// Moves the hero in the air or in the water around it.
     /// </summary>
-    public void Update(Orders orders, IReadOnlyList<BoundingBox> solids, float elapsed, float wind = 0)
+    public void Update(Orders orders, IReadOnlyList<BoundingBox> solids, float elapsed, Air air = default)
     {
-        (HasJumped, LandingSpeed) = (false, 0);
+        (HasJumped, HasLeftGround, LandingSpeed) = (false, false, 0);
+        IsSwimming = Position.Y + SwimDepth < air.Surface;
         SpinLeft = orders.IsSpinPressed && !IsSpinning ? SpinTime : MathF.Max(0, SpinLeft - elapsed);
         _airTime = IsGrounded ? 0 : _airTime + elapsed;
         _wishTime = orders.IsJumpPressed ? 0 : MathF.Min(_wishTime + elapsed, 1);
@@ -115,20 +149,31 @@ public sealed class Hero(Vector3 position, float gravity = 1, float grip = 1)
             Run(orders.Move, elapsed);
         }
 
+        if (IsSwimming)
+        {
+            Swim(orders, air, solids, elapsed);
+            return;
+        }
+
         Jump(orders);
 
         // averages the speed over the step, so that a jump is as high at any frame rate
         var before = _velocity.Y;
         // waits after a press, because the press may ask for a jump from the ground that is near
-        IsGliding = orders.IsJumpHeld && !IsGrounded && !_hasSecondJump && (_velocity.Y < 0 || (IsGliding && wind > 0)) && _wishTime > EarlyJumpTime;
-        if (IsGliding && wind > 0)
+        IsGliding = orders.IsJumpHeld && !IsGrounded && !_hasSecondJump && (_velocity.Y < 0 || (IsGliding && air.Lift > 0)) && _wishTime > EarlyJumpTime;
+        if (IsGliding && air.Lift > 0)
         {
-            _velocity.Y = MathHelper.Lerp(_velocity.Y, wind, 1 - MathF.Exp(-3 * elapsed));
+            _velocity.Y = MathHelper.Lerp(_velocity.Y, air.Lift, 1 - MathF.Exp(-3 * elapsed));
         }
         else
         {
             var pull = (_velocity.Y > 0 ? RiseGravity : FallGravity) * gravity;
             _velocity.Y = MathF.Max(_velocity.Y - (pull * elapsed), IsGliding ? -GlideSpeed : -MaxFallSpeed);
+        }
+
+        if (IsGliding && air.Push != Vector3.Zero)
+        {
+            Shift(air.Push * elapsed, solids);
         }
 
         MoveAside(new Vector3(_velocity.X * elapsed, 0, 0), solids);
@@ -146,6 +191,29 @@ public sealed class Hero(Vector3 position, float gravity = 1, float grip = 1)
         return a.Min.X < b.Max.X && a.Max.X > b.Min.X && a.Min.Z < b.Max.Z && a.Max.Z > b.Min.Z;
     }
 
+    /// <summary>
+    /// Rises while the jump is held and sinks slowly without it, so that one button is enough under the water.
+    /// </summary>
+    private void Swim(Orders orders, Air air, IReadOnlyList<BoundingBox> solids, float elapsed)
+    {
+        IsGliding = false;
+        var before = _velocity.Y;
+        _velocity.Y = MathHelper.Lerp(_velocity.Y, orders.IsJumpHeld ? RiseSpeed : -SinkSpeed, 1 - MathF.Exp(-4 * elapsed));
+        if (orders.IsJumpPressed)
+        {
+            // answers at once to a press, as a jump does
+            _velocity.Y = MathF.Max(_velocity.Y, RiseSpeed);
+            HasJumped = true;
+        }
+
+        var move = (_velocity * SwimShare) + new Vector3(air.Push.X, 0, air.Push.Z);
+        MoveAside(new Vector3(move.X * elapsed, 0, 0), solids);
+        MoveAside(new Vector3(0, 0, move.Z * elapsed), solids);
+        MoveUp((((before + _velocity.Y) / 2) + air.Push.Y) * elapsed, solids);
+        // keeps a jump for the surface, which lets the hero leap out of the water
+        (_hasSecondJump, _isRising) = (true, false);
+    }
+
     private void Run(Vector2 move, float elapsed)
     {
         if (move.LengthSquared() > 1)
@@ -154,7 +222,7 @@ public sealed class Hero(Vector3 position, float gravity = 1, float grip = 1)
         }
 
         // answers fast on the ground and in a glide, which is long enough to steer, and keeps some of the run in a jump
-        var answer = 1 - MathF.Exp(-(IsGliding ? 14 : IsGrounded ? 14 * grip : 6) * elapsed);
+        var answer = 1 - MathF.Exp(-(IsSwimming ? 5 : IsGliding ? 14 : IsGrounded ? 14 * grip : 6) * elapsed);
         _velocity.X = MathHelper.Lerp(_velocity.X, move.X * Speed, answer);
         _velocity.Z = MathHelper.Lerp(_velocity.Z, move.Y * Speed, answer);
         if (move.LengthSquared() > 0.01f)
@@ -170,6 +238,7 @@ public sealed class Hero(Vector3 position, float gravity = 1, float grip = 1)
         if (canJump && _wishTime < EarlyJumpTime)
         {
             Leap(JumpSpeed);
+            HasLeftGround = true;
         }
         else if (orders.IsJumpPressed && _hasSecondJump)
         {

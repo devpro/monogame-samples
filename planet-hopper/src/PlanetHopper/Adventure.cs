@@ -29,6 +29,23 @@ public enum AdventureEventKind
     Stomp,
     BossHit,
     BossCalmed,
+    Swim,
+    Splash,
+    Geyser,
+    MoonSwap,
+    SnowballBroken,
+    Bell,
+    GateOpen,
+    Blocked,
+    Roll,
+    Dive,
+    Charge,
+    CrystalBroken,
+    Throw,
+    Returned,
+    FloodCalled,
+    Inhale,
+    Swallowed,
     Won
 }
 
@@ -72,12 +89,16 @@ public sealed class Adventure
     private readonly List<AdventureEvent> _events = [];
     private readonly List<BoundingBox> _solids = [];
     private Vector3 _safePlace;
+    private float _clock;
+    private bool _wasSwimming;
+    private bool _hasStarted;
 
-    public Adventure(Random random, Backpack? backpack = null, PlanetKind planet = PlanetKind.Rust)
+    public Adventure(Random random, Backpack? backpack = null, LevelKind level = LevelKind.Garden)
     {
         _random = random;
-        Planet = Planet.Get(planet);
-        Course = new Course(planet);
+        Level = Level.Get(level);
+        Planet = Planet.Get(Level.Planet);
+        Course = new Course(level);
         Backpack = backpack ?? new Backpack();
         Health = Backpack.MaxHealth;
         Hero = new Hero(Course.Start, Planet.Gravity, Planet.Grip);
@@ -86,9 +107,11 @@ public sealed class Adventure
         _coins = [.. Course.Coins.Select(position => new Coin(position, Vector3.Zero, false))];
         TotalCoins = _coins.Count + (_crates.Count * CoinsInCrate) + (Course.Creatures.Count * CoinsInCreature) + (Course.BossHome is null ? 0 : CoinsInBoss);
         Wildlife = new Wildlife(Course.Creatures.Select(item => new Creature(item.Kind, item.Home)), Report, Backpack);
-        Boss = Course.BossHome is { } home ? new Boss(home, Wildlife, Report) : null;
+        Boss = Course.BossHome is { } home ? CreateBoss(home) : null;
         FindSolids();
     }
+
+    public Level Level { get; }
 
     public Planet Planet { get; }
 
@@ -172,14 +195,19 @@ public sealed class Adventure
             Time += elapsed;
         }
 
-        foreach (var platform in Course.Platforms)
+        // goes on after the end, so that nothing stops in the air
+        _clock += elapsed;
+        var ground = FindBlock();
+        Course.Flood = Boss?.Flood ?? 0;
+        Course.Update(_clock, elapsed);
+        FindSolids();
+        if (ground is not null)
         {
-            platform.Update(elapsed);
+            Hero.Carry(ground.Move, _solids);
         }
 
-        FindSolids();
         var wasSpinning = Hero.IsSpinning;
-        Hero.Update(orders, _solids, elapsed, Course.GetWind(Hero.Position));
+        Hero.Update(orders, _solids, elapsed, Course.GetAir(Hero.Position));
         if (Hero.IsSpinning && !wasSpinning)
         {
             Report(AdventureEventKind.Spin, Hero.Position);
@@ -187,7 +215,20 @@ public sealed class Adventure
 
         if (Hero.HasJumped)
         {
-            Report(AdventureEventKind.Jump, Hero.Position);
+            Report(Hero.IsSwimming ? AdventureEventKind.Swim : AdventureEventKind.Jump, Hero.Position);
+        }
+
+        if (Hero.IsSwimming != _wasSwimming)
+        {
+            _wasSwimming = Hero.IsSwimming;
+            Report(AdventureEventKind.Splash, Hero.Position);
+        }
+
+        if (Hero.HasLeftGround && Course.MoonStones.Count > 0)
+        {
+            Course.SwapMoons();
+            FindSolids();
+            Report(AdventureEventKind.MoonSwap, Hero.Position);
         }
 
         if (Hero.LandingSpeed > 4)
@@ -196,10 +237,16 @@ public sealed class Adventure
         }
 
         BounceOnJellyfish();
+        RideGeyser();
         TouchGround();
+        MeetSnowballs();
+        RingBells();
         BreakCrates();
         ShieldTime = MathF.Max(0, ShieldTime - elapsed);
-        if (Wildlife.Update(Hero, orders.IsBubblePressed, _solids, elapsed, orders.IsDronePressed) is { } source)
+        Wildlife.BubbleTarget = Boss?.BubbleTarget;
+        // lets the player look around first, because the creatures wait for the first move
+        _hasStarted |= orders != default || Vector3.Distance(Hero.Position, Course.Start) > 1;
+        if (_hasStarted && Wildlife.Update(Hero, orders.IsBubblePressed, _solids, elapsed, orders.IsDronePressed) is { } source)
         {
             Hurt(source);
         }
@@ -210,10 +257,10 @@ public sealed class Adventure
         }
 
         MoveCoins(elapsed);
-        if (!IsWon && IsAtShip && (Boss is null || Boss.State == BossState.Calm))
+        if (!IsWon && IsAtShip && Boss is null or { IsCalm: true })
         {
             IsWon = true;
-            Backpack.AddRecord(new PlanetRecord(Planet.Kind, Time, CoinCount));
+            Backpack.AddRecord(new LevelRecord(Level.Kind, Time, CoinCount));
             Report(AdventureEventKind.Won, Hero.Position);
         }
     }
@@ -224,6 +271,32 @@ public sealed class Adventure
     public float? FindGround(Vector3 position)
     {
         return Wildlife.FindGround(_solids, position);
+    }
+
+    private Boss CreateBoss(Vector3 home)
+    {
+        return Planet.Kind switch
+        {
+            PlanetKind.Gale => new Duskwing(home, Report),
+            PlanetKind.Moon => new Hornhush(home, Report),
+            PlanetKind.Snow => new OldRime(home, Report),
+            PlanetKind.Sea => new BaronPinch(home, Report),
+            PlanetKind.Deep => new Lanternmaw(home, Wildlife, Report),
+            _ => new Grandmoss(home, Wildlife, Report)
+        };
+    }
+
+    /// <summary>
+    /// Finds the ferry or the raft that carries the hero.
+    /// </summary>
+    private Block? FindBlock()
+    {
+        var feet = Hero.Position;
+        return Hero.IsGrounded
+            ? Course.Blocks.FirstOrDefault(block => block.IsSolid && MathF.Abs(block.Top.Y - feet.Y) < 0.05f
+                && feet.X + Hero.HalfWidth > block.Bounds.Min.X && feet.X - Hero.HalfWidth < block.Bounds.Max.X
+                && feet.Z + Hero.HalfWidth > block.Bounds.Min.Z && feet.Z - Hero.HalfWidth < block.Bounds.Max.Z)
+            : null;
     }
 
     private void Report(AdventureEventKind kind, Vector3 position)
@@ -268,6 +341,8 @@ public sealed class Adventure
         _solids.Clear();
         _solids.AddRange(Course.Solids);
         _solids.AddRange(Course.Platforms.Select(platform => platform.Bounds));
+        _solids.AddRange(Course.Blocks.Where(block => block.IsSolid).Select(block => block.Bounds));
+        _solids.AddRange(Boss?.Solids ?? []);
         _solids.AddRange(_crates.Select(crate =>
             new BoundingBox(
                 crate - new Vector3(CrateSize / 2, 0, CrateSize / 2),
@@ -295,7 +370,21 @@ public sealed class Adventure
             platform?.Touch();
             _safePlace = IsSafe(feet) ? feet : _safePlace;
         }
-        else if (feet.Y < Course.Depth)
+        else if (Hero.IsSwimming)
+        {
+            // keeps a place in the water too, but never next to a creature
+            var isQuiet = ShieldTime <= 0 && Wildlife.Creatures.All(creature => Vector3.Distance(creature.Position, feet) > 9) && Boss is not { IsAwake: true };
+            _safePlace = isQuiet ? feet : _safePlace;
+        }
+
+        if (feet.Y < Course.SeaLevel && Course.Flood > 0.3f)
+        {
+            // throws the hero up instead of taking it back, so that a rock is always in reach
+            Hurt(feet - new Vector3(0, 0, 0.1f));
+            Hero.Bounce(12);
+            Report(AdventureEventKind.Splash, feet);
+        }
+        else if (feet.Y < Course.SeaLevel)
         {
             Report(AdventureEventKind.Fall, _safePlace);
             Hero.Place(_safePlace);
@@ -309,8 +398,62 @@ public sealed class Adventure
     {
         const float margin = 0.6f;
         Vector3[] corners = [new(margin, 0, margin), new(-margin, 0, margin), new(margin, 0, -margin), new(-margin, 0, -margin)];
-        return corners.Select(corner => feet + corner).All(point => Course.Solids.Any(solid => MathF.Abs(solid.Max.Y - feet.Y) < 0.1f
+        // forgets a stone that the tide covers
+        return feet.Y > Course.Depth + Course.Tide && corners.Select(corner => feet + corner).All(point => Course.Solids.Any(solid => MathF.Abs(solid.Max.Y - feet.Y) < 0.1f
             && point.X >= solid.Min.X && point.X <= solid.Max.X && point.Z >= solid.Min.Z && point.Z <= solid.Max.Z));
+    }
+
+    private void RideGeyser()
+    {
+        var feet = Hero.Position;
+        var geyser = Course.Geysers.FirstOrDefault(geyser => geyser.IsBlowing && feet.Y > geyser.Position.Y - 0.2f && feet.Y < geyser.Position.Y + 2
+            && Vector2.Distance(new Vector2(feet.X, feet.Z), new Vector2(geyser.Position.X, geyser.Position.Z)) < Geyser.Radius);
+        if (geyser is not null && Hero.Velocity.Y < 12)
+        {
+            Hero.Bounce(Geyser.Speed);
+            Report(AdventureEventKind.Geyser, geyser.Position);
+        }
+    }
+
+    private void MeetSnowballs()
+    {
+        var chest = Hero.Position + new Vector3(0, 0.7f, 0);
+        foreach (var snowball in Course.Snowballs.ToList())
+        {
+            var distance = Vector3.Distance(snowball.Position, chest);
+            var isBroken = Hero.IsSpinning && distance < Snowball.Radius + SpinReach - 0.6f;
+            if (!isBroken && distance > (Snowball.Radius * snowball.Size) + 0.45f)
+            {
+                continue;
+            }
+
+            Course.Break(snowball);
+            Report(AdventureEventKind.SnowballBroken, snowball.Position);
+            if (!isBroken)
+            {
+                Hurt(snowball.Position);
+            }
+        }
+    }
+
+    private void RingBells()
+    {
+        var chest = Hero.Position + new Vector3(0, 0.7f, 0);
+        foreach (var gate in Course.Gates)
+        {
+            var bell = gate.Bells.FirstOrDefault(bell => !bell.IsRung && Vector3.Distance(bell.Position, chest) < Bell.Reach);
+            if (!Hero.IsSpinning || bell is null)
+            {
+                continue;
+            }
+
+            bell.Ring();
+            Report(AdventureEventKind.Bell, bell.Position);
+            if (gate.IsOpen)
+            {
+                Report(AdventureEventKind.GateOpen, gate.Top - new Vector3(0, Gate.Height / 2, 0));
+            }
+        }
     }
 
     private void BreakCrates()

@@ -11,7 +11,7 @@ public enum OfferKind
 /// What the disk keeps of a backpack. A gadget without a use count is not bought.
 /// </summary>
 public sealed record BackpackData(int Purse, bool HasHeart, int BubbleUses, int? MagnetUses, int? DroneUses,
-    IReadOnlyList<PlanetRecord>? Records = null);
+    IReadOnlyList<LevelRecord>? Records = null);
 
 /// <summary>
 /// A gadget, which grows when it is used. The level is zero until the hero has it.
@@ -77,7 +77,7 @@ public sealed class Backpack
 {
     public const int StartHealth = 4;
 
-    private readonly Dictionary<PlanetKind, PlanetRecord> _records = [];
+    private readonly Dictionary<LevelKind, LevelRecord> _records = [];
 
     public Backpack()
     {
@@ -88,10 +88,10 @@ public sealed class Backpack
         Purse = Math.Max(0, data.Purse);
         MaxHealth += data.HasHeart ? 1 : 0;
         Bubble.Restore(data.BubbleUses);
-        // ignores a planet that does not exist, because a damaged file can hold any number
-        foreach (var record in (data.Records ?? []).Where(record => record is not null && Enum.IsDefined(record.Planet)))
+        // ignores a level that does not exist, because a damaged file can hold any number
+        foreach (var record in (data.Records ?? []).Where(record => record is not null && Enum.IsDefined(record.Level)))
         {
-            _records[record.Planet] = record;
+            _records[record.Level] = record;
         }
 
         if (data.MagnetUses is { } magnetUses)
@@ -131,18 +131,18 @@ public sealed class Backpack
             Purse, IsSold(OfferKind.Heart), Bubble.Uses, Magnet.Level > 0 ? Magnet.Uses : null, Drone.Level > 0 ? Drone.Uses : null, [.. _records.Values]);
     }
 
-    public PlanetRecord? GetRecord(PlanetKind planet)
+    public LevelRecord? GetRecord(LevelKind level)
     {
-        return _records.GetValueOrDefault(planet);
+        return _records.GetValueOrDefault(level);
     }
 
     /// <summary>
     /// Keeps the best time and the most coins, which can come from two flights.
     /// </summary>
-    public void AddRecord(PlanetRecord record)
+    public void AddRecord(LevelRecord record)
     {
-        _records[record.Planet] = GetRecord(record.Planet) is { } last
-            ? new PlanetRecord(record.Planet, MathF.Min(last.Time, record.Time), Math.Max(last.Coins, record.Coins))
+        _records[record.Level] = GetRecord(record.Level) is { } last
+            ? new LevelRecord(record.Level, MathF.Min(last.Time, record.Time), Math.Max(last.Coins, record.Coins))
             : record;
     }
 

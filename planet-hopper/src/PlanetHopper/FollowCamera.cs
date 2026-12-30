@@ -70,7 +70,7 @@ public sealed class FollowCamera
         // follows a jump softly, because a view that goes up and down each time is tiring
         var target = hero.Position + new Vector3(0, 1.3f, 0);
         var isFar = target.Y < _focus.Y - 1.5f || target.Y > _focus.Y + 3;
-        var rise = hero.IsGrounded || isFar ? 7 : 1.6f;
+        var rise = hero.IsGrounded || hero.IsSwimming || isFar ? 7 : 1.6f;
         _focus = new Vector3(
             MathHelper.Lerp(_focus.X, target.X, 1 - MathF.Exp(-14 * elapsed)),
             MathHelper.Lerp(_focus.Y, target.Y, 1 - MathF.Exp(-rise * elapsed)),

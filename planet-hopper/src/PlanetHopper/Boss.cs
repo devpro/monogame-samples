@@ -2,17 +2,6 @@ using Microsoft.Xna.Framework;
 
 namespace PlanetHopper;
 
-public enum BossState
-{
-    Asleep,
-    Walking,
-    Rearing,
-    Resting,
-    Shaking,
-    Hurt,
-    Calm
-}
-
 /// <summary>
 /// A ring that runs over the ground after a stomp.
 /// </summary>
@@ -34,106 +23,169 @@ public sealed class Wave(Vector3 center)
 }
 
 /// <summary>
-/// The Grandmoss, an old and huge grumble with a garden on its back, which sleeps in front of the ship.
-/// Only a hero that bounces from a bubble is high enough to land on its flowers.
+/// The giant at the end of a planet. It loses three hits, then it is calm and lets the ship leave.
 /// </summary>
-public sealed class Boss(Vector3 home, Wildlife wildlife, Action<AdventureEventKind, Vector3> report)
+public abstract class Boss(Vector3 home, Action<AdventureEventKind, Vector3> report)
 {
-    public const float Radius = 2.2f;
-
-    // is higher than two jumps from the ground, which reach 4.2 m
-    public const float Height = 4.6f;
     public const int MaxHealth = 3;
-    public const float RearTime = 0.9f;
 
-    private const float FlowerMargin = 0.3f;
-    private const float WakeRange = 9.5f;
-    private const float LureRange = 14;
-    private const int MaxMinions = 2;
-
-    private readonly Vector3 _home = home;
     private readonly List<Wave> _waves = [];
 
-    public BossState State { get; private set; }
+    public abstract string Name { get; }
 
     /// <summary>
-    /// Gets the time since the state has changed.
+    /// Gets how to beat it, in one sentence.
     /// </summary>
-    public float Time { get; private set; }
+    public abstract string Hint { get; }
 
-    public Vector3 Position { get; private set; } = home;
+    public abstract bool IsAwake { get; }
 
-    public float Heading { get; private set; } = MathHelper.Pi;
+    public abstract bool IsCalm { get; }
+
+    public Vector3 Home { get; } = home;
+
+    public Vector3 Position { get; protected set; } = home;
+
+    public float Heading { get; protected set; } = MathHelper.Pi;
 
     /// <summary>
-    /// Gets the box inside the round body, only for the camera.
+    /// Gets the number of hits that are left.
     /// </summary>
-    public BoundingBox Bounds => new(Position - new Vector3(1.9f, 0, 1.9f), Position + new Vector3(1.9f, 4.1f, 1.9f));
+    public int Health { get; protected set; } = MaxHealth;
 
     /// <summary>
-    /// Gets the number of flowers that are left.
+    /// Gets the direction of the eyes.
     /// </summary>
-    public int Health { get; private set; } = MaxHealth;
+    public Vector3 Ahead => new(-MathF.Sin(Heading), 0, -MathF.Cos(Heading));
 
     public IReadOnlyList<Wave> Waves => _waves;
 
-    public bool IsAwake => State is not BossState.Asleep and not BossState.Calm;
+    /// <summary>
+    /// Gets the box that would hide the hero from the camera, if there is one.
+    /// </summary>
+    public virtual BoundingBox? Bounds => null;
+
+    /// <summary>
+    /// Gets the walls that belong to the boss.
+    /// </summary>
+    public virtual IReadOnlyList<BoundingBox> Solids => [];
+
+    /// <summary>
+    /// Gets how high the boss has called the sea.
+    /// </summary>
+    public virtual float Flood => 0;
+
+    /// <summary>
+    /// Gets the place that a bubble looks for, if there is one.
+    /// </summary>
+    public virtual Vector3? BubbleTarget => null;
 
     /// <summary>
     /// Moves the boss, and gives the place that has hurt the hero, if any.
     /// </summary>
-    public Vector3? Update(Hero hero, IReadOnlyList<BoundingBox> solids, float elapsed)
+    public abstract Vector3? Update(Hero hero, IReadOnlyList<BoundingBox> solids, float elapsed);
+
+    protected static Vector2 Flat(Vector3 value)
     {
-        Time += elapsed;
-        var target = wildlife.FindLure(Position, LureRange) ?? hero.Position;
-        switch (State)
-        {
-            case BossState.Asleep:
-                if (hero.IsGrounded && Vector3.Distance(hero.Position, Position) < WakeRange)
-                {
-                    Enter(BossState.Walking);
-                    report(AdventureEventKind.BossAwake, Position);
-                }
-
-                break;
-            case BossState.Walking:
-                Walk(target, elapsed);
-                // hurries when it loses its flowers
-                EnterAfter(1.3f + (Health * 0.3f), BossState.Rearing);
-                break;
-            case BossState.Rearing:
-                if (EnterAfter(RearTime, BossState.Resting))
-                {
-                    _waves.Add(new Wave(Position));
-                    report(AdventureEventKind.Stomp, Position);
-                }
-
-                break;
-            case BossState.Resting:
-                EnterAfter(1.4f, wildlife.Creatures.Count(creature => creature.IsMinion) < MaxMinions ? BossState.Shaking : BossState.Walking);
-                break;
-            case BossState.Shaking:
-                if (EnterAfter(1, BossState.Walking))
-                {
-                    DropMinions();
-                }
-
-                break;
-            case BossState.Hurt:
-                EnterAfter(1.8f, BossState.Walking);
-                break;
-        }
-
-        var isHurt = MoveWaves(hero, elapsed);
-        return Touch(hero, solids) || isHurt ? Position : null;
+        return new Vector2(value.X, value.Z);
     }
 
-    private void Enter(BossState state)
+    protected void Report(AdventureEventKind kind, Vector3 position)
+    {
+        report(kind, position);
+    }
+
+    protected void AddWave(Vector3 center)
+    {
+        _waves.Add(new Wave(center));
+    }
+
+    /// <summary>
+    /// Moves the waves, and tells if one has hurt the hero.
+    /// </summary>
+    protected bool MoveWaves(Hero hero, float elapsed)
+    {
+        var isHurt = false;
+        foreach (var wave in _waves)
+        {
+            wave.Update(elapsed);
+            var isLow = MathF.Abs(hero.Position.Y - wave.Center.Y) < 0.35f;
+            isHurt |= isLow && MathF.Abs(Vector2.Distance(Flat(hero.Position), Flat(wave.Center)) - wave.Radius) < Wave.HalfWidth;
+        }
+
+        _waves.RemoveAll(wave => wave.Radius > Wave.Reach);
+        return isHurt;
+    }
+
+    /// <summary>
+    /// Turns the eyes to a place, at a speed where 3 is slow and 8 is fast.
+    /// </summary>
+    protected void Face(Vector3 place, float speed, float elapsed)
+    {
+        var offset = Flat(place - Position);
+        if (offset.Length() > 0.3f)
+        {
+            var turn = MathHelper.WrapAngle(MathF.Atan2(-offset.X, -offset.Y) - Heading);
+            Heading = MathHelper.WrapAngle(Heading + (turn * (1 - MathF.Exp(-speed * elapsed))));
+        }
+    }
+
+    /// <summary>
+    /// Pushes the hero out of a round body, which would hide it. Tells if they touch.
+    /// </summary>
+    protected bool KeepOut(Hero hero, IReadOnlyList<BoundingBox> solids, float radius, float height)
+    {
+        var offset = Flat(hero.Position - Position);
+        var distance = offset.Length();
+        var reach = radius + Hero.HalfWidth;
+        if (distance > reach || hero.Position.Y > Position.Y + height || hero.Position.Y + Hero.Height < Position.Y)
+        {
+            return false;
+        }
+
+        var shift = (distance > 0.01f ? offset / distance : Vector2.UnitY) * (reach - distance);
+        hero.Shift(new Vector3(shift.X, 0, shift.Y), solids);
+        return true;
+    }
+
+    protected void ClearWaves()
+    {
+        _waves.Clear();
+    }
+}
+
+/// <summary>
+/// A boss that is always in one state, such as asleep or tired.
+/// </summary>
+public abstract class Boss<TState> : Boss
+    where TState : struct, Enum
+{
+    private readonly TState _asleep;
+    private readonly TState _calm;
+
+    protected Boss(Vector3 home, Action<AdventureEventKind, Vector3> report, TState asleep, TState calm)
+        : base(home, report)
+    {
+        (_asleep, _calm, State) = (asleep, calm, asleep);
+    }
+
+    public TState State { get; private set; }
+
+    /// <summary>
+    /// Gets the time since the state has changed.
+    /// </summary>
+    public float Time { get; protected set; }
+
+    public override bool IsAwake => !State.Equals(_asleep) && !State.Equals(_calm);
+
+    public override bool IsCalm => State.Equals(_calm);
+
+    protected void Enter(TState state)
     {
         (State, Time) = (state, 0);
     }
 
-    private bool EnterAfter(float time, BossState state)
+    protected bool EnterAfter(float time, TState state)
     {
         if (Time < time)
         {
@@ -144,87 +196,20 @@ public sealed class Boss(Vector3 home, Wildlife wildlife, Action<AdventureEventK
         return true;
     }
 
-    private void Walk(Vector3 target, float elapsed)
+    protected void Wake(TState state)
     {
-        var offset = new Vector2(target.X - Position.X, target.Z - Position.Z);
-        if (offset.Length() < 0.5f)
-        {
-            return;
-        }
-
-        var direction = Vector2.Normalize(offset);
-        var turn = MathHelper.WrapAngle(MathF.Atan2(-direction.X, -direction.Y) - Heading);
-        Heading = MathHelper.WrapAngle(Heading + (turn * (1 - MathF.Exp(-3 * elapsed))));
-
-        // stays between the edge of the island and the ship
-        var step = direction * 1.6f * elapsed;
-        Position = new Vector3(
-            MathHelper.Clamp(Position.X + step.X, _home.X - 7, _home.X + 7), Position.Y,
-            MathHelper.Clamp(Position.Z + step.Y, _home.Z - 1.5f, _home.Z + 3));
-    }
-
-    private void DropMinions()
-    {
-        var right = new Vector3(MathF.Cos(Heading), 0, -MathF.Sin(Heading));
-        for (var side = -1; side <= 1; side += 2)
-        {
-            wildlife.AddMinion(Position + (right * side * 1.8f) + new Vector3(0, 2.2f, 0), (right * side * 3) + new Vector3(0, 5, 0));
-        }
-    }
-
-    private bool MoveWaves(Hero hero, float elapsed)
-    {
-        var isHurt = false;
-        foreach (var wave in _waves)
-        {
-            wave.Update(elapsed);
-            var distance = Vector2.Distance(new Vector2(hero.Position.X, hero.Position.Z), new Vector2(wave.Center.X, wave.Center.Z));
-            var isLow = MathF.Abs(hero.Position.Y - wave.Center.Y) < 0.35f;
-            isHurt |= isLow && MathF.Abs(distance - wave.Radius) < Wave.HalfWidth;
-        }
-
-        _waves.RemoveAll(wave => wave.Radius > Wave.Reach);
-        return isHurt;
+        Enter(state);
+        Report(AdventureEventKind.BossAwake, Position);
     }
 
     /// <summary>
-    /// Makes the hero and the boss meet. Tells if the hero is hurt.
+    /// Takes one hit away. The boss is calm after the last one.
     /// </summary>
-    private bool Touch(Hero hero, IReadOnlyList<BoundingBox> solids)
-    {
-        var offset = new Vector2(hero.Position.X - Position.X, hero.Position.Z - Position.Z);
-        var distance = offset.Length();
-        var height = hero.Position.Y - Position.Y;
-        if (distance > Radius + Hero.HalfWidth || height > Height)
-        {
-            return false;
-        }
-
-        var away = distance > 0.01f ? offset / distance : Vector2.UnitY;
-        if (height > Height - FlowerMargin && hero.Velocity.Y < 0 && IsAwake && State != BossState.Hurt)
-        {
-            hero.Push(new Vector3(away.X * 7, 9, away.Y * 7));
-            LoseFlower();
-            return false;
-        }
-
-        // keeps the hero out of the body, which would hide it
-        var shift = away * (Radius + Hero.HalfWidth - distance);
-        hero.Shift(new Vector3(shift.X, 0, shift.Y), solids);
-
-        // lets the round shoulders slide, because only the feet and the belly are dangerous
-        return height < 3 && IsAwake && State != BossState.Hurt;
-    }
-
-    private void LoseFlower()
+    protected void LoseHealth(Vector3 place, TState hurt)
     {
         Health--;
-        _waves.Clear();
-        Enter(Health > 0 ? BossState.Hurt : BossState.Calm);
-        report(Health > 0 ? AdventureEventKind.BossHit : AdventureEventKind.BossCalmed, Position + new Vector3(0, Height, 0));
-        if (Health == 0)
-        {
-            wildlife.RemoveMinions();
-        }
+        ClearWaves();
+        Enter(Health > 0 ? hurt : _calm);
+        Report(Health > 0 ? AdventureEventKind.BossHit : AdventureEventKind.BossCalmed, place);
     }
 }

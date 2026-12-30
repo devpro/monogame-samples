@@ -5,7 +5,7 @@ namespace PlanetHopper;
 /// <summary>
 /// The rules of the creatures, their spores and the bubbles of the hero.
 /// </summary>
-public sealed class Wildlife
+public sealed partial class Wildlife
 {
     public const float SpinReach = 2.1f;
 
@@ -29,13 +29,13 @@ public sealed class Wildlife
     private static readonly float[] s_floatTime = [0, 4.5f, 7, 7];
     private static readonly float[] s_droneTime = [0, 5, 8, 8];
 
-
     private readonly Action<AdventureEventKind, Vector3> _report;
     private readonly List<Creature> _creatures;
     private readonly List<Shot> _bubbles = [];
     private readonly List<Shot> _spores = [];
     private readonly Backpack _backpack;
     private float _bubblePause;
+    private Vector3? _bite;
 
     public Wildlife(IEnumerable<Creature> creatures, Action<AdventureEventKind, Vector3> report, Backpack? backpack = null)
     {
@@ -49,6 +49,11 @@ public sealed class Wildlife
     public IReadOnlyList<Shot> Bubbles => _bubbles;
 
     public IReadOnlyList<Shot> Spores => _spores;
+
+    /// <summary>
+    /// Gets or sets a place other than a creature that the bubbles look for, such as the mouth of a boss.
+    /// </summary>
+    public Vector3? BubbleTarget { get; set; }
 
     public Drone? Drone { get; private set; }
 
@@ -70,16 +75,31 @@ public sealed class Wildlife
         }
 
         Vector3? hurt = null;
+        _bite = null;
         foreach (var creature in _creatures.ToList())
         {
+            // may be swept away by a shell in this step
+            if (!_creatures.Contains(creature))
+            {
+                continue;
+            }
+
             creature.Time += elapsed;
             creature.HitPause = MathF.Max(0, creature.HitPause - elapsed);
             Move(creature, hero, solids, elapsed);
-            hurt = Touch(creature, hero) ? creature.Position : hurt;
+            hurt = _creatures.Contains(creature) && Touch(creature, hero) ? creature.Position : hurt;
         }
 
         MoveBubbles(solids, elapsed);
-        return MoveSpores(hero, solids, elapsed) ?? hurt;
+        return MoveSpores(hero, solids, elapsed) ?? _bite ?? hurt;
+    }
+
+    /// <summary>
+    /// Takes the bubble that is at a place out of the world, and tells if there was one.
+    /// </summary>
+    public bool TakeBubble(Vector3 place, float reach)
+    {
+        return _bubbles.RemoveAll(bubble => Vector3.Distance(bubble.Position, place) < reach) > 0;
     }
 
     public void AddMinion(Vector3 position, Vector3 velocity)
@@ -247,7 +267,9 @@ public sealed class Wildlife
 
         // helps the aim, because the hero looks where it runs and not at a precise point
         var target = _creatures.Where(creature => creature.State != CreatureState.Bubbled)
-            .Select(creature => creature.Center - start)
+            .Select(creature => creature.Center)
+            .Concat(BubbleTarget is { } mouth ? [mouth] : [])
+            .Select(place => place - start)
             .Where(offset => offset.Length() < AimRange
                 && MathF.Abs(MathHelper.WrapAngle(GetHeading(Flat(offset)) - hero.Heading)) < AimAngle)
             .OrderBy(offset => offset.LengthSquared()).FirstOrDefault(ahead);
@@ -273,7 +295,7 @@ public sealed class Wildlife
                 if (creature.Time > s_floatTime[_backpack.Bubble.Level])
                 {
                     creature.Velocity = Vector3.Zero;
-                    creature.Enter(CreatureState.Thrown);
+                    creature.Enter(creature.CanFly ? CreatureState.Calm : CreatureState.Thrown);
                     _report(AdventureEventKind.Pop, creature.Center);
                 }
 
@@ -281,11 +303,8 @@ public sealed class Wildlife
             case CreatureState.Thrown:
                 Throw(creature, solids, elapsed);
                 break;
-            case var _ when creature.Kind == CreatureKind.Puffcap:
-                Swell(creature, hero, elapsed);
-                break;
             default:
-                Walk(creature, hero, solids, elapsed);
+                Act(creature, hero, solids, elapsed);
                 break;
         }
     }
@@ -402,6 +421,11 @@ public sealed class Wildlife
             return false;
         }
 
+        if ((isFromAbove || isSpun) && creature.IsArmored)
+        {
+            return Block(creature, hero, isFromAbove);
+        }
+
         if (isFromAbove)
         {
             hero.Bounce();
@@ -413,7 +437,7 @@ public sealed class Wildlife
             return false;
         }
 
-        return isTouching && creature.HitPause <= 0;
+        return isTouching && creature.HitPause <= 0 && CanHurt(creature);
     }
 
     private void Hit(Creature creature, Vector2 direction)
@@ -424,8 +448,14 @@ public sealed class Wildlife
         }
 
         creature.HitPause = 0.7f;
-        creature.Health--;
         _report(AdventureEventKind.Hit, creature.Center);
+        if (creature.Kind == CreatureKind.Curler)
+        {
+            Slide(creature, direction);
+            return;
+        }
+
+        creature.Health--;
         if (creature.Health <= 0)
         {
             Defeat(creature);

@@ -3,9 +3,9 @@ using Microsoft.Xna.Framework;
 namespace PlanetHopper.UnitTests;
 
 /// <summary>
-/// Beats the boss as a player does: jumps over the waves, traps a small grumble, and bounces from it to the flowers.
+/// Beats the Grandmoss as a player does: jumps over the waves, traps a small grumble, and bounces from it to the flowers.
 /// </summary>
-public sealed class BossPilot(Adventure adventure)
+public sealed class GrandmossPilot(Adventure adventure) : IBossPilot
 {
     private bool _wasPressed;
 
